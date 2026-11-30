@@ -54,6 +54,23 @@ norm_result = function() {
   }
   call_cache$norm
 }
+# cell_features() of sim_norm_f as call_scn() computes it in norm_result() (normal mode: cell-type depth, the default
+# parameters, molecule votes, atoms, windows), for the blocks whose subject is not the feature step; built once and
+# handed out as a copy (a run adds data.table indices to the features it is given)
+norm_features = function() {
+  if (is.null(call_cache$norm_feat))
+    call_cache$norm_feat = cell_features(sim_dir("sim_norm_f"), method = "celltype", sex = "female", params = caller_defaults(),
+                                         centromeres = cs_centromeres(sim_norm_f$scn$bins), verbose = FALSE)
+  copy(call_cache$norm_feat)
+}
+# sim_norm_blk (block-only phasing) called in normal mode without embedding, with its warnings: list(r, w); the same run
+# in two blocks
+blk_auto = function() {
+  if (is.null(call_cache$blk_auto))
+    call_cache$blk_auto = call_w(sim_dir("sim_norm_blk"), "normal", sex = "female", centromeres = cs_centromeres(sim_norm_blk$scn$bins),
+                                 embedding = FALSE, verbose = FALSE, keep_scores = FALSE)
+  call_cache$blk_auto
+}
 
 test_that("caller_params reads caller.yaml (= caller_defaults) and applies overrides", {
   f = system.file("config", "caller.yaml", package = "scphasedcn")
@@ -267,7 +284,8 @@ test_that("call_scn takes precomputed features, explicit null cells and multiple
 test_that("call_scn with mask_f0 runs the bias mask pass and records it; depth is untouched", {
   res = norm_result()
   expect_null(res$null_fit$allelic_mask)                                  # default: no mask pass
-  r = call_scn(sim_dir("sim_norm_f"), "normal", sex = "female", centromeres = cs_centromeres(sim_norm_f$scn$bins), verbose = FALSE,
+  # the features of the default run (the mask pass starts from them; their parameters do not depend on the mask keys)
+  r = call_scn(sim_dir("sim_norm_f"), "normal", features = norm_features(), verbose = FALSE,
                params = modifyList(caller_defaults(), list(mask_f0 = TRUE)))
   am = r$null_fit$allelic_mask
   expect_true(all(c("f0", "d0", "z_f0", "masked_rho", "masked_f0") %in% names(am)))
@@ -283,8 +301,7 @@ test_that("call_scn with mask_f0 runs the bias mask pass and records it; depth i
   # the run notes give the count per rule, the allele votes of the masked tiles are gone, depth is untouched and
   # the truth checks of the default run still hold
   prm = modifyList(caller_defaults(), list(mask_allelic = TRUE, mask_f0 = TRUE, mask_f0_mad = 1.5, mask_f0_min = 0.005))
-  r2 = call_scn(sim_dir("sim_norm_f"), "normal", sex = "female", centromeres = cs_centromeres(sim_norm_f$scn$bins), verbose = FALSE,
-                params = prm)
+  r2 = call_scn(sim_dir("sim_norm_f"), "normal", features = norm_features(), verbose = FALSE, params = prm)
   am2 = r2$null_fit$allelic_mask
   expect_gt(sum(am2$masked_f0), 0)
   expect_identical(am2$masked, am2$masked_rho | am2$masked_f0)
@@ -341,7 +358,7 @@ test_that("call_scn does not apply the bias rule (mask_f0) under mirrored orient
 test_that("call_scn with both allelic masks on a run without any allele votes: nothing masked, depth-only with one warning", {
   # an unphased extraction: no molecule vote and nA = nB = n_hap = 0 on every row; caller_normal warns and runs
   # depth-only, and the mask pass (mask_allelic, mask_f0) has no tile to assess
-  f = suppressWarnings(cell_features(sim_dir("sim_norm_f"), sex = "female", centromeres = cs_centromeres(sim_norm_f$scn$bins)))
+  f = norm_features()
   f$long[, `:=`(nA = 0, nB = 0, n_hap = 0)]
   if ("f" %in% names(f$long)) f$long[, f := NA_real_]
   f$votes = f$votes[0]
@@ -411,11 +428,9 @@ test_that("normal mode warns on block-only phasing (loo orientation), not on chr
   # sim_norm_blk: unoriented 200 kb blocks -> loo orientation -> one warning and a run note that reaches NOTES.md
   s = sim_norm_blk
   d = sim_dir("sim_norm_blk")
-  w = character()
-  r = withCallingHandlers(
-    call_scn(d, "normal", sex = "female", centromeres = cs_centromeres(s$scn$bins), embedding = FALSE, verbose = FALSE,
-             keep_scores = FALSE),
-    warning = function(cnd) { w <<- c(w, conditionMessage(cnd)); invokeRestart("muffleWarning") })
+  x = blk_auto()
+  r = x$r
+  w = x$w
   hit = grepl("normal mode on block phasing", w)
   expect_equal(sum(hit), 1L)
   expect_match(w[hit], "scphasedcn-inputs", fixed = TRUE)
@@ -497,7 +512,7 @@ test_that("chromosome orientation on block phasing and mirrored orientation in n
   # requested on chromosome-wide phasing
   res = norm_result()
   expect_false(any(grepl(paste0(forced, "|", mirr), call_cache$norm_warnings)))
-  z = run("auto")
+  z = blk_auto()                                                        # = run("auto")
   expect_false(any(grepl(forced, z$w, fixed = TRUE) | grepl(mirr, z$w, fixed = TRUE)))
   expect_length(phasing_orientation_notes(res$feature_info$phasing, res$feature_info$phasing_chrom, "normal", "chromosome"), 0L)
   # one chromosome in blocks: `chromosome` requested names it, `auto` does not warn

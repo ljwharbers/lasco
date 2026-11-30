@@ -18,6 +18,14 @@ wa_dir = function(name) {
   }
   wa_cache[[key]]
 }
+# cell_features() of sim_norm_aneu (cell-type depth), the same call in two blocks: built once, handed out as a copy
+wa_aneu_features = function() {
+  if (is.null(wa_cache$aneu_feat))
+    wa_cache$aneu_feat = suppressWarnings(cell_features(wa_dir("sim_norm_aneu"), cells = sim_norm_aneu$scn$cells$cell,
+                                                        centromeres = wa_centromeres(sim_norm_aneu$scn$bins), sex = "female",
+                                                        method = "celltype"))
+  copy(wa_cache$aneu_feat)
+}
 # small chr1 of 3 Mb: 100 kb atoms, arms p = [0, 1.5 Mb), q = [1.5, 3 Mb) and the chromosome
 wa_toy = function() {
   atoms = data.table(atom = 1:30, chrom = "chr1", start = (0:29) * 1e5, end = (1:30) * 1e5, bin = 1:30)
@@ -182,12 +190,11 @@ test_that("select_null_cells / tumour_null_fit: every cell guarded gives an empt
 
 test_that("call_scn on sim_norm_aneu: cells with private whole-chromosome LOH are called and are not null cells", {
   skip_on_cran()
-  cen = wa_centromeres(sim_norm_aneu$scn$bins)
   d = wa_dir("sim_norm_aneu")
   cells = sim_norm_aneu$scn$cells$cell
   aneu = unique(cells[sim_norm_aneu$truth$nuclei[nucleus %in% sim_norm_aneu_nuclei, cell]])
   expect_length(aneu, 3L)
-  fe = suppressWarnings(cell_features(d, cells = cells, centromeres = cen, sex = "female", method = "celltype"))
+  fe = wa_aneu_features()
   expect_true(all(c("n_win", "wal_f980") %in% names(fe$long)))
   expect_true(is.list(fe$win_allelic) && fe$win_allelic$rho > 0)
   expect_true(any(grepl("^windowed allele term: ", fe$notes)))
@@ -226,9 +233,7 @@ test_that("call_scn on sim_norm_aneu: cells with private whole-chromosome LOH ar
 
 test_that("update_allelic_features recomputes the window columns without the masked atoms", {
   skip_on_cran()
-  cen = wa_centromeres(sim_norm_aneu$scn$bins)
-  fe = suppressWarnings(cell_features(wa_dir("sim_norm_aneu"), cells = sim_norm_aneu$scn$cells$cell, centromeres = cen,
-                                      sex = "female", method = "celltype"))
+  fe = wa_aneu_features()
   ex = fe$atoms[chrom == "chr22" & start < 10e6, atom]                  # mask the first half of chr22
   fm = update_allelic_features(fe, ex)
   k = c("cell", "region")

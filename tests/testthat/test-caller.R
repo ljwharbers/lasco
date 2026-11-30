@@ -5,6 +5,13 @@
 
 shifts = caller_defaults()$shifts
 
+# sim_features(sim_norm_f), built once (deterministic; it leaves the RNG state alone) and handed out as a copy, so that
+# no block sees another block's by-reference changes
+norm_f_features = function() {
+  if (is.null(caller_test_cache$caller_norm_f_sf)) caller_test_cache$caller_norm_f_sf = sim_features(sim_norm_f)
+  copy(caller_test_cache$caller_norm_f_sf)
+}
+
 # 50k rows: arm / chrom / 20 Mb tiles x 3 strata, events on three regions, some missing z / sd_null
 par_regions = fake_regions(tiles = c("20Mb" = 2e7))
 par_feat = fake_features(1725, par_regions,
@@ -146,7 +153,7 @@ test_that("budget calibration: realised CV rate 0.7-1.4 per 1,000 per class; chr
 })
 
 test_that("select_null_cells drops >= 90 % of sim_norm_f's private-event carriers and keeps the rest", {
-  sf = sim_features(sim_norm_f)
+  sf = norm_f_features()
   tr = sim_norm_f$truth
   carriers = sim_norm_f$scn$cells$cell[unique(tr$nuclei$cell[unique(unlist(tr$carriers))])]
   mult = tr$cells[multiplet == TRUE, cell]
@@ -375,7 +382,7 @@ test_that("caller_normal runs end to end and returns a valid scphasedcn", {
 # ---- calibration fixes (nested gains, pooled centring / leave-one-out, chrX policy) ------------------------------
 
 test_that("resolve_nested: sim_norm_f carriers of the 1p loss / chr2 CN-LOH get no chromosome gain, true events stay", {
-  sf = sim_features(sim_norm_f)
+  sf = norm_f_features()
   rg = fake_regions(sim_norm_f$scn$bins, tiles = c("20Mb" = 2e7))
   tr = sim_norm_f$truth
   cells = sim_norm_f$scn$cells$cell
@@ -670,7 +677,7 @@ test_that("chrX: pools are not reportable in females, cell calls are; select_nul
 # ---- calibration options and the pooled tail -------------------------------------------------------------------
 
 test_that("caller_normal checks its calibration options", {
-  sf = sim_features(sim_norm_f)
+  sf = norm_f_features()
   rg = fake_regions(sim_norm_f$scn$bins, tiles = c("20Mb" = 2e7))
   p = caller_defaults()
   expect_equal(p$calib, "class")
@@ -812,7 +819,7 @@ test_that("budget_thresholds: hstratum keys the thresholds, falls back to class 
 })
 
 test_that("caller_normal: calib = 'votes' on sim_norm_f; the default path has no vote strata", {
-  sf = sim_features(sim_norm_f)
+  sf = norm_f_features()
   rg = fake_regions(sim_norm_f$scn$bins, tiles = c("20Mb" = 2e7))
   mult = sim_norm_f$truth$cells[multiplet == TRUE, cell]
   p = modifyList(caller_defaults(), list(min_null_rows = 200))
@@ -863,7 +870,7 @@ test_that("cross-fitted pooled tail: the tail and the threshold come from disjoi
   # caller_normal on sim_norm_f with the cross-fitted tail: pooled null of null-cell pools on the autosomes at or below
   # the budget (chrX is not a null region: female X-inactivation imbalance, not reportable in pools). With 200 cells
   # (~10 pools per draw, halves of ~90 cells) this is a smoke test, not a calibration measurement.
-  sf = sim_features(sim_norm_f)
+  sf = norm_f_features()
   rg = fake_regions(sim_norm_f$scn$bins, tiles = c("20Mb" = 2e7))
   mult = sim_norm_f$truth$cells[multiplet == TRUE, cell]
   r = caller_normal(sf, regions = rg, multiplets = mult, n_draws = 2000, params = modifyList(p, list(pool_tail_q = 0.99)))
@@ -935,7 +942,7 @@ test_that("rho_by_chrom recovers an injected per-chromosome rho and shrinks it t
 })
 
 test_that("caller_normal: calib = 'votes' with calib_rho = 'chrom' on sim_norm_f; the default records neither", {
-  sf = sim_features(sim_norm_f)
+  sf = norm_f_features()
   rg = fake_regions(sim_norm_f$scn$bins, tiles = c("20Mb" = 2e7))
   mult = sim_norm_f$truth$cells[multiplet == TRUE, cell]
   p = modifyList(caller_defaults(), list(min_null_rows = 100))

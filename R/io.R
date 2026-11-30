@@ -143,9 +143,12 @@ h5_entries = function(file) {
   data.table(path = sub("^//", "/", paste0(ls$group, "/", ls$name)), otype = ls$otype, group = ls$group, name = ls$name)
 }
 
+# a matrix stored as a sparse group (CSR / CSC) or a dense array. The entry is looked up by its full path (`target`:
+# inside data.table `name` would be the h5ls column of that name, which matched every top-level entry)
 h5_read_matrix_any = function(file, name, n_obs, n_var) {
   en = h5_entries(file)
-  entry = en[path == paste0("/", sub("^/", "", name))]
+  target = paste0("/", sub("^/", "", name))
+  entry = en[path == target]
   if (nrow(entry) && entry$otype[1] == "H5I_GROUP") return(h5_read_sparse(file, name, n_obs, n_var))
   d = rhdf5::h5read(file, name, bit64conversion = "double")
   as_dgc(matrix(as.numeric(d), nrow = n_var, ncol = n_obs))  # dense obs x var in C order -> var x obs in R
@@ -284,14 +287,36 @@ bins_file = function(dir) {
                length(cand), dir, paste(cand, collapse = ", ")), call. = FALSE)
 }
 
+# write an HDF5 file through a temporary file next to it (same directory, a dot name that bins_file() never matches):
+# `writer(tmp)` writes it, the HDF5 handles are closed and the temporary file removed on any exit, and only a complete
+# file replaces `file`
+h5_write_via_tmp = function(file, writer) {
+  tmp = file.path(dirname(file), sprintf(".%s.tmp-%d", basename(file), Sys.getpid()))
+  on.exit({ rhdf5::h5closeAll(); if (file.exists(tmp)) unlink(tmp) }, add = TRUE)
+  if (file.exists(tmp)) unlink(tmp)
+  writer(tmp)
+  rhdf5::h5closeAll()
+  if (!file.rename(tmp, file)) {
+    if (file.exists(file)) file.remove(file)
+    if (!file.rename(tmp, file)) stop("could not move ", tmp, " to ", file, call. = FALSE)
+  }
+  invisible(file)
+}
+
 #' Write an scn object as a bins file (`bins_<tag>.h5ad`, anndata layout, gzip only)
+#'
+#' The file is written under a temporary name in the same directory and moved into place when complete: a failure
+#' leaves an existing `file` as it was.
 #' @param scn scn object
 #' @param file output path
 #' @param layers which layers to write (default all)
 #' @return file path (invisibly)
 #' @export
 write_bins_h5ad = function(scn, file, layers = names(scn$layers)) {
-  if (file.exists(file)) file.remove(file)
+  h5_write_via_tmp(file, function(file) write_bins_h5ad_file(scn, file, layers))
+}
+
+write_bins_h5ad_file = function(scn, file, layers) {
   rhdf5::h5createFile(file)
   h5_write_encoding(file, "/", "anndata", "0.1.0")
   h5_write_csr(scn$counts, file, "X")
@@ -318,7 +343,6 @@ write_bins_h5ad = function(scn, file, layers = names(scn$layers)) {
       rhdf5::h5write(v, file, paste0("uns/params/", nm))
     }
   }
-  rhdf5::h5closeAll()
   invisible(file)
 }
 
@@ -373,20 +397,19 @@ read_bins_h5ad = function(file, layers = NULL, cells = NULL) {
 #' @param file output path
 #' @export
 write_alleles_h5ad = function(alleles, cells, file) {
-  if (file.exists(file)) file.remove(file)
-  rhdf5::h5createFile(file)
-  h5_write_encoding(file, "/", "anndata", "0.1.0")
-  h5_write_csr(alleles$DP, file, "X")
-  h5_write_df(cells[, .(cell)], file, "obs", "cell")
-  snps = copy(alleles$snps)
-  if (!"snp" %in% names(snps)) snps[, snp := paste0(chrom, ":", pos)]
-  setcolorder(snps, "snp")
-  h5_write_df(snps, file, "var", "snp")
-  rhdf5::h5createGroup(file, "layers")
-  h5_write_csr(alleles$AD, file, "layers/AD")
-  h5_write_csr(alleles$DP, file, "layers/DP")
-  rhdf5::h5closeAll()
-  invisible(file)
+  h5_write_via_tmp(file, function(file) {
+    rhdf5::h5createFile(file)
+    h5_write_encoding(file, "/", "anndata", "0.1.0")
+    h5_write_csr(alleles$DP, file, "X")
+    h5_write_df(cells[, .(cell)], file, "obs", "cell")
+    snps = copy(alleles$snps)
+    if (!"snp" %in% names(snps)) snps[, snp := paste0(chrom, ":", pos)]
+    setcolorder(snps, "snp")
+    h5_write_df(snps, file, "var", "snp")
+    rhdf5::h5createGroup(file, "layers")
+    h5_write_csr(alleles$AD, file, "layers/AD")
+    h5_write_csr(alleles$DP, file, "layers/DP")
+  })
 }
 
 # ---- fragments ----------------------------------------------------------------------
@@ -396,11 +419,14 @@ write_alleles_h5ad = function(alleles, cells, file) {
 #' Columns written: chrom start end cell strand mapq flags (+ any extra columns
 #' present, e.g. hap, n_snps). The header line starts with `#` so tabix skips it.
 #' @param fr data.table
-#' @param file output path ending in `.tsv.gz`
+#' @param file output path ending in `.gz` (e.g. `fragments.tsv.gz`; any other path stops)
 #' @param extra extra columns to keep (default: any beyond the contract)
 #' @return path
 #' @export
 write_fragments = function(fr, file, extra = NULL) {
+  # the plain table is written next to `file` without the .gz: with another ending it would be `file` itself
+  if (length(file) != 1 || !grepl("\\.gz$", file))
+    stop("write_fragments: `file` must end in .gz (a bgzipped table, e.g. fragments.tsv.gz), got '", file, "'", call. = FALSE)
   core = c("chrom", "start", "end", "cell", "strand", "mapq", "flags")
   extra = extra %||% setdiff(intersect(names(fr), c("len", "piece", "npieces", "hap", "nsnp", "ps", "read_id")), core)
   d = copy(fr)[, c(core, extra), with = FALSE]
@@ -490,9 +516,11 @@ read_cells_qc = function(file) {
 }
 
 #' Write a simulated data set in the extraction-layer layout
+#'
+#' Also writes a minimal `summary.json` (`format_version` of the extraction layout, `source: "simulate_scn"`).
 #' @param sim result of [simulate_scn()]
 #' @param dir output directory
-#' @return named list of paths
+#' @return named list of paths (`bins`, `alleles`, `fragments`, `cells_qc`, `truth`, `summary`)
 #' @export
 write_sim_dataset = function(sim, dir) {
   dir.create(dir, showWarnings = FALSE, recursive = TRUE)
@@ -506,7 +534,56 @@ write_sim_dataset = function(sim, dir) {
   write_fragments(fr, paths$fragments)
   fwrite(sim$scn$cells, paths$cells_qc, sep = "\t")
   fwrite(sim$truth$cells, paths$truth, sep = "\t")
+  # the extraction format stamp (check_extraction()); the extractor writes summary.json last, so it is written last
+  paths$summary = file.path(dir, "summary.json")
+  writeLines(c("{", sprintf(" \"format_version\": %d,", EXTRACTION_FORMAT_VERSION), " \"source\": \"simulate_scn\"", "}"),
+             paths$summary)
   paths
+}
+
+# ---- extraction format stamp ------------------------------------------------------------------------------------------
+
+# the highest `format_version` of an extraction directory's summary.json this package reads
+EXTRACTION_FORMAT_VERSION = 1L
+
+# directories already warned about in this session (an unfinished merge is reported once per directory)
+extraction_warned = new.env(parent = emptyenv())
+
+# Checks the format stamp of an extraction directory (summary.json, written last by the extractor's merge): a
+# `format_version` above EXTRACTION_FORMAT_VERSION stops (written by a newer extractor); a missing `format_version`
+# (extractions before the stamp) or a known one is silent. Without summary.json a `partials/` directory means an
+# unfinished merge (a warning); without both (simulated data, hand-built or old directories) it is silent. An
+# unreadable summary.json warns. Returns the version (NA when unknown), invisibly.
+check_extraction = function(dir) {
+  sf = file.path(dir, "summary.json")
+  key = normalizePath(dir, mustWork = FALSE)
+  if (!file.exists(sf)) {
+    if (dir.exists(file.path(dir, "partials")) && is.null(extraction_warned[[key]])) {
+      assign(key, TRUE, envir = extraction_warned)
+      warning(sprintf(paste("%s has partials/ but no summary.json: the merge looks unfinished (summary.json is written",
+                            "last); run `scphasedcn merge` on it"), dir), call. = FALSE)
+    }
+    return(invisible(NA_real_))
+  }
+  if (!requireNamespace("yaml", quietly = TRUE)) return(invisible(NA_real_))
+  s = tryCatch(yaml::read_yaml(sf), error = function(e) e)        # JSON of this shape is valid YAML
+  if (inherits(s, "error") || !is.list(s)) {
+    warning(sprintf("could not read %s (%s): the extraction format is not checked", sf,
+                    if (inherits(s, "error")) conditionMessage(s) else "not a JSON object"), call. = FALSE)
+    return(invisible(NA_real_))
+  }
+  v = s$format_version
+  if (is.null(v)) return(invisible(NA_real_))
+  vn = suppressWarnings(as.numeric(v[[1]]))
+  if (length(v) != 1 || is.na(vn)) {
+    warning(sprintf("%s: format_version is not a number (%s): the extraction format is not checked", sf,
+                    paste(format(unlist(v)), collapse = ", ")), call. = FALSE)
+    return(invisible(NA_real_))
+  }
+  if (vn > EXTRACTION_FORMAT_VERSION)
+    stop(sprintf(paste("%s was written by a newer extractor (summary.json format_version %s; this R package reads up to",
+                       "%d): update the scphasedcn R package"), dir, format(vn), EXTRACTION_FORMAT_VERSION), call. = FALSE)
+  invisible(vn)
 }
 
 # ---- config -----------------------------------------------------------------------------

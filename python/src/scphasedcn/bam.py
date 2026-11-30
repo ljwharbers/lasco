@@ -69,10 +69,6 @@ class ChromFragments:
     def __len__(self):
         return len(self.start)
 
-    @property
-    def length_bp(self):
-        return self.end - self.start
-
 
 @dataclass
 class LoopCounters:
@@ -84,7 +80,6 @@ class LoopCounters:
     n_no_cb: int = 0
     n_no_cigar: int = 0   # primary, non-dup, non-QC-fail records (CB set, any barcode) without CIGAR: skipped, uncounted
     n_no_seq: int = 0     # passing fragments of listed cells without SEQ: used, but no SNP observation
-    n_unmapped: int = 0
     seconds: float = 0.0
     unlisted_examples: list = field(default_factory=list)   # a few unlisted CB values (for the mismatch message)
 
@@ -136,8 +131,7 @@ def scan_chrom(bam_path: str, chrom: str, cells: list[str], min_mapq: int = 30, 
         it = bam.fetch(chrom, rstart, rend) if region else bam.fetch(chrom)
         for r in it:
             flag = r.flag
-            if flag & 0x4:
-                ctr.n_unmapped += 1
+            if flag & 0x4:   # unmapped (placed next to its mate): not a fragment
                 continue
             if region is not None and not (rstart <= r.reference_start < rend):
                 continue
@@ -258,10 +252,20 @@ def flag_fragments(fr: ChromFragments, blacklist, trf, centromere, peaks) -> Non
     fr.flags = fl
 
 
+def index_candidates(bam_path: str) -> list[str]:
+    """Index files htslib looks for next to a BAM, in its order: <bam>.csi, <base>.csi, <bam>.bai, <base>.bai (base:
+    the BAM path without .bam)."""
+    base = bam_path[:-4] if bam_path.endswith(".bam") else None
+    return [p for ext in (".csi", ".bai") for p in (bam_path + ext, base + ext if base else None) if p]
+
+
 def check_index(bam_path: str, index_filename: str | None = None) -> dict:
-    """Report index presence and staleness (index older than the BAM)."""
+    """Report index presence and staleness (index older than the BAM, by modification time). The index is
+    `index_filename` when given, else the first of index_candidates() that exists (.bai or .csi); key `bai` holds its
+    path (<bam>.bai when there is none)."""
     import os
-    bai = index_filename or (bam_path + ".bai" if os.path.exists(bam_path + ".bai") else bam_path[:-4] + ".bai")
+    found = [p for p in index_candidates(bam_path) if os.path.exists(p)]
+    bai = index_filename or (found[0] if found else bam_path + ".bai")
     info = {"bam": bam_path, "bai": bai, "exists": os.path.exists(bai)}
     if info["exists"]:
         info["stale"] = os.path.getmtime(bai) < os.path.getmtime(bam_path)

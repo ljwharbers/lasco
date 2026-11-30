@@ -14,7 +14,8 @@ import numpy as np
 
 from . import __version__
 from .config import (MAIN_CHROMS, load_yaml, sample_from_config, reference_paths, check_reference, read_chrom_sizes,
-                     read_barcodes, translate_barcodes, default_tag)
+                     read_barcodes, translate_barcodes, unknown_reference_keys)
+from .config import default_tag  # noqa: F401  (re-exported: imported from scphasedcn.cli by callers and tests)
 
 LAYER_CHOICES = ("depth", "alleles", "fragments")
 DEFAULT_LAYERS = "depth,alleles,fragments"
@@ -46,14 +47,58 @@ def _log(*a):
 
 
 def _region(s: str | None):
+    """--region chrom:start-end (commas allowed in the numbers; the contig name may itself contain `:`) -> (chrom,
+    (start, end)); a malformed region is a clean error."""
     if not s:
         return None
-    chrom, rng = s.split(":")
-    a, b = rng.replace(",", "").split("-")
-    return chrom, (int(a), int(b))
+    chrom, _, rng = s.rpartition(":")
+    parts = rng.replace(",", "").split("-")
+    try:
+        if not chrom or len(parts) != 2:
+            raise ValueError
+        a, b = int(parts[0]), int(parts[1])
+    except ValueError:
+        raise SystemExit(f"--region {s}: expected chrom:start-end (0-based half-open, e.g. "
+                         f"chr1:1000000-2000000)") from None
+    if a < 0 or a >= b:
+        raise SystemExit(f"--region {s}: start ({a}) must be less than end ({b}) and not negative")
+    return chrom, (a, b)
+
+
+def _check_binsize(binsize: int) -> None:
+    if binsize <= 0:
+        raise SystemExit(f"--binsize must be a positive number of bp, not {binsize}")
 
 
 # ----------------------------------------------------------------------------------------------- index-check
+def _index_error(info: dict, bam: str) -> str | None:
+    """The problem of a BAM index (bam.check_index() `info`): missing, or older than the BAM (stale; staleness is
+    decided by modification times); None when it is fresh."""
+    fix = (f"write a fresh one to a separate path with `scphasedcn index-check --bam {bam} --reindex <path>` (then "
+           f"pass it as --index to extract / run)")
+    if not info["exists"]:
+        return f"no index {info['bai']} (.bai or .csi) for {bam}; {fix}"
+    if info.get("stale"):
+        return (f"the index {info['bai']} is older than the BAM {bam} (stale: it can point to the wrong offsets and "
+                f"silently drop records); {fix}")
+    return None
+
+
+def require_index(bam: str, index: str | None, allow_stale: bool = False) -> None:
+    """extract / run: fail (SystemExit) when the BAM index is missing, or older than the BAM unless `allow_stale`
+    (--allow-stale-index; then a warning), with the message of index-check."""
+    from .bam import check_index
+    info = check_index(bam, index)
+    err = _index_error(info, bam)
+    if err is None:
+        return
+    if info["exists"] and allow_stale:
+        _log(f"warning: {err}; used anyway (--allow-stale-index)")
+        return
+    raise SystemExit(err + ("; or, when the index is known to match the BAM (e.g. files copied with new modification "
+                            "times), pass --allow-stale-index" if info["exists"] else ""))
+
+
 def cmd_index_check(a):
     """Exit 0 when the index is usable (fresh, or rebuilt with --reindex); 1 when it is missing or older than the BAM
     and was not rebuilt (an index older than its BAM can point to the wrong offsets and silently drop records)."""
@@ -67,13 +112,9 @@ def cmd_index_check(a):
         build_index(a.bam, out, threads=a.threads)
         _log(f"index written to {out} in {time.time() - t0:.0f} s")
         return 0
-    if not info["exists"]:
-        _log(f"ERROR: no index {info['bai']} for {a.bam}; write one to a separate path with --reindex <path> "
-             f"(then pass it as --index to extract / run)")
-        return 1
-    if info.get("stale"):
-        _log(f"ERROR: the index {info['bai']} is older than the BAM {a.bam} (stale): rebuild it, e.g. with "
-             f"--reindex <path> (then pass it as --index to extract / run)")
+    err = _index_error(info, a.bam)
+    if err:
+        _log(f"ERROR: {err}")
         return 1
     if a.reindex:
         _log("index is fresh; nothing to do (use --force to rebuild)")
@@ -84,13 +125,16 @@ def cmd_index_check(a):
 def resolve_inputs(a):
     """Merge yaml sample config and command-line overrides into one dict."""
     cfg = load_yaml(a.config) if a.config else {}
+    bad = unknown_reference_keys(cfg)
+    if bad:
+        _log(f"WARNING: {a.config}: unknown key(s) {', '.join(bad)} under `reference:` (ignored)")
     ref = reference_paths(cfg)
     d = {"sample": a.sample, "bam": a.bam, "barcodes": a.barcodes, "snps": a.snps, "phased": a.phased,
          "peaks": a.peaks, "out": a.out, "chroms": None, "chroms_set": False,
          "barcode_map": getattr(a, "barcode_map", None),
          "vcf_sample": getattr(a, "vcf_sample", None)}
     if a.config and a.sample:
-        sc = sample_from_config(cfg, a.sample)
+        sc = sample_from_config(cfg, a.sample, log=_log, source=a.config)
         for k in ("bam", "barcodes", "snps", "peaks", "out", "barcode_map"):
             if d[k] is None:
                 d[k] = getattr(sc, k)
@@ -99,6 +143,11 @@ def resolve_inputs(a):
         if d["vcf_sample"] is None and sc.snps and d["snps"] == sc.snps:
             d["vcf_sample"] = sc.vcf_sample
         d["chroms"] = sc.chroms; d["chroms_set"] = sc.chroms_set
+    elif a.config and cfg.get("samples") and d["bam"] is None:
+        names = [str(x) for x in cfg["samples"]] if isinstance(cfg["samples"], dict) else []
+        more = ", ..." if len(names) > 6 else ""
+        raise SystemExit(f"--config {a.config} has samples ({', '.join(names[:6])}{more}): choose one with --sample "
+                         f"(or give --bam, --barcodes and --out)")
     if getattr(a, "no_snps", False):
         d["snps"] = None; d["phased"] = False; d["vcf_sample"] = None
     for k in ("fasta", "blacklist", "trf", "centromeres", "chrom_sizes"):
@@ -116,6 +165,8 @@ def resolve_inputs(a):
     if getattr(a, "no_gc", False):
         _log("warning: --no-gc: bins have no GC content; the scphasedcn R caller cannot call this extraction")
     d["ref"] = ref
+    if d["bam"] is None and a.config and a.sample:
+        raise SystemExit(f"sample {a.sample} in {a.config} has no `bam` key and no --bam was given")
     if d["bam"] is None or d["out"] is None:
         raise SystemExit("need --bam and --out (or --config with --sample)")
     if d["barcodes"] is None:
@@ -146,7 +197,7 @@ def check_chrom_reference(chroms: list[str], bam_refs: dict, bam: str, sizes: di
     assembly or naming). A chromosome missing from the sizes takes the BAM length (not an error). All problems of
     `chroms` are reported in one message. For chrM (NO_GC_OK) a FASTA without it or with another length is a warning:
     its bins get no GC content. Returns those chromosomes (to extract without GC)."""
-    from .alleles import _alias
+    from .names import contig_alias as _alias
     fa = None
     if fasta:
         import pysam
@@ -179,7 +230,7 @@ def check_chrom_reference(chroms: list[str], bam_refs: dict, bam: str, sizes: di
 
 def cmd_extract(a):
     from .bam import scan_chrom, flag_fragments, check_barcode_match, F_BLACKLIST, LOOP_COUNTERS
-    from .bins import Tiling, annotate_tiling, read_bed_intervals, read_centromere
+    from .bins import Tiling, annotate_tiling, read_bed_intervals, read_centromere, bed_mask_warning
     from .depth import depth_layers, fraglen_hist, DEPTH_LAYERS, HAP_LAYERS
     from .qc import chrom_qc
     from .writers import (save_csr_dict, write_bgzf_table, fragments_frame, write_json, write_done, read_done,
@@ -188,16 +239,22 @@ def cmd_extract(a):
 
     t0 = time.time()
     layers_on = _layers(a.layers)
-    d = resolve_inputs(a)
+    _check_binsize(a.binsize)
     reg = _region(a.region)
+    if reg and a.chrom and a.chrom != reg[0]:
+        raise SystemExit(f"--chrom {a.chrom} and --region {a.region} name different chromosomes; give one of them")
+    d = resolve_inputs(a)
     chrom = reg[0] if reg else a.chrom
     if chrom is None:
         raise SystemExit("need --chrom or --region")
+    if not getattr(a, "index_checked", False):   # `run` checks the index once, in the parent
+        require_index(d["bam"], a.index, allow_stale=getattr(a, "allow_stale_index", False))
     cells, space = translate_barcodes(read_barcodes(d["barcodes"]), d["barcode_map"], log=_log)
     if space != "atac":
         _log(f"whitelist translated {space} via {d['barcode_map']}: {len(cells)} cells")
     sizes = read_chrom_sizes(d["ref"]["chrom_sizes"])
-    use_snps = "alleles" in layers_on and bool(d["snps"])
+    # the SNPs give the allele layer and the haplotype votes (hap, nsnp, ps) of the fragments table: read with either
+    use_snps = bool(d["snps"]) and bool(layers_on & {"alleles", "fragments"})
     bam_refs = _bam_references(d["bam"], a.index)
     no_gc = check_chrom_reference([chrom], bam_refs, d["bam"], sizes, d["ref"]["chrom_sizes"], d["ref"].get("fasta"))
     if chrom not in sizes:
@@ -214,7 +271,7 @@ def cmd_extract(a):
     # DONE of the earlier extraction (`run` removes DONE before its workers start and passes it on as `old_done`)
     old_meta = getattr(a, "old_done", None) or read_done(pdir)
     (pdir / "DONE").unlink(missing_ok=True)
-    produce = layers_on & {"depth", "fragments"} | ({"alleles"} if use_snps else set())
+    produce = layers_on & {"depth", "fragments"} | ({"alleles"} if use_snps and "alleles" in layers_on else set())
     for layer in sorted(layers_on - produce):   # requested but not produced (alleles without --snps): drop stale files
         for f in LAYER_FILES[layer]:
             (pdir / f).unlink(missing_ok=True)
@@ -258,6 +315,12 @@ def cmd_extract(a):
     trf = read_bed_intervals(ref.get("trf"), chrom)
     cen = read_centromere(ref["centromeres"], chrom) if ref.get("centromeres") else None
     peaks = read_bed_intervals(d["peaks"], chrom)
+    if not getattr(a, "masks_checked", False):   # `run` checks the mask files once, in the parent
+        for what, path, iv in (("blacklist", ref.get("blacklist"), blacklist), ("trf", ref.get("trf"), trf),
+                               ("peaks", d["peaks"], peaks)):
+            w = bed_mask_warning(path, chrom, len(iv[0]), bam_refs, what)
+            if w:
+                _log("WARNING:", w)
     flag_fragments(fr, blacklist, trf, cen, peaks)
     clean = (fr.flags & F_BLACKLIST) == 0
     n_cells = len(cells)
@@ -338,7 +401,7 @@ def cmd_merge(a):
     out = a.out
     bam = None
     if a.config and a.sample:
-        cfg = load_yaml(a.config); sc = sample_from_config(cfg, a.sample)
+        cfg = load_yaml(a.config); sc = sample_from_config(cfg, a.sample, log=_log, source=a.config)
         out = out or sc.out; bam = sc.bam
         if chroms is None and sc.chroms_set:
             chroms = list(sc.chroms)
@@ -374,8 +437,12 @@ def cmd_run(a):
     import copy
     from concurrent.futures import ProcessPoolExecutor
     from .alleles import check_vcf
+    from .bins import read_bed_intervals, bed_mask_warning
     layers_on = _layers(a.layers)
+    _check_binsize(a.binsize)
     d = resolve_inputs(a)
+    # the index once, here (the workers do not check it again)
+    require_index(d["bam"], a.index, allow_stale=getattr(a, "allow_stale_index", False))
     present = _bam_references(d["bam"], a.index)
     if a.chroms or d["chroms_set"]:   # requested explicitly: every one must be a reference of the BAM, checked up front
         chroms = a.chroms.split(",") if a.chroms else list(d["chroms"])
@@ -390,8 +457,13 @@ def cmd_run(a):
     # once for all chromosomes, before any worker starts (extract checks its chromosome again)
     check_chrom_reference(chroms, present, d["bam"], read_chrom_sizes(d["ref"]["chrom_sizes"]), d["ref"]["chrom_sizes"],
                           d["ref"].get("fasta"))
-    if "alleles" in layers_on and d["snps"]:   # once, before any BAM pass (per-chromosome warnings come from extract)
-        check_vcf(d["snps"], [], sample=d["vcf_sample"], reference_names=list(present))
+    if d["snps"] and layers_on & {"alleles", "fragments"}:   # once, before any BAM pass (per-chromosome warnings
+        check_vcf(d["snps"], [], sample=d["vcf_sample"], reference_names=list(present))   # come from extract)
+    # mask files once (on the first chromosome): one that applies nothing because of its contig names is warned about
+    for what, path in (("blacklist", d["ref"].get("blacklist")), ("trf", d["ref"].get("trf")), ("peaks", d["peaks"])):
+        w = bed_mask_warning(path, chroms[0], len(read_bed_intervals(path, chroms[0])[0]) if path else 0, present, what)
+        if w:
+            _log("WARNING:", w)
     jobs = max(1, min(a.jobs, len(chroms)))
     _log(f"run: {len(chroms)} chromosomes, {jobs} parallel jobs -> {d['out']}")
     # DONE means "finished in this run": removed for every chromosome before any worker starts (a chromosome queued
@@ -401,6 +473,7 @@ def cmd_run(a):
     nss = []
     for c in chroms:
         ns = copy.copy(a); ns.chrom = c; ns.region = None; ns.out = d["out"]
+        ns.index_checked = True; ns.masks_checked = True
         pdir = Path(d["out"]) / "partials" / c
         ns.old_done = read_done(pdir)
         (pdir / "DONE").unlink(missing_ok=True)
@@ -438,7 +511,7 @@ def cmd_select_hets(a):
     split = lambda s: [c for c in s.split(",") if c]
     select_hets(a.vcf, a.out, loci=a.loci, contigs=split(a.contigs) if a.contigs else None,
                 no_loci_contigs=split(a.no_loci_contigs), min_gq=a.min_gq, min_dp=a.min_dp, dp_quantile=a.dp_quantile,
-                stats=a.stats, log=_log)
+                stats=a.stats, log=_log, sample=a.sample)
     return 0
 
 
@@ -460,7 +533,7 @@ def build_parser():
 
     s = sub.add_parser("index-check", help="check the BAM index (and optionally rebuild it at a separate path, e.g. in the output "
                                            "directory); exits 1 when the index is missing or older than the BAM and was not rebuilt")
-    s.add_argument("--bam", required=True); s.add_argument("--index", help="existing .bai to check")
+    s.add_argument("--bam", required=True); s.add_argument("--index", help="existing .bai / .csi to check")
     s.add_argument("--reindex", help="write a fresh .bai to this path when missing/stale (use with --index in extract / run)")
     s.add_argument("--force", action="store_true"); s.add_argument("--threads", type=int, default=8)
     s.set_defaults(func=cmd_index_check)
@@ -489,6 +562,7 @@ def build_parser():
     s.add_argument("--no-loci-contigs", default="chrX", help="contigs kept without the loci intersect ('' for none)")
     s.add_argument("--min-gq", type=int, default=10); s.add_argument("--min-dp", type=int, default=20)
     s.add_argument("--dp-quantile", type=float, default=0.99); s.add_argument("--stats", help="per-contig counts TSV")
+    s.add_argument("--sample", help="sample column of --vcf to select from (required when the VCF has several samples)")
     s.set_defaults(func=cmd_select_hets)
 
     s = sub.add_parser("hybrid-phase", help="orient read-backed phase blocks with a population-phased VCF: one phase set "
@@ -526,7 +600,10 @@ def add_extract_args(s):
     """Options shared by `extract` (one chromosome) and `run` (all chromosomes)."""
     s.add_argument("--config", help="sample yaml (layout: inst/extdata/sample_template.yaml of the scphasedcn R package)")
     s.add_argument("--sample", help="sample key of the yaml")
-    s.add_argument("--bam"); s.add_argument("--index", help=".bai to use instead of the one next to the BAM")
+    s.add_argument("--bam"); s.add_argument("--index", help=".bai / .csi to use instead of the one next to the BAM")
+    s.add_argument("--allow-stale-index", action="store_true",
+                   help="use an index older than the BAM (by modification time) with a warning instead of failing: for "
+                        "an index known to match its BAM, e.g. files copied with new modification times")
     s.add_argument("--barcodes", help="cell whitelist (one barcode per line)")
     s.add_argument("--barcode-map", help="TSV with columns atac_barcode, rna_barcode: a whitelist in RNA-barcode space "
                                          "(e.g. 10x Multiome GEX barcodes) is translated to the ATAC barcodes of the "

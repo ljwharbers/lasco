@@ -79,7 +79,10 @@ near-triploid or whole-genome-doubled clone is then fitted on a compressed scale
 at any baseline, 1:1 neutral), so a clone with a baseline above 2 has non-neutral segments, and per-cell calls, over
 most of its genome. \code{clones} reports \code{baseline} and \code{ploidy} (the mean autosomal copy number); the run notes list the
 fitted baselines and name every clone whose depth contrast \code{c} sits at the lower bound of its grid (its states can be
-off by one copy).
+off by one copy), whose baseline sits at the lowest or highest candidate (1.5 or 5; its scale may lie beyond them), or
+whose allelic overdispersion \code{rho} sits at the top of its grid (its allele counts are more dispersed than the fit
+allows). A sample too small or too shallow for any clone to keep \code{min_size} confident members (\code{member_post}) for the
+next EM round, or for any cell to reach \code{trunk_post}, stops with an error that names these options.
 Assignment: \code{mix_prior}, \code{mix_w}, \code{mix_margin}, \code{mix_rel},
 \code{mix_min_dist} (mixture hypotheses only for clone pairs whose states differ allelically on >= this many bp),
 \code{max_mix_prior}, \code{min_post} (confident), \code{member_post} (pseudobulk members), \code{em_rounds}, \code{same_dist} (clones whose

@@ -39,7 +39,8 @@ pieces = regions table, votes, atoms, cells = names in vote index order)}
 
 \item{rho}{per-cell beta-binomial overdispersion}
 
-\item{par}{data.table clone, c, a (from \code{\link[=fit_clone_states]{fit_clone_states()}}); default c = a = 1}
+\item{par}{data.table clone, c, a (from \code{\link[=fit_clone_states]{fit_clone_states()}}); default c = a = 1. When given, it needs a row for every
+clone of \code{clones} (\code{N0} excepted: filled in as below), else an error}
 
 \item{prior}{named clone prior (NULL = uniform; a size-proportional prior lets large diffuse clones absorb low-depth cells)}
 

@@ -182,6 +182,7 @@ simulate_scn = function(n_cells = 200, genome = sim_genome(), sex = c("male", "f
   access[bins$is_centromere] = access[bins$is_centromere] * 0.05
   access[bins$frac_blacklist > 0.5] = access[bins$frac_blacklist > 0.5] * 5
   wave = sapply(types, function(t) exp(smooth_noise(nb, sd = wave_sd, window = 30)))
+  if (!is.matrix(wave)) wave = matrix(wave, nrow = nb)       # one bin: sapply() returns a vector
   colnames(wave) = types
   eps = matrix(0, nb, n_nuc)
   for (i in seq_len(n_nuc)) eps[, i] = exp(smooth_noise(nb, sd = noise_phi, window = 5))
@@ -274,6 +275,9 @@ simulate_scn = function(n_cells = 200, genome = sim_genome(), sex = c("male", "f
   nuc_by_cell = split(nuclei$nucleus, nuclei$cell)
   cn_cell = sapply(seq_len(n_cells), function(i) rowSums(cn[, nuc_by_cell[[i]], drop = FALSE]))
   cnA_cell = sapply(seq_len(n_cells), function(i) rowSums(cnA[, nuc_by_cell[[i]], drop = FALSE]))
+  # one bin: sapply() returns a vector (bins x cells matrices as for nb > 1)
+  if (!is.matrix(cn_cell)) cn_cell = matrix(cn_cell, nrow = nb)
+  if (!is.matrix(cnA_cell)) cnA_cell = matrix(cnA_cell, nrow = nb)
   colnames(cn_cell) = colnames(cnA_cell) = cells$cell
 
   scn = new_scn(counts = built$counts, bins = bins, cells = obs_dt, layers = built$layers,

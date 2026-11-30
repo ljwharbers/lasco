@@ -99,7 +99,10 @@ utils::globalVariables(c(
 #' at any baseline, 1:1 neutral), so a clone with a baseline above 2 has non-neutral segments, and per-cell calls, over
 #' most of its genome. `clones` reports `baseline` and `ploidy` (the mean autosomal copy number); the run notes list the
 #' fitted baselines and name every clone whose depth contrast `c` sits at the lower bound of its grid (its states can be
-#' off by one copy).
+#' off by one copy), whose baseline sits at the lowest or highest candidate (1.5 or 5; its scale may lie beyond them), or
+#' whose allelic overdispersion `rho` sits at the top of its grid (its allele counts are more dispersed than the fit
+#' allows). A sample too small or too shallow for any clone to keep `min_size` confident members (`member_post`) for the
+#' next EM round, or for any cell to reach `trunk_post`, stops with an error that names these options.
 #' Assignment: `mix_prior`, `mix_w`, `mix_margin`, `mix_rel`,
 #' `mix_min_dist` (mixture hypotheses only for clone pairs whose states differ allelically on >= this many bp),
 #' `max_mix_prior`, `min_post` (confident), `member_post` (pseudobulk members), `em_rounds`, `same_dist` (clones whose
@@ -441,6 +444,44 @@ contrast_floor_note = function(par, floor, normal = "N0") {
   sprintf(paste("clone depth contrast at the lower bound of its grid (c = %g): %s; the depth scale of these clones is not",
                 "determined by the data, so their states (and fitted baselines) can be off by one copy"),
           floor, paste(sprintf("%s (baseline %g)", at$clone, b), collapse = ", "))
+}
+
+# run note on clones whose fitted window-level allelic overdispersion `rho` sits at the top of its grid (`ceiling`,
+# fit_clone_states() `rho`): the clone's window allele counts are more dispersed than the grid allows (e.g. a mixed
+# clone, phasing errors or an allelic bias), so the fit overstates their evidence. The normal clone is not named (its rho
+# is the median of the fitted clones). Notes only: the fits are not changed.
+rho_ceiling_note = function(par, ceiling, normal = "N0") {
+  par = as.data.table(par)
+  if (!length(ceiling) || !is.finite(ceiling) || !nrow(par) || !"rho" %in% names(par)) return(character())
+  at = par[as.character(clone) != normal & is.finite(rho) & rho >= ceiling - 1e-12]
+  if (!nrow(at)) return(character())
+  sprintf(paste("clone allelic overdispersion at the top of its grid (rho = %g): %s; the window allele counts of these clones",
+                "are more dispersed than the grid allows (a mixed clone, phasing errors or an allelic bias), so the fit",
+                "overstates their allelic evidence"), ceiling, paste(at$clone, collapse = ", "))
+}
+
+# run note on clones of ploidy "fit" whose baseline sits at (or, after the narrowing of next_baselines(), beyond) the
+# lowest or highest of the run's candidate baselines (`bounds` = their range): the clone's copy-number scale may lie
+# outside the candidates, so its states can be off by one copy or more. The normal clone (baseline 2) is not named; no
+# `base` column (a fixed ploidy): no note.
+baseline_bound_note = function(par, bounds, normal = "N0") {
+  par = as.data.table(par)
+  if (length(bounds) != 2 || !all(is.finite(bounds)) || !nrow(par) || !"base" %in% names(par)) return(character())
+  at = par[as.character(clone) != normal & is.finite(base) & (base <= bounds[1] + 1e-9 | base >= bounds[2] - 1e-9)]
+  if (!nrow(at)) return(character())
+  sprintf(paste("clone baseline at the edge of the candidate baselines (%g to %g): %s; the copy-number scale of these clones",
+                "may lie beyond the candidates, so their states can be off by one copy or more"),
+          bounds[1], bounds[2], paste(sprintf("%s (baseline %g)", at$clone, at$base), collapse = ", "))
+}
+
+# saveRDS() through a temporary file in the target's directory, renamed into place: an interrupted or failed write
+# leaves the previous file (or none), never a truncated one. `write` = the writer (a test hook)
+save_rds_atomic = function(object, file, write = saveRDS) {
+  tmp = tempfile(paste0(".", basename(file), "."), tmpdir = dirname(file), fileext = ".part")
+  on.exit(if (file.exists(tmp)) unlink(tmp), add = TRUE)
+  write(object, tmp)
+  if (!file.rename(tmp, file)) stop("could not move the temporary file ", tmp, " to ", file, call. = FALSE)
+  invisible(file)
 }
 
 # same-state groups of the caller's merge_same(): clones of one trunk whose segment states differ on < same_dist bp
@@ -800,6 +841,7 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
   # fits (the EM rounds re-fit the clone states several times) scan only 2 and that fit's sample baseline +- 0.25. The
   # provisional median-centred fit before the first depth reference never narrows the candidates
   b_cand = c(1.5, 2, 2.5, 3, 3.25, 3.5, 4, 4.5, 5)
+  b_bounds = range(b_cand)                 # of the run note on clone baselines at the edge of the candidates
   fit_states = function(profile, grid, provisional = FALSE) {
     f = fit_states_opts(profile, grid, opts, b_cand)
     b_cand <<- next_baselines(b_cand, f, provisional)
@@ -854,6 +896,8 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
     list(tr = tr, ad = ad)
   }
   em_round = function(members, ref_pool, label) {
+    # an empty member set (next_members(): no clone kept min_size confident members) has no clone to profile
+    if (!nrow(members)) stop(no_members_msg(sprintf("to start %s", label)), call. = FALSE)
     st = run_states(members, ref_pool)
     tk = trunks_of(members, sort(unique(st$segments$clone)))
     # doublet clones: mixtures of two clones of different trunks only
@@ -903,9 +947,22 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
         "; doublet-like ", sum(asg$doublet_like))
     list(st = st, asg = asg, trunks = tr, dist = dm, trunk_dist = ad)
   }
+  # the last next_members() call, for the message on an empty member set: cells assigned, confident members, the
+  # largest clone's confident members
+  members_info = NULL
+  no_members_msg = function(when) {
+    mi = members_info
+    sprintf(paste("caller_tumour: no clone has opts$min_size (%d) confident members %s: of %d cells, %d are confident members",
+                  "(posterior >= opts$member_post %s, not doublet-like, not multiplets), %d in the largest clone; the sample has",
+                  "too few or too shallow cells for these options (lower opts$min_size or opts$member_post)"),
+            as.integer(opts$min_size), when, mi$n_cells %||% NA_integer_, mi$n_conf %||% NA_integer_, format(opts$member_post),
+            mi$n_max %||% NA_integer_)
+  }
   next_members = function(asg) {
     m = asg[doublet_like == FALSE & multiplet == FALSE & posterior >= opts$member_post, .(cell, clone)]
-    small = m[, .N, by = clone][N < opts$min_size, clone]
+    sz = m[, .N, by = clone]
+    members_info <<- list(n_cells = nrow(asg), n_conf = nrow(m), n_max = if (nrow(sz)) max(sz$N) else 0L)
+    small = sz[N < opts$min_size, clone]
     if (length(small)) { m = m[!clone %in% small]; notes <<- c(notes, paste("dropped small clone(s):", paste(small, collapse = ", "))) }
     m
   }
@@ -938,11 +995,23 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
     notes = c(notes, ck$notes)
     say("checkpoint: global round re-used (", uniqueN(r$st$segments$clone), " clones)")
   } else r = em_round(members, ref_pool, "global round")
+  # written through a temporary file in the same directory: an interrupted run leaves no truncated checkpoint for the
+  # next run to read
   if (length(opts$checkpoint) && nzchar(opts$checkpoint) && is.null(ck))
-    saveRDS(list(disc = disc, mc = mc, r = r, doublet_log = doublet_log, b_cand = b_cand,
-                 notes = utils::tail(notes, length(notes) - n_notes0)), opts$checkpoint)
+    save_rds_atomic(list(disc = disc, mc = mc, r = r, doublet_log = doublet_log, b_cand = b_cand,
+                         notes = utils::tail(notes, length(notes) - n_notes0)), opts$checkpoint)
   # 2. within-trunk discovery: blocks oriented by each trunk's pseudobulk, allelically selected regions
   tc = r$asg[doublet_like == FALSE & multiplet == FALSE & p_trunk >= opts$trunk_post, .(cell, trunk)]
+  # no cell confidently in a trunk: nothing to discover within, and no clone of the global round has confident members
+  # either (a cell's membership posterior is at most its trunk posterior), so the EM rounds have nothing to start from
+  if (!nrow(tc)) {
+    ok = r$asg[doublet_like == FALSE & multiplet == FALSE]
+    stop(sprintf(paste("caller_tumour: no cell reaches opts$trunk_post (%s) after the global round: of %d cells, %d are neither",
+                       "doublet-like nor multiplets, highest trunk posterior %s; the sample has too few or too shallow cells to",
+                       "place any in a trunk (lower opts$trunk_post, and opts$member_post with it)"),
+                 format(opts$trunk_post), nrow(r$asg), nrow(ok), if (nrow(ok)) format(signif(max(ok$p_trunk), 3)) else "NA"),
+         call. = FALSE)
+  }
   newm = list(); trunk_info = list(); n_within_tests = 0L
   for (t_ in sort(unique(tc$trunk))) {
     tcells = tc[trunk == t_, cell]
@@ -1134,6 +1203,8 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
         null_confirm = mnc$null_confirm
         rm(mnc)
       } else {
+        # runs only when matched_null_confirm() finds no hypothesis with null rows; believed unreachable (the null rows
+        # are oriented by event clones with members, each of which has a hypothesis), kept as a safe fallback
         mn = b_matched_null(sc, nsc_rows, tpar_c, rho_c, params, sided = sided)
         sc = mn$sc; nb = mn$nb
         nb[, class := hyp]
@@ -1214,6 +1285,16 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
   all_regions = unique(all_regions, by = "region")
   all_regions[is.na(sd_class), sd_class := class]
   notes = c(notes, contrast_floor_note(st$fit$par, st$fit$contrast_floor))
+  # fits at the other bounds of their grids (notes only; c and a at 1 are the expected values for clean data, not noted):
+  # rho at the top of fit_clone_states()'s rho grid (the caller's fits use its default), a baseline at the edge of the
+  # candidates
+  notes = c(notes, rho_ceiling_note(st$fit$par, max(eval(formals(fit_clone_states)$rho))))
+  if (identical(opts$ploidy, "fit")) notes = c(notes, baseline_bound_note(st$fit$par, b_bounds))
+  if (!nrow(members))
+    notes = c(notes, sprintf(paste("no clone keeps opts$min_size (%d) confident members after the last round: the clones have",
+                                   "no members (n_members NA), and the per-cell confirmation has no null rows (they are cells of",
+                                   "member clones)"),
+                             as.integer(opts$min_size)))
   if (identical(opts$ploidy, "fit") && "base" %in% names(st$fit$par)) {
     bp = as.data.table(st$fit$par)[clone != "N0"]
     if (nrow(bp)) notes = c(notes, sprintf(paste("clone baselines (ploidy \"fit\"; copy number of the clone's median depth): %s; sample",

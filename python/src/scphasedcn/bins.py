@@ -185,7 +185,6 @@ def gc_per_tile(fasta_path: str | None, tiling: Tiling) -> tuple[np.ndarray, np.
 def annotate_tiling(tiling: Tiling, ref: dict, peaks: str | None = None, gc: bool = True):
     """Per-tile annotation frame: gc, n_N, frac_blacklist, frac_trf, is_centromere, peak_bp, width. `gc` False: no GC
     content (NaN, n_N 0) although `ref` has a FASTA (a chromosome the FASTA lacks or has with another length)."""
-    import pandas as pd
     df = tiling.frame()
     df["width"] = df["end"] - df["start"]
     gc, nn = gc_per_tile(ref.get("fasta") if gc else None, tiling)

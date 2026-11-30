@@ -253,8 +253,8 @@ def flag_fragments(fr: ChromFragments, blacklist, trf, centromere, peaks) -> Non
 
 
 def index_candidates(bam_path: str) -> list[str]:
-    """Index files htslib looks for next to a BAM, in its order: <bam>.csi, <base>.csi, <bam>.bai, <base>.bai (base:
-    the BAM path without .bam)."""
+    """Index files htslib looks for next to a BAM, in its order (.csi before .bai; tests/test_round4.py checks it with
+    pysam): <bam>.csi, <base>.csi, <bam>.bai, <base>.bai (base: the BAM path without .bam)."""
     base = bam_path[:-4] if bam_path.endswith(".bam") else None
     return [p for ext in (".csi", ".bai") for p in (bam_path + ext, base + ext if base else None) if p]
 

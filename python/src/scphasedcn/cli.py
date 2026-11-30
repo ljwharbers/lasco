@@ -125,16 +125,17 @@ def cmd_index_check(a):
 def resolve_inputs(a):
     """Merge yaml sample config and command-line overrides into one dict."""
     cfg = load_yaml(a.config) if a.config else {}
+    say = _log if not getattr(a, "config_checked", False) else (lambda *x: None)   # `run`: the parent says it once
     bad = unknown_reference_keys(cfg)
     if bad:
-        _log(f"WARNING: {a.config}: unknown key(s) {', '.join(bad)} under `reference:` (ignored)")
+        say(f"WARNING: {a.config}: unknown key(s) {', '.join(bad)} under `reference:` (ignored)")
     ref = reference_paths(cfg)
     d = {"sample": a.sample, "bam": a.bam, "barcodes": a.barcodes, "snps": a.snps, "phased": a.phased,
          "peaks": a.peaks, "out": a.out, "chroms": None, "chroms_set": False,
          "barcode_map": getattr(a, "barcode_map", None),
          "vcf_sample": getattr(a, "vcf_sample", None)}
     if a.config and a.sample:
-        sc = sample_from_config(cfg, a.sample, log=_log, source=a.config)
+        sc = sample_from_config(cfg, a.sample, log=say, source=a.config)
         for k in ("bam", "barcodes", "snps", "peaks", "out", "barcode_map"):
             if d[k] is None:
                 d[k] = getattr(sc, k)
@@ -143,11 +144,14 @@ def resolve_inputs(a):
         if d["vcf_sample"] is None and sc.snps and d["snps"] == sc.snps:
             d["vcf_sample"] = sc.vcf_sample
         d["chroms"] = sc.chroms; d["chroms_set"] = sc.chroms_set
-    elif a.config and cfg.get("samples") and d["bam"] is None:
+    elif a.config and cfg.get("samples"):
         names = [str(x) for x in cfg["samples"]] if isinstance(cfg["samples"], dict) else []
-        more = ", ..." if len(names) > 6 else ""
-        raise SystemExit(f"--config {a.config} has samples ({', '.join(names[:6])}{more}): choose one with --sample "
-                         f"(or give --bam, --barcodes and --out)")
+        listed = ", ".join(names[:6]) + (", ..." if len(names) > 6 else "")
+        if d["bam"] is None:
+            raise SystemExit(f"--config {a.config} has samples ({listed}): choose one with --sample (or give --bam, "
+                             f"--barcodes and --out)")
+        say(f"note: --config {a.config} has samples ({listed}) but no --sample was given: only its `reference:` "
+            f"block is used")
     if getattr(a, "no_snps", False):
         d["snps"] = None; d["phased"] = False; d["vcf_sample"] = None
     for k in ("fasta", "blacklist", "trf", "centromeres", "chrom_sizes"):
@@ -473,7 +477,7 @@ def cmd_run(a):
     nss = []
     for c in chroms:
         ns = copy.copy(a); ns.chrom = c; ns.region = None; ns.out = d["out"]
-        ns.index_checked = True; ns.masks_checked = True
+        ns.index_checked = True; ns.masks_checked = True; ns.config_checked = True
         pdir = Path(d["out"]) / "partials" / c
         ns.old_done = read_done(pdir)
         (pdir / "DONE").unlink(missing_ok=True)

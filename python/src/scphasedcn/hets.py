@@ -100,11 +100,11 @@ def select_hets(vcf_path: str, out: str, loci: str | None = None, contigs: list[
     no_loci = set(["chrX"] if no_loci_contigs is None else no_loci_contigs)
     with contextlib.ExitStack() as stack:
         vcf = stack.enter_context(pysam.VariantFile(vcf_path))
-        if vcf.index is None:
-            fail(_no_index("--vcf", vcf_path))
+        if vcf.index is None:   # an input error: an earlier output stays (fail() is for an empty selection)
+            raise SystemExit(_no_index("--vcf", vcf_path))
         lf = stack.enter_context(pysam.VariantFile(loci)) if loci else None
         if lf is not None and lf.index is None:
-            fail(_no_index("--loci", loci))
+            raise SystemExit(_no_index("--loci", loci))
         si = _sample_of(vcf, vcf_path, sample)
         loci_contigs = set(lf.header.contigs) if lf is not None else set()
         loci_name = lambda c: next((x for x in _names(c) if x in loci_contigs), None)   # `chr1` here may be `1` there

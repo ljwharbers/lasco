@@ -139,6 +139,20 @@ def test_mask_without_intervals_warns_once(genome, bam, tmp_path, capsys):
 
 
 # --------------------------------------------------------------------------------------------- 4 BAM index
+def test_check_index_takes_the_index_htslib_takes(bam, tmp_path):
+    """With a .csi and a .bai next to the BAM, htslib uses the .csi: check_index must judge that one (here an
+    unusable .csi next to a good .bai: pysam cannot fetch)."""
+    from scphasedcn.bam import check_index
+    b = tmp_path / "o.bam"
+    shutil.copy(bam, b)
+    pysam.index(str(b))
+    Path(f"{b}.csi").write_bytes(b"not an index")
+    assert check_index(str(b))["bai"] == f"{b}.csi"
+    with pytest.raises((ValueError, OSError)):
+        with pysam.AlignmentFile(str(b), "rb") as f:
+            list(f.fetch("chr1"))
+
+
 def test_check_index_finds_a_csi_index(bam, genome, tmp_path):
     from scphasedcn.bam import check_index
     b = tmp_path / "c.bam"
@@ -215,8 +229,8 @@ def test_select_hets_sample_and_index(tmp_path):
     loci = tmp_path / "loci.vcf.gz"
     shutil.copy(one, loci)                                         # bgzipped, no index
     with pytest.raises(SystemExit, match=r"--loci .*loci\.vcf\.gz.*no index"):
-        main(["select-hets", "--vcf", one, "--out", str(tmp_path / "x.vcf.gz"), "--contigs", "chr1",
-              "--loci", str(loci)])
+        main(["select-hets", "--vcf", one, "--out", str(out), "--contigs", "chr1", "--loci", str(loci)])
+    assert out.exists() and Path(f"{out}.tbi").exists()            # an input error leaves the earlier output
 
 
 # --------------------------------------------------------------------------------------------- 6 atomic outputs
@@ -341,7 +355,11 @@ def test_config_errors_and_unknown_keys(genome, bam, tmp_path, capsys):
     ref_only = cfg({"reference": {"chrom_sizes": str(genome / "chrom.sizes")}}, "ref.yaml")
     capsys.readouterr()
     assert main(["extract", "--config", ref_only] + _common(genome, bam, tmp_path / "r") + ["--chrom", "chr1"]) == 0
-    assert "WARNING" not in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "WARNING" not in err and "note:" not in err
+    # samples in the config but none chosen, with explicit inputs: valid, with a note that the samples are not used
+    assert main(["extract", "--config", y] + _common(genome, bam, tmp_path / "r") + ["--chrom", "chr1"]) == 0
+    assert "has samples (s1, s2) but no --sample was given" in capsys.readouterr().err
     # unknown keys (a typo means "no SNPs"): a warning naming them; the R caller's keys are known
     typo = {"samples": {"s1": {**good, "phased_vfc": "x.vcf.gz", "type": "normal", "sex": "female", "events": {},
                                "extract_dir": "x"}}}
@@ -352,6 +370,12 @@ def test_config_errors_and_unknown_keys(genome, bam, tmp_path, capsys):
     assert main(["extract", "--config", cfg(typo, "typo.yaml"), "--sample", "s1", "--out", str(tmp_path / "t")]
                 + base) == 0
     assert "unknown key(s) phased_vfc" in capsys.readouterr().err
+    # run: said once (by the parent), not once per chromosome
+    yrun = cfg({"reference": {"chrom_sizes": str(genome / "chrom.sizes"), "fasta_typo": "x"}, **typo}, "run.yaml")
+    assert main(["run", "--config", yrun, "--sample", "s1", "--chroms", "chr1,chr2", "--jobs", "1", "--out",
+                 str(tmp_path / "rr"), "--no-gc", "--no-masks"]) == 0
+    err = capsys.readouterr().err
+    assert err.count("unknown key(s) phased_vfc") == 1 and err.count("unknown key(s) fasta_typo") == 1
 
 
 def test_centromere_table_without_the_expected_columns(genome, tmp_path):

@@ -18,7 +18,7 @@ LAYER_FILES = {"depth": ["layers.npz", "obsm.npz", "bins.tsv", "qc.tsv"],
 DONE_FORMAT = 1
 # version of the layout of the merged outputs (summary.json `format_version`; `uns/format_version` and
 # `uns/params/format_version` of the h5ad files). Readers refuse a greater version than they know; a missing one is an
-# output of scphasedcn <= 0.1.1 (format 1).
+# output written before the stamp existed (format 1).
 FORMAT_VERSION = 1
 
 FRAGMENT_COLUMNS = ["chrom", "start", "end", "cell", "strand", "mapq", "flags", "len", "piece", "npieces", "hap", "nsnp", "ps", "read_id"]

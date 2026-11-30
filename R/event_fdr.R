@@ -500,18 +500,26 @@ null_selection_check = function(feat, params = caller_defaults(), multiplets = N
   if (!"states" %in% names(sa0))
     sa0$states = caller_states(normal_state_set(params, phasing, votes = any(d$n_hap > 0, na.rm = TRUE))$set, params)
   meas = list(); ins = list(); hv = list()
+  # the two half passes repeat the warnings of the data (e.g. no allele votes, window columns): each text once per check
+  once = warn_once()
   for (h in names(halves)) {
     sel_ch = halves[[h]]; oth = setdiff(auto, sel_ch)
-    sel = do.call(select_null_cells, c(list(feat_long = d, params = params, exclude = multiplets, depth_model = depth_model,
-                                            chroms = sel_ch), sa0))
+    sel = withCallingHandlers(do.call(select_null_cells, c(list(feat_long = d, params = params, exclude = multiplets,
+                                                                depth_model = depth_model, chroms = sel_ch), sa0)),
+                              warning = once)
     d[, null_cell := cell %in% sel$null_cells]
     # a class whose null rows all lie on the other half (e.g. a tile class on one chromosome) has no threshold in this
-    # pass: its rows are not measured here (call_s_comb NA), so caller_normal's "no threshold" warning is expected
+    # pass: its rows are not measured here (call_s_comb NA), so caller_normal's "no threshold" warning is expected; a
+    # half pass has about half the null rows of the run, so its few-null-rows warning is expected too
     r = withCallingHandlers(
       caller_normal(d, params = params, multiplets = multiplets, regions = regions, null_cells = "features",
                     depth_model = depth_model, pool_classes = character(), resolve_gains = FALSE, null_chroms = sel_ch,
                     phasing = phasing),
-      warning = function(w) if (grepl("^caller_normal: no threshold for", conditionMessage(w))) invokeRestart("muffleWarning"))
+      warning = function(w) {
+        if (grepl("^caller_normal: (no threshold for|per-cell thresholds from fewer than)", conditionMessage(w)))
+          invokeRestart("muffleWarning")
+        once(w)
+      })
     sc = r$scores
     k = !is.na(sc$call_s_comb)
     mrow = k & sc$null_cell %in% TRUE & sc$null_region %in% TRUE & sc$chrom %in% oth

@@ -1768,6 +1768,12 @@ pooled_thresholds = function(d_null, pools_fun, n_draws = 20000, by = "class", q
     }
   }
   res = rbindlist(out)
+  if (!nrow(res)) {
+    # no null pool in any fold (too few null cells for the construction, e.g. random pools need ceiling(n_pool / 2)
+    # cells of one cell type, in each half with pool_tail_xfit): an empty thresholds table
+    res = data.table(thr = numeric(), n_null = integer(), pooled_fallback = logical(), score = character(), fold = integer())
+    for (b in by) set(res, j = b, value = character())
+  }
   if (!"class" %in% by) res[, class := "all"]
   if (!"stratum" %in% by) res[, stratum := "all"]
   res[, `:=`(q = q, n_null = as.integer(n_null), fold = as.integer(fold))]
@@ -1964,6 +1970,20 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
   }
   d[, is_null := null_cell & !is.na(null_region) & null_region & !is.na(eligible) & eligible]
   if (!is.null(null_chroms)) d[!chrom %in% null_chroms, is_null := FALSE]      # null rows only where the null cells were checked
+  if (!any(d$is_null)) {
+    # no null row: nothing to fit the null on (the later fits would fail with a misleading message)
+    n_cells = uniqueN(d$cell); n_nc = uniqueN(d$cell[d$null_cell])
+    nm = if (!use_sel && !is.null(nc_col)) uniqueN(d$cell[nc_col %in% TRUE & d$cell %in% multiplets]) else 0L
+    stop(sprintf(paste("caller_normal: no null rows to fit the null on: %d of %d cells are null cells (%s)%s, with %d null rows",
+                       "(rows of null regions on null_chroms). %s"),
+                 n_nc, n_cells,
+                 if (use_sel) "selected by select_null_cells()" else
+                   "the features' null_cell column: the `flat` column of cell_meta or the given null cells",
+                 if (nm) sprintf("; %d flagged cells are multiplets", nm) else "", sum(d$is_null),
+                 if (use_sel) "Check the features of the cells (sd_null, depth strata) and the select_args." else
+                   paste("Flag copy-number-normal cells as null cells (cells of the data: barcodes match after a trailing -1",
+                         "is removed), or select them from the data with null_cells = \"select\".")), call. = FALSE)
+  }
   # 2. null fits
   calib = params[["calib"]] %||% "class"                      # [[ ]]: `$` would partially match calib_rho
   if (!identical(length(calib), 1L) || !calib %in% c("class", "votes"))
@@ -2026,6 +2046,7 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
   # normal_att: the best-fitting grid fraction of the called state, kept in the scores and the per-cell calls
   if (ss$set != "normal") sc[, f_state := state_f(sc, states, if (has_win) win_score else "none", params)]
   thr = budget_thresholds(sc, scores, q = params$null_q, cv = TRUE, min_null = params$min_null_rows, params = params)
+  few_note = few_null_note(thr, params$null_q)
   sc = apply_thresholds(sc, thr, scores)
   if (is.null(sex)) sex = infer_sex(d)
   policy = call_policy("normal", sex)
@@ -2062,28 +2083,52 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
   # pooled thresholds without cross-validation folds (cv = FALSE): pools have no fold, so call_pools() applies the
   # fold-0 thresholds and fold-0 scale only, and per-fold pooled thresholds would never be used
   pools$type = make_pools(pc, ct[pc], params$n_pool, params$seed)
+  ptype_note = NULL
   if (nrow(pools$type) && nrow(pnull)) {
     fun = function(cells, seed) make_pools(cells, ct[cells], params$n_pool, seed)
     th_ = pooled_thresholds(pnull, fun, n_draws = n_draws, by = pby, q = params$null_q, cv = FALSE, states = states,
                             params = params, loo = pool_loo, standardize = pool_standardize)
-    pscale$type = attr(th_, "pool_scale")
-    pthr$type = pborrow(th_)[, level := "pool_type"]
-    pcalls$type = call_pools(sp, pools$type, pthr$type, policy, states, regions, score = pscore, loo = pool_loo,
-                             scale = pscale$type)
+    if (nrow(th_)) {
+      pscale$type = attr(th_, "pool_scale")
+      pthr$type = pborrow(th_)[, level := "pool_type"]
+      pcalls$type = call_pools(sp, pools$type, pthr$type, policy, states, regions, score = pscore, loo = pool_loo,
+                               scale = pscale$type)
+    } else {
+      # too few null cells per cell type for one null pool (in each half of the cross-fitted tail): no pooled threshold
+      ptype_note = sprintf(paste("pooled calls of random pools skipped: no null pools from the %d null cells (pools of %d cells",
+                                 "within cell type need at least %d null cells of one type%s)"),
+                           uniqueN(pnull$cell), as.integer(params$n_pool), as.integer(ceiling(params$n_pool / 2)),
+                           if (pool_standardize && (params$pool_tail_q %||% 0) > 0 && isTRUE(params$pool_tail_xfit %||% TRUE))
+                             " in each half of the cross-fitted pooled tail" else "")
+      warning("caller_normal: ", ptype_note, call. = FALSE)
+    }
   }
+  knn_note = NULL
   if (!is.null(embedding)) {
     emb = as.matrix(embedding)
     pk = intersect(pc, rownames(emb))
-    pools$knn = knn_pools(emb[pk, , drop = FALSE], params$n_pool)
-    nk = intersect(unique(pnull$cell), rownames(emb))
-    if (length(nk) > params$n_pool) {
-      fun = function(cells, seed) knn_pools(emb[intersect(cells, rownames(emb)), , drop = FALSE], params$n_pool)
-      th_ = pooled_thresholds(pnull[cell %in% nk], fun, n_draws = n_draws, by = pby, q = params$null_q, cv = FALSE,
-                              states = states, params = params, loo = pool_loo, standardize = pool_standardize)
-      pscale$knn = attr(th_, "pool_scale")
-      pthr$knn = pborrow(th_)[, level := "pool_knn"]
-      pcalls$knn = call_pools(sp, pools$knn, pthr$knn, policy, states, regions, score = pscore, loo = pool_loo,
-                              scale = pscale$knn)
+    if (length(pk) < 2) {
+      # cells of the embedding that are not cells of the features (e.g. barcodes with another suffix): no kNN pools
+      knn_note = sprintf("kNN pools skipped: %d of the %d pooled cells are in the embedding (%s); at least 2 are needed",
+                         length(pk), length(pc), if (is.null(rownames(emb))) "it has no row names" else
+                           sprintf("row names e.g. %s, cells e.g. %s", rownames(emb)[1], if (length(pc)) pc[1] else "none"))
+      warning("caller_normal: ", knn_note, call. = FALSE)
+    } else {
+      pools$knn = knn_pools(emb[pk, , drop = FALSE], params$n_pool)
+      nk = intersect(unique(pnull$cell), rownames(emb))
+      if (length(nk) > params$n_pool) {
+        fun = function(cells, seed) knn_pools(emb[intersect(cells, rownames(emb)), , drop = FALSE], params$n_pool)
+        th_ = pooled_thresholds(pnull[cell %in% nk], fun, n_draws = n_draws, by = pby, q = params$null_q, cv = FALSE,
+                                states = states, params = params, loo = pool_loo, standardize = pool_standardize)
+        pscale$knn = attr(th_, "pool_scale")
+        pthr$knn = pborrow(th_)[, level := "pool_knn"]
+        pcalls$knn = call_pools(sp, pools$knn, pthr$knn, policy, states, regions, score = pscore, loo = pool_loo,
+                                scale = pscale$knn)
+      } else {
+        knn_note = sprintf(paste("kNN pools: %d pools built but not called: %d null cells are in the embedding, more than",
+                                 "n_pool (%d) are needed for the null kNN pools of their thresholds"),
+                           uniqueN(pools$knn$pool), length(nk), as.integer(params$n_pool))
+      }
     }
   }
   all_calls = rbindlist(c(list(calls), pcalls), fill = TRUE)
@@ -2132,7 +2177,31 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
                         if (pool_events && any(vapply(pthr, function(x) any(!is.na(x$borrowed_from %||% NA)), logical(1))))
                           paste("pooled calls of named events (pool_events, experimental): standardised with the class-median",
                                 "scale of their sd_class and thresholded with its pooled threshold, not calibrated per event"),
-                        nothr_note))
+                        nothr_note, few_note, ptype_note, knn_note))
+}
+
+# The run note (and warning) of per-cell thresholds taken from few null rows: the type-7 `q` quantile of fewer than
+# 1 / (1 - q) rows lies between their two largest scores, so the realised null false-call rate is about 1 / (n + 1)
+# rather than 1 - q (more null cells give more null rows). One line over the class x stratum (x vote stratum) groups of
+# fold 0 with 0 < n_null < 1 / (1 - q) (groups without null rows are in the "no threshold" note); a group that fell
+# back to its class is listed once per class. The note is also a warning when a group has fewer than a tenth of
+# 1 / (1 - q) null rows (100 at q = 0.999: a false-call rate above 10 times the budget). NULL when no group is short.
+few_null_note = function(thr, q) {
+  nq = 1 / (1 - q)
+  t0 = as.data.table(thr)[fold == 0L & score == "s_comb" & n_null > 0 & n_null < nq - 1e-6]
+  if ("borrowed_from" %in% names(t0)) t0 = t0[is.na(borrowed_from)]          # borrowed rows repeat their sd_class
+  if (!nrow(t0)) return(NULL)
+  votes = "hstratum" %in% names(t0) && any(!is.na(t0$hstratum))
+  lab = if (votes) {
+    # vote calibration: a group falls back to its class x stratum, then to its class
+    unique(sprintf("%s %s %s%s: %d", t0$class, t0$stratum, t0$hstratum, fifelse(t0$pooled_fallback, " (fallback)", ""), t0$n_null))
+  } else unique(fifelse(t0$pooled_fallback, sprintf("%s (fallback over strata): %d", t0$class, t0$n_null),
+                        sprintf("%s %s: %d", t0$class, t0$stratum, t0$n_null)))
+  note = sprintf(paste("per-cell thresholds from fewer than %s null rows (the %s quantile of so few rows lies at their",
+                       "largest scores, so the null false-call rate there is about 1 / (null rows + 1), above the budget;",
+                       "more null cells give more null rows): %s"), format(round(nq)), format(q), paste(lab, collapse = ", "))
+  if (min(t0$n_null) < nq / 10) warning("caller_normal: ", note, call. = FALSE)
+  note
 }
 
 # sex for the chrX policy: female when chrX rows have allele votes (males are hemizygous: depth-only chrX), NULL without chrX rows

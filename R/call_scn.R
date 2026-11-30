@@ -420,6 +420,8 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
     else { nc_cells = strip_barcode(as_cell_vector(null_cells)); nc_mode = "features" }
   }
   if (!is.null(groups) && !is.null(names(groups))) names(groups) = strip_barcode(names(groups))
+  # the null cells flagged in cell_meta (its `flat` column becomes the features' null_cell): matched in the run notes
+  flat_cells = if (!is.null(cm) && "flat" %in% names(cm)) cm[as.logical(flat) %in% TRUE, cell] else NULL
   if (mode == "tumour" && !is.null(nc_cells) && !is.null(cm)) cm[, flat := cell %in% nc_cells]
   # pseudobulk groups as a vector named by cell (cell_features only knows its own meta columns)
   grp = groups
@@ -435,6 +437,7 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
 
   # 1. features
   feat_path = NULL
+  feat_computed = is.null(features)
   if (is.character(features)) { feat_path = features; say("reading features ", features); features = readRDS(features) }
   if (is.null(features)) {
     say("cell_features (", if (mode == "normal") "celltype" else "model", " depth)")
@@ -485,7 +488,9 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
   }
   inputs = c(inputs, if (!is.null(cells)) matched("cells", cells), if (!is.null(nc_cells)) matched("null_cells", nc_cells),
              if (!is.null(mult)) matched("multiplets", mult$cell),
-             if (!is.null(mult) && any(mult$prob > 0.5)) matched("flagged multiplets (prob > 0.5)", mult[prob > 0.5, cell], warn = FALSE))
+             if (!is.null(mult) && any(mult$prob > 0.5)) matched("flagged multiplets (prob > 0.5)", mult[prob > 0.5, cell], warn = FALSE),
+             # flat cells are the null cells only when the features are computed here and no null_cells are given
+             if (feat_computed && is.null(nc_cells) && !is.null(flat_cells)) matched("cell_meta flat", flat_cells))
   ftab = features$cells
   phase_note = c(phasing_run_note(features$phasing, mode, features$phasing_chrom),
                  phasing_orientation_notes(features$phasing, features$phasing_chrom, mode, phasing_req))
@@ -506,8 +511,15 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
       })
       if (!is.null(emb)) say(sprintf("embedding: %d cells x %d components (%.1f min)", nrow(emb), ncol(emb), as.numeric(difftime(Sys.time(), t_e, units = "mins"))))
     } else if (!isFALSE(embedding) && !is.null(embedding)) {
+      # a data.frame's automatic row names (and a data.table's) are row numbers, not cells
+      if (is.data.frame(embedding) && .row_names_info(embedding) < 0)
+        stop("call_scn: an `embedding` data.frame needs the cell ids as row names (a data.table has none: pass a matrix)")
       emb = as.matrix(embedding)
       if (is.null(rownames(emb))) stop("call_scn: `embedding` needs cell ids as row names")
+      if (!is.numeric(emb)) stop("call_scn: `embedding` must be numeric (cells x components)")
+      rownames(emb) = strip_barcode(rownames(emb))      # as every other barcode input
+      if (anyDuplicated(rownames(emb))) stop("call_scn: duplicated cell ids in the row names of `embedding` (a trailing -1 removed)")
+      inputs = c(inputs, matched("embedding", rownames(emb)))
     }
     # 3. normal-tissue caller
     mcells = if (is.null(mult)) NULL else mult[prob > 0.5, cell]

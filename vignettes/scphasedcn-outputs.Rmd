@@ -31,6 +31,7 @@ both). `read_scphasedcn(out)` reads a written run back.
 | `clones.tsv`, `assignments.tsv`, `clone_segments.tsv`, `clone_profiles.tsv.gz`, `reference_pool.txt` | tumour mode: clones, per-cell assignment, clone copy-number segments, clone window profiles, the normal reference cells |
 | `summary.tsv` | headline numbers (`scphasedcn_summary()`) |
 | `params.yaml` | every parameter of the run; reads back with `caller_params("params.yaml")` |
+| `session_info.txt` | runs of the command-line script (`write_scphasedcn(session_info = TRUE)`): package version and revision, R version, platform and the versions of the attached and loaded packages (`sessionInfo()`); the script also records its command line in the run notes |
 | `NOTES.md` | the run notes (inputs, steps, run time, package version) |
 | `result.rds` | the object without the large `scores` / `features` tables |
 | `scores.tsv.gz`, `features.tsv.gz` | optional (`write_scores`, `write_features`; large) |

@@ -490,16 +490,51 @@ atoms_from_regions = function(bins, regions) {
 # outside the blacklist; `votes_clean` applies the same definition to the votes.
 FRAG_FLAG_BLACKLIST = 8L
 
+# columns of the extractor's fragment table, in its order (a file without a header line is read in this order)
+FRAG_COLUMNS = c("chrom", "start", "end", "cell", "strand", "mapq", "flags", "len", "piece", "npieces", "hap", "nsnp", "ps",
+                 "read_id")
+
+# header columns of fragment tables, keyed by path, modification time and size (read once per file, not per chromosome)
+frag_header_cache = new.env(parent = emptyenv())
+
+# the column names of a fragment table: its header line (the first line, starting with `#`), else FRAG_COLUMNS
+fragment_columns = function(frag_file) {
+  fi = file.info(frag_file)
+  key = paste(normalizePath(frag_file, mustWork = FALSE), as.numeric(fi$mtime), fi$size)
+  hit = frag_header_cache[[key]]
+  if (!is.null(hit)) return(hit)
+  hdr = tryCatch({
+    con = gzfile(frag_file)
+    tryCatch(readLines(con, n = 1, warn = FALSE), finally = close(con))
+  }, error = function(e) character())
+  cols = if (length(hdr) == 1 && startsWith(hdr, "#")) strsplit(sub("^#", "", hdr), "\t", fixed = TRUE)[[1]] else FRAG_COLUMNS
+  if (!is.na(fi$size)) assign(key, cols, envir = frag_header_cache)
+  cols
+}
+
 # hap-assigned fragments with a phase set of one chromosome: start, end, cell, hap (1/2), ps; `clean = TRUE` keeps only
 # clean fragments (blacklist bit unset). The tabix pipeline runs under `set -o pipefail` with its output in a temporary
 # file: no record on the contig (exit 0, empty output) gives no rows, a failing command (missing / corrupt file or
-# index, tabix error) stops with the command's error
+# index, tabix error) stops with the command's error. The tabix path finds the columns by the names of the table's
+# header line (fragment_columns(); without one, the extractor's order FRAG_COLUMNS), as the R fallback does: a table
+# without `hap` / `ps` has no haplotype-assigned fragments, one without start / end / cell / flags stops
 read_hap_fragments = function(frag_file, chrom, tabix = NULL, clean = FALSE) {
   empty = data.table(start = numeric(), end = numeric(), cell = character(), hap = integer(), ps = numeric())
   if (!is.null(tabix) && nzchar(tabix) && file.exists(tabix) && file.exists(paste0(frag_file, ".tbi"))) {
-    flt = if (isTRUE(clean)) sprintf(" && int($7/%d)%%2==0", FRAG_FLAG_BLACKLIST) else ""
-    pipe = sprintf("set -o pipefail; %s %s %s | awk -F'\\t' '($11==1||$11==2) && $13>0%s' | cut -f2,3,4,7,11,13",
-                   shQuote(tabix), shQuote(frag_file), shQuote(chrom), flt)
+    cols = fragment_columns(frag_file)
+    want = c("start", "end", "cell", "flags", "hap", "ps")
+    pos = stats::setNames(match(want, cols), want)
+    if (anyNA(pos[c("hap", "ps")])) return(empty)
+    if (anyNA(pos)) {
+      miss = names(pos)[is.na(pos)]
+      stop(sprintf("read_hap_fragments: %s has no %s column (header: %s)", frag_file,
+                   paste0("`", miss, "`", collapse = ", "), paste(cols, collapse = " ")), call. = FALSE)
+    }
+    ord = order(pos)                                  # cut prints the fields in file order
+    flt = if (isTRUE(clean)) sprintf(" && int($%d/%d)%%2==0", pos[["flags"]], FRAG_FLAG_BLACKLIST) else ""
+    pipe = sprintf("set -o pipefail; %s %s %s | awk -F'\\t' '($%d==1||$%d==2) && $%d>0%s' | cut -f%s",
+                   shQuote(tabix), shQuote(frag_file), shQuote(chrom), pos[["hap"]], pos[["hap"]], pos[["ps"]], flt,
+                   paste(pos[ord], collapse = ","))
     out = tempfile(fileext = ".tsv"); err = tempfile(fileext = ".err")
     on.exit(unlink(c(out, err)), add = TRUE)
     status = suppressWarnings(system2("bash", c("-c", shQuote(pipe)), stdout = out, stderr = err))
@@ -509,10 +544,10 @@ read_hap_fragments = function(frag_file, chrom, tabix = NULL, clean = FALSE) {
                    if (nzchar(msg)) paste0(": ", msg) else ""), call. = FALSE)
     }
     if (!file.exists(out) || file.size(out) == 0) return(empty)
-    fr = fread(out, header = FALSE, sep = "\t", col.names = c("start", "end", "cell", "flags", "hap", "ps"),
-               colClasses = list(character = 3))
+    fr = fread(out, header = FALSE, sep = "\t", col.names = want[ord], colClasses = list(character = match("cell", want[ord])))
     if (ncol(fr) != 6) stop(sprintf("read_hap_fragments: %s (%s) does not have the fragment table's columns", frag_file, chrom),
                             call. = FALSE)
+    setcolorder(fr, want)
     fr[, flags := NULL]
     return(fr)
   }
@@ -527,12 +562,15 @@ read_hap_fragments = function(frag_file, chrom, tabix = NULL, clean = FALSE) {
 
 #' Molecule votes per cell, atom and phase set
 #'
-#' Per chromosome: `tabix <file> <chrom> | awk ... | cut -f2,3,4,7,11,13` (the awk filter keeps hap 1 / 2 with
+#' Per chromosome: `tabix <file> <chrom> | awk ... | cut -f2,3,4,7,11,13` (for the extractor's column order; the awk
+#' filter keeps hap 1 / 2 with
 #' `ps > 0` before R sees the rows), run by `bash -c` under `set -o pipefail` ([system2()]) into a temporary file
 #' that is read with [data.table::fread()], or
 #' [read_fragments()] when the tabix binary or index is missing; fragments of `cells` with haplotype
 #' A / B and a phase set are collapsed into molecules ([collapse_molecules()]), each molecule is assigned
-#' to the atom containing its start and the votes are aggregated per cell x atom x phase set. Memory
+#' to the atom containing its start and the votes are aggregated per cell x atom x phase set. The tabix path finds the
+#' columns by the table's header line (the extractor's column order when it has none), as [read_fragments()] does;
+#' a missing fragment table stops when a chromosome has atoms. Memory
 #' stays per chromosome (integer cell indices, `gc()` between chromosomes). A failing tabix command stops with its
 #' error; a chromosome with atoms but no haplotype-assigned fragment of `cells` gives a warning.
 #'
@@ -555,6 +593,10 @@ read_votes = function(frag_file, cells, atoms, chroms = NULL, gap = 2000, tabix 
   atoms = as.data.table(atoms)
   chroms = chroms %||% unique(atoms$chrom)
   if (identical(tabix, "")) tabix = unname(Sys.which("tabix"))
+  # the fragment table is needed as soon as one chromosome has atoms (none: no votes, nothing is read)
+  if (any(chroms %in% atoms$chrom) && (length(frag_file) != 1 || is.na(frag_file) || !nzchar(frag_file) || !file.exists(frag_file)))
+    stop(sprintf(paste("read_votes: no fragment table (%s): the allele votes need the extraction directory's",
+                       "fragments.tsv.gz (+ .tbi)"), if (length(frag_file) == 1) frag_file else "none given"), call. = FALSE)
   out = vector("list", length(chroms))
   none = character()                                 # chromosomes with atoms but no haplotype fragment of the cells
   for (k in seq_along(chroms)) {
@@ -827,7 +869,10 @@ allelic_features = function(votes, atoms, regions, orientation = c("auto", "chro
 
 # the sample reader of the caller: the bins file (bins_file(): bins_100kb.h5ad, else the one bins_<tag>.h5ad;
 # requested layers only, no obsm), the fragments path and the cells_qc.tsv columns merged into `cells`; no alleles file (the caller reads its allele votes from the fragment table)
+# reader of the extraction format; a newer one stops, an unfinished merge warns (check_extraction()). A missing fragment
+# table leaves `fragments` NULL (read_votes() stops when votes are needed; embedding / windows do not need it)
 read_sample_depth = function(dir, layers = character()) {
+  check_extraction(dir)
   bf = bins_file(dir)                                # resolved first: an error here is not raised inside a promise
   scn = read_bins_h5ad(bf, layers = layers)
   scn$obsm = list()

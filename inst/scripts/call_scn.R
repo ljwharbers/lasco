@@ -17,7 +17,7 @@
 #          (normal: false_calls.tsv, false_events.tsv, expected_false.tsv, null_selection_check.tsv with --null-check),
 #          (tumour: clones.tsv, assignments.tsv, clone_segments.tsv, clone_profiles.tsv.gz, reference_pool.txt),
 #          scores.tsv.gz (--write-scores), features.tsv.gz (--write-features), result.rds, params.yaml, summary.tsv,
-#          NOTES.md.
+#          session_info.txt (R and package versions), NOTES.md (with the command line of the run).
 
 defaults = list(sample = "", mode = "", dir = "", sex = "", events = "", config = "", caller_config = "", cell_meta = "",
                 cells = "", null_cells = "auto", multiplets = "", groups = "", control_regions = "", features = "",
@@ -64,6 +64,8 @@ usage = paste(
   "  --n-draws <n>           normal mode: null pool-regions per class for the pooled thresholds (overrides normal: n_draws)",
   "  --confirm-null <x>      tumour mode: matched | generic per-cell confirmation null (overrides tumour: confirm_null)",
   "  --split-pass <x>        tumour mode: FALSE | disagree final clone split pass (overrides tumour: split_pass)",
+  "  --version               print the package version and exit",
+  "Options take their value as --key value or --key=value; a misspelt, repeated or incomplete option stops the run.",
   sep = "\n")
 if (any(commandArgs(trailingOnly = TRUE) %in% c("-h", "--help"))) {
   cat(usage, "\n\noptions (defaults):\n", sep = "")
@@ -73,11 +75,20 @@ if (any(commandArgs(trailingOnly = TRUE) %in% c("-h", "--help"))) {
 
 RLIB = Sys.getenv("RLIB")
 if (nzchar(RLIB)) .libPaths(c(RLIB, .libPaths()))
+if ("--version" %in% commandArgs(trailingOnly = TRUE)) {
+  cat(sprintf("scphasedcn %s\n", utils::packageVersion("scphasedcn")))
+  quit(save = "no", status = 0)
+}
 suppressPackageStartupMessages({ library(scphasedcn); library(data.table) })
 fail = function(...) { message("call_scn.R: ", ...); quit(save = "no", status = 1) }
-a = cli_args(defaults = defaults, usage = usage)
-unknown = setdiff(names(a), names(defaults))
-if (length(unknown)) fail("unknown option(s) ", paste0("--", gsub("_", "-", unknown), collapse = ", "), "; see --help")
+# strict parsing: a flag without its value, a non-number for a number, a repeated or unknown flag stop here
+a = tryCatch(cli_args(defaults = defaults, usage = usage, strict = TRUE), error = function(e) fail(conditionMessage(e), "; see --help"))
+# options kept as strings (empty = the caller config's value) that must be numbers when given
+for (k in c("seed", "n_draws")) {
+  if (nzchar(a[[k]]) && !is.finite(suppressWarnings(as.numeric(a[[k]]))))
+    fail(sprintf("--%s must be a number, got '%s'", gsub("_", "-", k), a[[k]]))
+}
+if (!is.finite(a$cores) || a$cores < 0) fail("--cores must be a non-negative number")
 t0 = Sys.time()
 setDTthreads(as.integer(a$cores))
 split_list = function(x) if (!nzchar(x)) NULL else if (file.exists(x)) x else trimws(strsplit(x, ";", fixed = TRUE)[[1]])
@@ -93,8 +104,13 @@ s = if (nzchar(a$sample)) cli_sample(cfg, a$sample) else list(name = "sample")
 dir = if (nzchar(a$dir)) a$dir else s$dir
 if (!length(dir) || !nzchar(dir[1])) fail("give --dir <extraction dir> (or --config + --sample)")
 if (!nzchar(a$features)) tryCatch(bins_file(dir), error = function(e) fail(conditionMessage(e)))
-mode = if (nzchar(a$mode)) a$mode else if (isTRUE(tolower(s$type) %in% c("tumour", "tumor"))) "tumour" else "normal"
-if (identical(tolower(mode), "tumor")) mode = "tumour"
+# mode: --mode, else the sample's `type` (trimmed, any case): normal when missing or empty, tumour / tumor, else an error
+stype = if (length(s$type) == 1 && !is.na(s$type)) trimws(as.character(s$type)) else ""
+if (!nzchar(a$mode) && nzchar(stype) && !tolower(stype) %in% c("normal", "tumour", "tumor"))
+  fail(sprintf("sample %s: type '%s' is not normal, tumour or tumor; correct the sample yaml or give --mode normal|tumour",
+               s$name, stype))
+mode = tolower(trimws(if (nzchar(a$mode)) a$mode else if (nzchar(stype)) stype else "normal"))
+if (identical(mode, "tumor")) mode = "tumour"
 if (!mode %in% c("normal", "tumour")) fail("--mode must be normal or tumour")
 if (!a$phasing %in% c("auto", "chromosome", "block", "loo", "mirrored")) fail("--phasing must be auto, chromosome, block, loo or mirrored")
 sex = if (nzchar(a$sex)) a$sex else s$sex
@@ -144,6 +160,11 @@ res = call_scn(dir, mode = mode, cell_meta = cm, cells = cells, sex = if (pre) N
                keep_scores = isTRUE(a$write_scores), null_check = isTRUE(a$null_check), caller_args = caller_args, phasing = a$phasing,
                centromeres = if (pre) NULL else cen)
 print(res)
-files = write_scphasedcn(res, out, write_scores = isTRUE(a$write_scores), write_features = isTRUE(a$write_features))
+# the command line of the run (arguments as given; quoted where a shell would need it) goes to the run notes / NOTES.md
+args = commandArgs(trailingOnly = TRUE)
+args = ifelse(grepl("^[A-Za-z0-9_./:=,+@%-]+$", args), args, shQuote(args))
+res$notes = c(res$notes, paste("command: Rscript call_scn.R", paste(args, collapse = " ")))
+files = write_scphasedcn(res, out, write_scores = isTRUE(a$write_scores), write_features = isTRUE(a$write_features),
+                         session_info = TRUE)
 print(scphasedcn_summary(res))
 cli_log("wrote ", length(files), " files to ", out, " (", round(as.numeric(difftime(Sys.time(), t0, units = "mins")), 1), " min)")

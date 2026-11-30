@@ -17,5 +17,6 @@ write_bins_h5ad(scn, file, layers = names(scn$layers))
 file path (invisibly)
 }
 \description{
-Write an scn object as a bins file (\verb{bins_<tag>.h5ad}, anndata layout, gzip only)
+The file is written under a temporary name in the same directory and moved into place when complete: a failure
+leaves an existing \code{file} as it was.
 }

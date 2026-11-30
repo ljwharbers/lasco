@@ -12,8 +12,8 @@ write_sim_dataset(sim, dir)
 \item{dir}{output directory}
 }
 \value{
-named list of paths
+named list of paths (\code{bins}, \code{alleles}, \code{fragments}, \code{cells_qc}, \code{truth}, \code{summary})
 }
 \description{
-Write a simulated data set in the extraction-layer layout
+Also writes a minimal \code{summary.json} (\code{format_version} of the extraction layout, \code{source: "simulate_scn"}).
 }

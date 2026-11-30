@@ -32,6 +32,8 @@ usage = paste(
   "  --min-hap <n>        minimal molecule votes of a BAF point",
   "  --cores <n>          data.table threads",
   "  --save-tracks        also write tracks.rds",
+  "  --version            print the package version and exit",
+  "Options take their value as --key value or --key=value; a misspelt, repeated or incomplete option stops.",
   sep = "\n")
 if (any(commandArgs(trailingOnly = TRUE) %in% c("-h", "--help"))) {
   cat(usage, "\n\noptions (defaults):\n", sep = "")
@@ -40,11 +42,14 @@ if (any(commandArgs(trailingOnly = TRUE) %in% c("-h", "--help"))) {
 }
 
 local({ l = Sys.getenv("RLIB"); if (nzchar(l)) .libPaths(c(l, .libPaths())) })
+if ("--version" %in% commandArgs(trailingOnly = TRUE)) {
+  cat(sprintf("scphasedcn %s\n", utils::packageVersion("scphasedcn")))
+  quit(save = "no", status = 0)
+}
 suppressPackageStartupMessages({ library(scphasedcn); library(data.table) })
 fail = function(...) { message("plot_cells.R: ", ..., "\nUsage: plot_cells.R --run <caller output dir> [options]; see --help"); quit(save = "no", status = 1) }
-a = tryCatch(cli_args(defaults = defaults, usage = usage), error = function(e) fail(conditionMessage(e)))
-unknown = setdiff(names(a), names(defaults))
-if (length(unknown)) fail("unknown option(s) ", paste0("--", gsub("_", "-", unknown), collapse = ", "))
+# strict parsing: a flag without its value, a non-number for a number, a repeated or unknown flag stop here
+a = tryCatch(cli_args(defaults = defaults, usage = usage, strict = TRUE), error = function(e) fail(conditionMessage(e)))
 if (!is.character(a$run) || !nzchar(a$run)) fail("--run is required")
 if (!a$orient %in% c("auto", "clone", "pseudobulk", "none")) fail("--orient must be auto, clone, pseudobulk or none")
 for (k in c("per_page", "chunk", "agg", "cores", "min_hap")) {

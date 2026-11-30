@@ -206,13 +206,15 @@ null_multiplets = function(mult) if (is.null(mult)) NULL else mult[prob > 0.5, c
 #' @param cells cells to embed (default all)
 #' @param use logical bin filter over all bins of the sample (default [bin_filter()] on chr1-22 + chrX)
 #' @param n_pc components
-#' @param hp_window high-pass window (bins)
+#' @param hp_window high-pass window (bins; an even value is raised by one). Not given: 2.1 Mb in bins of the sample
+#'   (odd, at least 3), i.e. 21 at 100 kb bins
 #' @param seed RNG seed of the truncated SVD (irlba's random start)
 #' @return cells x components matrix
 #' @export
 scn_embedding = function(dir, cells = NULL, use = NULL, n_pc = 20, hp_window = 21, seed = 1) {
   rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   scn = read_sample_depth(dir)
+  if (missing(hp_window)) hp_window = hp_window_bins(scn$bins)
   if (!is.null(cells)) {
     miss = setdiff(cells, scn$cells$cell)
     if (length(miss)) stop(sprintf("scn_embedding: %d cells not in %s", length(miss), dir))
@@ -226,6 +228,14 @@ scn_embedding = function(dir, cells = NULL, use = NULL, n_pc = 20, hp_window = 2
   emb = chromatin_embedding(X, s, scn$bins[use], hp_window = hp_window, n_pc = n_pc)
   rownames(emb) = scn$cells$cell
   emb
+}
+
+# The default high-pass window of scn_embedding() in bins: 2.1 Mb over the median bin width, odd, at least 3 (21 at
+# 100 kb bins, the window the embedding was designed with)
+hp_window_bins = function(bins) {
+  w = max(3, round(2.1e6 / stats::median(bins$end - bins$start)))
+  if (w %% 2 == 0) w = w + 1
+  w
 }
 
 #' 1 Mb window depth of a precomputed features object

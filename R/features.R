@@ -955,6 +955,12 @@ cell_features = function(dir, cells = NULL, cell_meta = NULL, method = c("cellty
   centromeres = centromeres %||% hg38_centromeres()
 
   scn = read_sample_depth(dir, layers = layers)
+  # the 1 Mb windows (window_matrices(): clone pseudobulks, region_features()) take whole bins: a bin wider than a window
+  # makes the window as wide as the bin, and the code that reads them assumes 1 Mb windows
+  bw = stats::median(scn$bins$end - scn$bins$start)
+  if (bw > 1e6)
+    stop(sprintf(paste("cell_features: the bins are %s Mb wide (median); the caller needs bins of at most 1 Mb (its 1 Mb windows",
+                       "are sums of whole bins): extract with smaller bins"), format(bw / 1e6)), call. = FALSE)
   qct = do.call(cell_qc, c(list(scn), qc, list(params = params)))
   sel = feature_cells(scn$cells$cell, qct, cells, cell_meta)
   keep = sel$keep

@@ -1203,14 +1203,32 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
         null_confirm = mnc$null_confirm
         rm(mnc)
       } else {
-        # unreachable: the null rows (use_b) are oriented by the clones of ev_clones, every one of which has members;
-        # the members are cells of `asg` assigned to that clone, so `rows` (and `sc`) hold a hypothesis of each such
-        # clone with its null rows, and matched_null_confirm() returns NULL only when no hypothesis has null rows. The
-        # whole-table matched null (b_matched_null()) is kept as the reference implementation of matched_null_confirm()
-        stop(sprintf(paste("caller_tumour: internal error: the matched confirmation null has %d null rows but none for any of",
-                           "the %d clone hypotheses (orientation clones %s; hypothesis clones %s): every event clone with members",
-                           "should have both; please report this"), nrow(nsc_rows), uniqueN(sc$hyp),
-                     paste(unique(nsc_rows$oclone), collapse = ", "), paste(unique(sc$clone), collapse = ", ")), call. = FALSE)
+        # runs only when matched_null_confirm() finds no hypothesis with null rows; believed unreachable (the null rows
+        # are oriented by event clones with members, each of which has a hypothesis), kept as a safe fallback
+        mn = b_matched_null(sc, nsc_rows, tpar_c, rho_c, params, sided = sided)
+        sc = mn$sc; nb = mn$nb
+        nb[, class := hyp]
+        nb_class = nb$class
+        nh_counts = NULL
+        bt = b_fun("budget_thresholds")(nb, scores = "s_comb", by = c("class", "stratum"), cv = FALSE, params = params,
+                                        null = rep(TRUE, nrow(nb)))
+        sc[, class := hyp]
+        sc = b_fun("apply_thresholds")(sc, bt, "s_comb")
+        miss = is.na(sc$thr_s_comb)
+        if (any(miss)) {
+          bw = b_fun("budget_thresholds")(nb, scores = "s_comb", by = "class", cv = FALSE, params = params, null = rep(TRUE, nrow(nb)))
+          sc[miss, thr_s_comb := bw$thr[match(class, bw$class)]]
+        }
+        sc[, thr := thr_s_comb]
+        thr_tab = bt[, .(hyp = class, stratum, thr, n_null, pooled_fallback)]
+        nb[, fold := b_fun("assign_folds")(cell, seed = params$seed)]
+        btc = b_fun("budget_thresholds")(nb, scores = "s_comb", by = c("class", "stratum"), cv = TRUE, params = params,
+                                         null = rep(TRUE, nrow(nb)))
+        nbc = b_fun("apply_thresholds")(nb, btc, "s_comb")
+        rt = function(x) x[, .(n_null = sum(!is.na(call_s_comb)), n_called = sum(call_s_comb, na.rm = TRUE))]
+        null_confirm = rbind(nbc[, rt(.SD), by = .(hyp, kind)], nbc[, rt(.SD), by = kind][, hyp := "all"],
+                             rt(nbc)[, `:=`(hyp = "all", kind = "all")], use.names = TRUE)
+        rm(nb, nbc, btc, mn)
       }
       null_confirm[, per_1000 := 1000 * n_called / n_null]
       notes = c(notes, sprintf(paste("per-cell confirmation: the scorer (score_cells / budget_thresholds / apply_thresholds), matched null",
@@ -1244,9 +1262,12 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
       sc[is.na(thr), thr := thr_tab[stratum == "pooled", thr][1]]
     }
     # degenerate confirmation nulls (notes only): no null rows at all, or hypotheses with too few null rows
-    n_null_h = if (use_b && matched) {
+    n_null_h = if (use_b && matched && !is.null(nh_counts)) {
       lv = unique(c(names(nh_counts), sc$hyp))
       stats::setNames(as.integer(fifelse(is.na(nh_counts[lv]), 0L, nh_counts[lv])), lv)
+    } else if (use_b && matched) {
+      hc = table(factor(nb_class, levels = unique(c(nb_class, sc$hyp))))
+      stats::setNames(as.integer(hc), names(hc))
     } else if (use_b) c(segment = nb_n) else c(segment = nrow(nsc))
     notes = c(notes, confirm_null_notes(n_null = n_null_h, q = params$null_q))
     sc[is.na(thr), thr := Inf]

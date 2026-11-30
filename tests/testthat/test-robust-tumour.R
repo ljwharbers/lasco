@@ -86,15 +86,20 @@ test_that("rho_ceiling_note and baseline_bound_note name the clones at a bound o
   }
 })
 
-# a run on 80 cells with every fitted clone's rho at the top of the grid (a mocked fit), cached
+# a run on 80 cells with every fitted clone's rho at the top of the grid (a mocked fit), cached. The same run takes the
+# whole-table matched-null fallback of the per-cell confirmation (matched_null_confirm() mocked to return NULL, as it
+# does when no hypothesis has null rows; believed unreachable otherwise): `fallback_calls` counts the mocked calls
 robust_rho_run = function() robust_cached("rho_run", function() {
   real = fit_states_opts
+  n_mnc = 0L
   local_mocked_bindings(fit_states_opts = function(...) {
     f = real(...)
     f$par[, rho := max(eval(formals(fit_clone_states)$rho))]
     f
-  })
-  caller_tumour(robust_input(80), verbose = FALSE)
+  }, matched_null_confirm = function(...) { n_mnc <<- n_mnc + 1L; NULL })
+  r = caller_tumour(robust_input(80), verbose = FALSE)
+  attr(r, "fallback_calls") = n_mnc
+  r
 })
 
 test_that("caller_tumour notes clones whose rho is at the top of its grid; clean data has no grid-bound note", {
@@ -175,9 +180,17 @@ test_that("save_rds_atomic writes through a temporary file: an interrupted write
   expect_identical(list.files(d, all.files = TRUE, no.. = TRUE), "ck.rds")
 })
 
-test_that("caller_tumour: matched confirmation without hypothesis null rows is reported as a broken invariant", {
-  # matched_null_confirm() returns NULL only when no clone hypothesis has null rows; with null rows (oriented by the
-  # member clones with events) every such clone has a hypothesis, so this cannot happen: if it does, a clear error
-  local_mocked_bindings(matched_null_confirm = function(...) NULL)
-  expect_error(caller_tumour(robust_input(80), verbose = FALSE), "internal error.*matched confirmation null")
+test_that("caller_tumour: the whole-table matched-null fallback (no hypothesis with null rows) completes the confirmation", {
+  # the run of robust_rho_run() with matched_null_confirm() returning NULL: b_matched_null() thresholds every
+  # hypothesis, the held-out rates and the null-row notes are filled
+  r = robust_rho_run()
+  expect_equal(attr(r, "fallback_calls"), 1L)
+  cc = r$calls[level == "cell"]
+  expect_gt(nrow(cc), 0)
+  expect_false(anyNA(cc$thr))
+  expect_true(all(c("hyp", "pooled_fallback") %in% names(r$thresholds)))
+  nc = r$null_fit$confirm_null
+  expect_true(all(c("pool", "control", "all") %in% nc$kind))
+  expect_true(any(grepl("per-cell confirmation: the scorer .*matched null", r$notes)))
+  expect_true(any(grepl("^per-cell confirmation: .* hypotheses have fewer than", r$notes)))
 })

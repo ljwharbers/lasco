@@ -1941,6 +1941,9 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
   miss = setdiff(need, names(d))
   if (length(miss)) stop("caller_normal: features lack ", paste(miss, collapse = ", "))
   d[, cell := as.character(cell)]
+  # factor columns (e.g. a features table read with stringsAsFactors) as character, as the schema has them
+  for (cn in intersect(c("region", "class", "sd_class", "chrom", "stratum"), names(d)))
+    if (is.factor(d[[cn]])) set(d, j = cn, value = as.character(d[[cn]]))
   if (!"sd_class" %in% names(d)) d[, sd_class := class]
   if (!"null_region" %in% names(d)) d[, null_region := TRUE]
   if (!"eligible" %in% names(d)) d[, eligible := TRUE]

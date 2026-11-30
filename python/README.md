@@ -9,7 +9,8 @@ directory the scphasedcn R package reads:
 - `fragments.tsv.gz` + `.tbi`: one row per fragment with cell, flags, haplotype (from phased heterozygous SNPs) and
   phase set;
 - `cells_qc.tsv`: per-cell QC; `alleles_dna.h5ad`: allele counts per cell x SNP; `summary.json` (written last: a
-  directory without it holds an unfinished merge).
+  directory without it holds an unfinished merge; its `format_version`, also in the `uns` of the h5ad files, is the
+  version of this layout, which the R package checks before it reads the directory).
 
 What the R caller reads: of the bins file, `X` (clean fragment counts, cells x bins), `obs` (per-cell QC) and `var`
 (per-bin annotation); the fragment table (the haplotype-assigned fragments: the molecule votes of the allele
@@ -35,7 +36,9 @@ file, whose contig names may differ by the `chr` prefix; selecting no site is an
 read-backed phase blocks with a population-phased VCF of the same sample and writes one phase set per chromosome
 (recommended for the normal-tissue mode of the caller; see below). `scphasedcn index-check` checks the BAM index
 (exit status 1 when it is missing or older than the BAM) and can write a fresh one to a separate path (`--reindex`,
-then `--index` in `extract` / `run`).
+then `--index` in `extract` / `run`). `extract` and `run` make the same check before they read the BAM and stop on a
+missing or older index (`.bai` or `.csi`); `--allow-stale-index` accepts an older index that is known to match, with a
+warning.
 See `scphasedcn <command> --help` and the scphasedcn documentation for the input requirements and the phasing recipe.
 
 Options worth knowing:
@@ -45,7 +48,8 @@ Options worth knowing:
 - `--peaks`: an optional peak BED file (a file, not a directory) for FRiP per cell and `peak_bp` per bin (QC only).
 - `--layers`: a comma list of `depth`, `alleles`, `fragments` (default: all three, which is what the R package
   reads; the per-cell QC tables are written with `depth` and `alleles`, and the old name `qc` is accepted and
-  ignored). `--layers alleles,fragments` recomputes the allele layer alone, e.g. with a new VCF.
+  ignored). `--layers alleles,fragments` recomputes the allele layer alone, e.g. with a new VCF. With `--snps`, the
+  fragment table gets its haplotype votes also when the `alleles` layer is not written.
 - `--snps`: a bgzipped, tabix-indexed VCF whose contig names match the BAM (`chr2`, not `2`); both are checked before
   the BAM pass. Phased genotypes without a `PS` field (e.g. population phasing) form one phase set per contig, with
   a warning: population-only phasing has switch errors every few megabases, so read-based phase sets are preferable.
@@ -102,7 +106,8 @@ scphasedcn hybrid-phase --blocks hets.vcf.gz --population popphased_{chrom}.vcf.
 |---|---|---|
 | `--config`, `--sample` | - | sample yaml and its sample key (layout: `inst/extdata/sample_template.yaml` of the R package); options given on the command line win |
 | `--bam` | - | DNA BAM (coordinate sorted, indexed, cell barcode in `CB`) |
-| `--index` | next to the BAM | `.bai` to use instead (e.g. one written by `index-check --reindex`) |
+| `--index` | next to the BAM | `.bai` / `.csi` to use instead (e.g. one written by `index-check --reindex`) |
+| `--allow-stale-index` | off | use an index that is older than the BAM (by modification time) with a warning instead of stopping: for an index known to match its BAM, e.g. files copied with new modification times |
 | `--barcodes` | - | cell whitelist, one barcode per line |
 | `--barcode-map` | - | TSV `atac_barcode`, `rna_barcode`: translate a whitelist in RNA-barcode space |
 | `--out` | - | sample output directory (`partials/<chrom>/` is created in it) |
@@ -118,7 +123,7 @@ scphasedcn hybrid-phase --blocks hets.vcf.gz --population popphased_{chrom}.vcf.
 | `--min-bq` | 10 | SNP bases with a lower base quality are not observed |
 | `--layers` | `depth,alleles,fragments` | layers to write |
 | `--fasta` | - | reference FASTA; required (GC per bin) unless `--no-gc` |
-| `--blacklist` | bundled ENCODE hg38 v2 | blacklist BED |
+| `--blacklist` | bundled ENCODE hg38 v2 | blacklist BED (mask BED files may be tab- or space-separated and use `chr1`- or `1`-style contig names) |
 | `--trf` | - | tandem-repeat BED |
 | `--centromeres` | bundled hg38 table | centromere table |
 | `--chrom-sizes` | bundled hg38 sizes | chromosome sizes |
@@ -151,6 +156,9 @@ scphasedcn hybrid-phase --blocks hets.vcf.gz --population popphased_{chrom}.vcf.
 | `--tag` | from the partials' bin size | name of `bins_<tag>.h5ad` |
 | `--allow-missing` | off | merge although some chromosomes have no finished partial (listed as `missing` in `summary.json`) |
 
+A merge writes the outputs of the layers its partials have and removes those of an earlier merge whose layer is gone
+(e.g. `alleles_dna.h5ad` after a re-extraction with `--no-snps`).
+
 `select-hets`:
 
 | option | default | meaning |
@@ -158,6 +166,7 @@ scphasedcn hybrid-phase --blocks hets.vcf.gz --population popphased_{chrom}.vcf.
 | `--vcf` | required | phased VCF (bgzip + tabix), e.g. Clair3 + longphase |
 | `--out` | required | output `.vcf.gz` (a `.tbi` is written next to it) |
 | `--loci` | - | population sites VCF (bgzip + tabix; recommended, e.g. 1000 Genomes SNVs) |
+| `--sample` | the only sample | sample column of `--vcf` (required when it has several) |
 | `--contigs` | chr1-22, chrX | comma list of contigs |
 | `--no-loci-contigs` | `chrX` | contigs kept without the `--loci` intersect (`''` for none) |
 | `--min-gq` | 10 | minimum genotype quality |
@@ -185,7 +194,7 @@ scphasedcn hybrid-phase --blocks hets.vcf.gz --population popphased_{chrom}.vcf.
 | option | default | meaning |
 |---|---|---|
 | `--bam` | required | the BAM |
-| `--index` | next to the BAM | existing `.bai` to check |
+| `--index` | next to the BAM | existing `.bai` / `.csi` to check |
 | `--reindex` | - | write a fresh `.bai` to this path when the index is missing or stale |
 | `--force` | off | with `--reindex`: rebuild even when the index is fresh |
 | `--threads` | 8 | threads of the index build |

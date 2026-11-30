@@ -12,15 +12,35 @@ RESOURCES = Path(__file__).parent / "resources"
 MAIN_CHROMS = [f"chr{i}" for i in range(1, 23)] + ["chrX", "chrY", "chrM"]
 
 
+# keys of a sample block that the extractor (and the R caller: type, sex, events, extract_dir) reads; others are
+# ignored with a warning (a misspelt key, e.g. phased_vfc, would silently mean "no SNPs")
+SAMPLE_KEYS = ("bam", "barcodes", "whitelist", "barcode_map", "phased_vcf", "het_vcf", "vcf_sample", "chroms", "peaks",
+               "sex", "type", "events", "extract_dir")
+REFERENCE_KEYS = ("fasta", "chrom_sizes", "blacklist_v2", "blacklist", "centromeres", "trf")
+
+
 def load_yaml(path: str | os.PathLike) -> dict:
+    """The sample yaml as a dict ({} for an empty file); a yaml that is not a mapping is an error."""
     with open(path) as fh:
-        return yaml.safe_load(fh)
+        cfg = yaml.safe_load(fh)
+    if cfg is None:
+        return {}
+    if not isinstance(cfg, dict):
+        raise SystemExit(f"config {path} must be a mapping (keys reference, outputs, samples), not a "
+                         f"{type(cfg).__name__}")
+    return cfg
+
+
+def unknown_reference_keys(cfg: dict | None) -> list[str]:
+    """Keys of the yaml `reference:` block that are not read (REFERENCE_KEYS)."""
+    ref = (cfg or {}).get("reference") or {}
+    return [str(k) for k in ref if k not in REFERENCE_KEYS] if isinstance(ref, dict) else []
 
 
 @dataclass
 class SampleConfig:
     name: str
-    bam: str
+    bam: str | None
     barcodes: str | None = None
     sex: str = "unknown"
     type: str = "unknown"
@@ -35,16 +55,33 @@ class SampleConfig:
     extra: dict = field(default_factory=dict)
 
 
-def sample_from_config(cfg: dict, name: str, out_root: str | None = None) -> SampleConfig:
-    """Resolve a sample block of the sample yaml into a SampleConfig (whitelist and VCF rules applied)."""
-    s = cfg["samples"][name]
+def sample_from_config(cfg: dict, name: str, out_root: str | None = None, log=None,
+                       source: str | None = None) -> SampleConfig:
+    """Resolve a sample block of the sample yaml into a SampleConfig (whitelist and VCF rules applied). A sample that
+    is not in the yaml is an error listing the samples; keys of the block that are not read (SAMPLE_KEYS) are warned
+    about through `log`. `bam` is None when the block has none (the caller then needs --bam). `source`: the yaml's
+    path, for the messages."""
+    log = log or (lambda *a: print(*a, file=sys.stderr, flush=True))
+    src = source or "the config"
+    samples = (cfg or {}).get("samples")
+    if not isinstance(samples, dict) or not samples:
+        raise SystemExit(f"{src} has no samples (no `samples:` block naming them)")
+    if name not in samples:
+        names = [str(x) for x in samples]
+        raise SystemExit(f"--sample {name} is not a sample of {src} (samples: {', '.join(names[:10])}"
+                         f"{', ...' if len(names) > 10 else ''})")
+    s = samples[name] or {}
+    if not isinstance(s, dict):
+        raise SystemExit(f"sample {name} of {src} must be a mapping of keys (bam, barcodes, ...)")
+    unknown = [str(k) for k in s if k not in SAMPLE_KEYS]
+    if unknown:
+        log(f"WARNING: {src}: sample {name}: unknown key(s) {', '.join(unknown)} (ignored; a misspelt key counts as "
+            f"absent)")
     chroms = list(s.get("chroms") or MAIN_CHROMS)
-    if "chroms" in s and s["chroms"]:
-        chroms = list(s["chroms"])
-    root = out_root or cfg.get("outputs", {}).get("root", ".")
+    root = out_root or (cfg.get("outputs") or {}).get("root", ".")
     sc = SampleConfig(
         name=name,
-        bam=s["bam"],
+        bam=s.get("bam"),
         barcodes=s.get("barcodes") or s.get("whitelist"),
         sex=s.get("sex", "unknown"),
         type=s.get("type", "unknown"),

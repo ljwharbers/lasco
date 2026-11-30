@@ -800,33 +800,38 @@ utils::globalVariables("part")
 #' (normal mode; [event_fdr()]), `null_selection_check.tsv` (normal mode with `call_scn(null_check = TRUE)`),
 #' tumour mode: `clones.tsv`, `assignments.tsv`, `clone_segments.tsv`, `clone_profiles.tsv.gz`,
 #' `reference_pool.txt`; `regions.tsv`; `result.rds` (the object without scores and features), `params.yaml`,
-#' `summary.tsv` ([scphasedcn_summary()]) and `NOTES.md`. Optional: `scores.tsv.gz`, `features.tsv.gz`.
-#' The files of a previous result in `out` (the names above) are removed first, so a re-run never leaves stale
-#' tables behind (e.g. `clones.tsv` of a tumour run, `scores.tsv.gz` of a run with `write_scores`); other files in
-#' `out` are left alone. An object without scores (or features), e.g. one read back with [read_scphasedcn()],
-#' leaves an existing `scores.tsv.gz` (`features.tsv.gz`) in place: it cannot write them again.
+#' `summary.tsv` ([scphasedcn_summary()]) and `NOTES.md`. Optional: `scores.tsv.gz`, `features.tsv.gz`,
+#' `session_info.txt`.
+#' The new files are first written into a temporary directory inside `out`; when all of them are written, the files
+#' of a previous result in `out` (the names above) are removed and the new ones moved in, so a failure part-way leaves
+#' the previous result as it was and a re-run never leaves stale tables behind (e.g. `clones.tsv` of a tumour run,
+#' `scores.tsv.gz` of a run with `write_scores`); other files in `out` are left alone. An object without scores (or
+#' features), e.g. one read back with [read_scphasedcn()], leaves an existing `scores.tsv.gz` (`features.tsv.gz`) in
+#' place: it cannot write them again.
+#' With `session_info = TRUE` also `session_info.txt`: the package version and revision and [utils::sessionInfo()]
+#' (R version, platform, attached and loaded package versions); the command-line script writes it.
 #' @param obj `scphasedcn` from [call_scn()]
 #' @param out output directory (created)
 #' @param write_scores also write the per cell x region scores
 #' @param write_features also write the features long table
+#' @param session_info also write `session_info.txt`
 #' @return named character vector of the written paths, invisibly
 #' @export
-write_scphasedcn = function(obj, out, write_scores = FALSE, write_features = FALSE) {
+write_scphasedcn = function(obj, out, write_scores = FALSE, write_features = FALSE, session_info = FALSE) {
   obj = relabel_legacy(obj)
   if (!inherits(obj, "scphasedcn")) stop("write_scphasedcn: not a scphasedcn object")
   dir.create(out, recursive = TRUE, showWarnings = FALSE)
-  # the files this writer owns: clear those of a previous result (never anything else). The scores / features
-  # files stay when the object carries none (result.rds is stored without them): they could not be rewritten
-  keep = c(if (is.null(obj$scores)) "scores.tsv.gz", if (is.null(obj$features)) "features.tsv.gz")
-  old = file.path(out, setdiff(scphasedcn_output_files(), keep))
-  old = old[file.exists(old) & !dir.exists(old)]
-  if (length(old)) unlink(old)
+  # every file is written into `tmp` (same file system) and moved into `out` at the end; `files` holds the final paths
+  tmp = file.path(out, sprintf(".write_scphasedcn.tmp-%d", Sys.getpid()))
+  unlink(tmp, recursive = TRUE)
+  if (!dir.create(tmp)) stop("write_scphasedcn: cannot create a temporary directory in ", out, call. = FALSE)
+  on.exit(unlink(tmp, recursive = TRUE), add = TRUE)
   files = character()
+  tp = function(name) file.path(tmp, name)
   w = function(d, name) {
     if (is.null(d)) d = data.table()
-    p = file.path(out, name)
-    fwrite(as.data.table(d), p, sep = "\t")
-    files[[name]] <<- p
+    fwrite(as.data.table(d), tp(name), sep = "\t")
+    files[[name]] <<- file.path(out, name)
   }
   calls = if (is.null(obj$calls)) NULL else as.data.table(obj$calls)
   w(obj$cells, "cells.tsv")
@@ -851,30 +856,32 @@ write_scphasedcn = function(obj, out, write_scores = FALSE, write_features = FAL
     w(obj$assignments, "assignments.tsv")
     w(obj$segments, "clone_segments.tsv")
     pr = flatten_profiles(obj$profiles)
-    p = file.path(out, "clone_profiles.tsv.gz")
-    fwrite(if (is.null(pr)) data.table() else pr, p, sep = "\t", compress = "gzip")
-    files[["clone_profiles.tsv.gz"]] = p
+    fwrite(if (is.null(pr)) data.table() else pr, tp("clone_profiles.tsv.gz"), sep = "\t", compress = "gzip")
+    files[["clone_profiles.tsv.gz"]] = file.path(out, "clone_profiles.tsv.gz")
     asg = as.data.table(obj$assignments %||% data.table())
     ref = if ("ref_pool" %in% names(asg)) asg[ref_pool %in% TRUE, as.character(cell)] else character()
-    p = file.path(out, "reference_pool.txt")
-    writeLines(ref, p)
-    files[["reference_pool.txt"]] = p
+    writeLines(ref, tp("reference_pool.txt"))
+    files[["reference_pool.txt"]] = file.path(out, "reference_pool.txt")
   }
   if (write_scores && !is.null(obj$scores)) {
-    p = file.path(out, "scores.tsv.gz"); fwrite(obj$scores, p, sep = "\t", compress = "gzip"); files[["scores.tsv.gz"]] = p
+    fwrite(obj$scores, tp("scores.tsv.gz"), sep = "\t", compress = "gzip"); files[["scores.tsv.gz"]] = file.path(out, "scores.tsv.gz")
   }
   if (write_features && !is.null(obj$features)) {
-    p = file.path(out, "features.tsv.gz"); fwrite(obj$features, p, sep = "\t", compress = "gzip"); files[["features.tsv.gz"]] = p
+    fwrite(obj$features, tp("features.tsv.gz"), sep = "\t", compress = "gzip"); files[["features.tsv.gz"]] = file.path(out, "features.tsv.gz")
   }
   sm = scphasedcn_summary(obj)
   w(sm, "summary.tsv")
-  writeLines(c("# scphasedcn caller parameters", yaml_lines(obj$params)), file.path(out, "params.yaml"))
+  writeLines(c("# scphasedcn caller parameters", yaml_lines(obj$params)), tp("params.yaml"))
   files[["params.yaml"]] = file.path(out, "params.yaml")
+  if (isTRUE(session_info)) {
+    writeLines(session_info_lines(), tp("session_info.txt"))
+    files[["session_info.txt"]] = file.path(out, "session_info.txt")
+  }
   slim = obj
   slim["scores"] = list(NULL)
   slim["features"] = list(NULL)
   slim$files = c(files, result.rds = file.path(out, "result.rds"), NOTES.md = file.path(out, "NOTES.md"))
-  saveRDS(slim, file.path(out, "result.rds"))
+  saveRDS(slim, tp("result.rds"))
   files[["result.rds"]] = file.path(out, "result.rds")
   md_tab = function(d) {
     d = as.data.table(d)
@@ -890,9 +897,27 @@ write_scphasedcn = function(obj, out, write_scores = FALSE, write_features = FAL
             "`result.rds` holds the full object without `scores` and `features` (read it with `read_scphasedcn()`).",
             "`calls.tsv` holds the cell- and clone-level calls (normal mode: called rows only; the rows that were",
             "scored but not called are in `result.rds`); `pooled_calls.tsv` the called pool rows.")
-  writeLines(notes, file.path(out, "NOTES.md"))
+  writeLines(notes, tp("NOTES.md"))
   files[["NOTES.md"]] = file.path(out, "NOTES.md")
+  # all written: clear the files of a previous result that this writer owns (never anything else), then move the new
+  # ones in. The scores / features files stay when the object carries none (result.rds is stored without them): they
+  # could not be rewritten
+  keep = c(if (is.null(obj$scores)) "scores.tsv.gz", if (is.null(obj$features)) "features.tsv.gz")
+  old = file.path(out, setdiff(scphasedcn_output_files(), keep))
+  old = old[file.exists(old) & !dir.exists(old)]
+  if (length(old)) unlink(old)
+  for (nm in names(files)) {
+    if (!file.rename(tp(nm), files[[nm]])) stop("write_scphasedcn: could not move ", nm, " into ", out, call. = FALSE)
+  }
   invisible(files)
+}
+
+# session_info.txt of write_scphasedcn(): package version and revision, then utils::sessionInfo() as printed (R version,
+# platform, attached and loaded packages with their versions)
+session_info_lines = function() {
+  ver = tryCatch(as.character(utils::packageVersion("scphasedcn")), error = function(e) NA_character_)
+  c(sprintf("scphasedcn %s (revision %s)", ver, git_rev()), sprintf("written %s", format(Sys.time(), "%F %T %Z")), "",
+    utils::capture.output(print(utils::sessionInfo())))
 }
 
 # every file write_scphasedcn() can write
@@ -900,7 +925,7 @@ scphasedcn_output_files = function() {
   c("cells.tsv", "calls.tsv", "pooled_calls.tsv", "events.tsv", "thresholds.tsv", "null_fit.tsv", "regions.tsv",
     "false_calls.tsv", "false_events.tsv", "expected_false.tsv", "null_selection_check.tsv", "clones.tsv", "assignments.tsv",
     "clone_segments.tsv", "clone_profiles.tsv.gz", "reference_pool.txt", "scores.tsv.gz", "features.tsv.gz", "summary.tsv",
-    "params.yaml", "result.rds", "NOTES.md")
+    "params.yaml", "session_info.txt", "result.rds", "NOTES.md")
 }
 
 # results written before the rename (working name scncall, 0.1.0-pre builds) carry the class "scncall":

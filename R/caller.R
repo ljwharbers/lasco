@@ -1168,26 +1168,31 @@ consolidate_calls = function(calls, regions = NULL, reportable_only = TRUE) {
     set(x, i = fs, j = "start", value = as.numeric(rg$start[k[fs]]))
     set(x, i = fe, j = "end", value = as.numeric(rg$end[k[fe]]))
   }
-  # regions without coordinates (arms / chromosomes of a features-only run) nest by name: chrom > arm > tiles
+  # regions without coordinates (arms / chromosomes / events of a features-only run) nest by name: a call nests in a
+  # chromosome call of the same chromosome; a call without coordinates nests in no other call, and no call nests in an
+  # arm or event without coordinates (the other arm, or a tile that may lie elsewhere on the chromosome). Calls with
+  # coordinates on both sides nest by containment. The sort (largest first) puts such regions after the chromosome.
   x[, `:=`(start_ = fifelse(is.na(start), 0, start), end_ = fifelse(is.na(end), fifelse(class == "chrom", Inf, 1e12), end))]
-  x[, size_ := end_ - start_]
+  x[, `:=`(size_ = end_ - start_, open_ = is.na(start) | is.na(end), chr_ = class == "chrom")]
   setorder(x, level, cell, chrom, state, -size_, -score)
-  nest = function(s, e) {
-    id = integer(length(s)); es = numeric(); ee = numeric()
+  nest = function(s, e, open, chr) {
+    id = integer(length(s)); es = numeric(); ee = numeric(); eo = logical(); ec = logical()
     for (i in seq_along(s)) {
-      h = which(s[i] >= es & e[i] <= ee)
-      if (length(h)) id[i] = h[1] else { es = c(es, s[i]); ee = c(ee, e[i]); id[i] = length(es) }
+      h = which(fifelse(eo | open[i], ec, s[i] >= es & e[i] <= ee))
+      if (length(h)) id[i] = h[1] else {
+        es = c(es, s[i]); ee = c(ee, e[i]); eo = c(eo, open[i]); ec = c(ec, chr[i]); id[i] = length(es)
+      }
     }
     id
   }
-  x[, ev := nest(start_, end_), by = .(level, cell, chrom, state)]
+  x[, ev := nest(start_, end_, open_, chr_), by = .(level, cell, chrom, state)]
   out = x[, .(start = start[1], end = end[1], top_region = region[1], score = score[1], top_class = class[1], n_regions = .N),
           by = .(level, cell, chrom, state, ev)]
   out[, ev := NULL]
   setcolorder(out, c("cell", "chrom", "start", "end", "state", "top_region", "score", "level", "top_class", "n_regions"))
   out[]
 }
-utils::globalVariables("size_")
+utils::globalVariables(c("size_", "open_", "chr_"))
 
 #' Resolve chromosome-level gains against depth and nested calls
 #'

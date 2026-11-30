@@ -934,6 +934,7 @@ select_null_cells = function(feat_long, states = caller_states("normal", params)
                              threshold = c("parametric", "empirical"), q = 0.9999, n_sim = NULL, chroms = paste0("chr", 1:22)) {
   rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   params = fill_params(params)                                 # a partial list means the defaults for the rest
+  check_params(params, "select_null_cells")
   threshold = match.arg(threshold)
   d = as.data.table(feat_long)[class %in% classes & !cell %in% exclude]
   if (!is.null(chroms)) {
@@ -1688,6 +1689,7 @@ pooled_thresholds = function(d_null, pools_fun, n_draws = 20000, by = "class", q
                              params = caller_defaults(), max_draws = 200, loo = FALSE, standardize = FALSE, min_region_pools = 1000) {
   rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   params = fill_params(params)                                 # a partial list means the defaults for the rest
+  check_params(params, "pooled_thresholds")
   d_null = as.data.table(d_null)
   sn = unique(as.data.table(states)[state != "neutral"]$state)
   keep = unique(c(by, scores, if (standardize) c("region", "class", paste0("cl_", sn), if (loo) paste0("lo_", sn))))
@@ -1913,6 +1915,7 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
                          pool_loo = TRUE, pool_standardize = TRUE, null_chroms = paste0("chr", 1:22), phasing = NULL) {
   rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   params = fill_params(params)                                 # a partial list means the defaults for the rest
+  check_params(params, "caller_normal")
   null_cells = match.arg(null_cells); depth_model = match.arg(depth_model)
   sex = check_sex(sex, "caller_normal")
   if (!identical(length(gain_gate), 1L) || !gain_gate %in% c("dl", "z"))

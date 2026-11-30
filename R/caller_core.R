@@ -191,6 +191,72 @@ fill_params = function(params) {
   params
 }
 
+# A warning handler for withCallingHandlers() that lets each distinct warning text through once and muffles its
+# repeats: the passes of one run (the allelic-mask selection, the main run, the halves of the null selection check)
+# raise the same warning of the same data again
+warn_once = function() {
+  seen = character()
+  function(w) {
+    m = conditionMessage(w)
+    if (m %in% seen) invokeRestart("muffleWarning")
+    seen <<- c(seen, m)
+  }
+}
+
+# Validation of the numeric caller parameters (type, length, range), called by the entry points after fill_params()
+# (call_scn(), cell_features(), caller_normal(), select_null_cells(), pooled_thresholds(), null_selection_check()).
+# Stops naming the parameter, what it means and the value given; returns `params` invisibly. Keys a list lacks are not
+# checked, and `strata_labels`, `win_min`, `win_size` may be NULL (generated labels; the code's defaults). The string
+# options (calib, calib_rho, pool_events, states_normal, win_score, win_allelic, gc_method) keep their own checks where
+# they are read.
+check_params = function(params, where = "caller") {
+  bad = function(key, what, v) stop(sprintf("%s: params$%s must be %s, not %s", where, key, what,
+                                            if (is.null(v)) "NULL" else paste(format(v), collapse = ", ")), call. = FALSE)
+  num1 = function(v) is.numeric(v) && length(v) == 1L && is.finite(v)
+  whole = function(v) num1(v) && v == round(v)
+  has = function(k) k %in% names(params)
+  rule = function(key, ok, what, null_ok = FALSE) {
+    if (!has(key)) return(invisible())
+    v = params[[key]]
+    if (is.null(v) && null_ok) return(invisible())
+    if (is.null(v) || !isTRUE(ok(v))) bad(key, what, v)
+  }
+  rule("null_q", function(v) num1(v) && v > 0.5 && v < 1,
+       paste("one number in (0.5, 1): the quantile of the null scores that sets the thresholds (0.999 = a budget of",
+             "1 false call per 1,000 null cell-regions; a budget is given as its quantile, 1 - budget)"))
+  rule("eps", function(v) num1(v) && v > 0 && v < 0.5, "one number in (0, 0.5): the allele error floor of the beta-binomial (0.02)")
+  rule("sd_floor", function(v) num1(v) && v > 0, "one number > 0: the floor of the per-cell null SD of the log2 ratio (0.05)")
+  rule("n_folds", function(v) whole(v) && v >= 2, "one whole number >= 2: the cross-validation folds of the null thresholds (4)")
+  rule("n_pool", function(v) whole(v) && v >= 2, "one whole number >= 2: the cells per pool (20)")
+  rule("min_null_rows", function(v) num1(v) && v >= 1,
+       "one number >= 1: the null rows a class x stratum needs before it falls back to the class (5000)")
+  rule("shifts", function(v) is.numeric(v) && all(c("loss", "gain") %in% names(v)) && all(is.finite(v[c("loss", "gain")])) &&
+         v[["loss"]] < 0 && v[["gain"]] > 0,
+       "a numeric vector named loss and gain with loss < 0 < gain: the log2 depth shifts of one-copy states (loss -0.98, gain 0.57)")
+  rule("k_amp", function(v) num1(v) && v > 0, "one number > 0: the depth shift factor of cn >= 4 (0.975)")
+  rule("seed", num1, "one finite number: the RNG seed (1)")
+  rule("strata_breaks", function(v) is.numeric(v) && all(is.finite(v)) && !is.unsorted(v, strictly = TRUE),
+       "strictly increasing finite numbers: the depth strata breaks on clean fragments per cell (20000, 50000)")
+  if (has("strata_breaks") && has("strata_labels") && !is.null(params$strata_labels)) {
+    lb = params$strata_labels
+    nb = length(params$strata_breaks)
+    if (length(lb) != nb + 1L)
+      stop(sprintf(paste("%s: params$strata_labels must have one label more than params$strata_breaks (%d breaks, %d labels);",
+                         "give both (a list with only strata_breaks keeps the default labels)"), where, nb, length(lb)), call. = FALSE)
+    if (anyNA(lb) || anyDuplicated(lb)) bad("strata_labels", "distinct labels without NA", lb)
+  } else if (has("strata_breaks") && !length(params$strata_breaks)) {
+    stop(sprintf("%s: params$strata_breaks is empty: one depth stratum needs one label in params$strata_labels", where), call. = FALSE)
+  }
+  rule("win_min", function(v) num1(v) && v >= 0, "one number >= 0: the windowed allele LLR above which it replaces the oriented one (15)",
+       null_ok = TRUE)
+  rule("win_size", function(v) num1(v) && v > 0, "one number > 0: the window size (bp) of the windowed allele term (1e6)", null_ok = TRUE)
+  tiles = setdiff(region_classes(), c("arm", "chrom", "event", "segment"))
+  rule("tile_sizes", function(v) is.numeric(v) && (!length(v) || (!is.null(names(v)) && all(names(v) %in% tiles) &&
+                                                                    !anyDuplicated(names(v)) && all(is.finite(v) & v > 0))),
+       sprintf("tile sizes (bp, > 0) named by tile class (%s)", paste(tiles, collapse = ", ")))
+  invisible(params)
+}
+
 #' Depth stratum of a cell
 #'
 #' Strata on clean fragments per cell:

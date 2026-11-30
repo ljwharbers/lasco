@@ -480,6 +480,7 @@ null_selection_check = function(feat, params = caller_defaults(), multiplets = N
                                 phasing = NULL) {
   rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   params = fill_params(params)                                 # a partial list means the defaults for the rest
+  check_params(params, "null_selection_check")
   depth_model = match.arg(depth_model)
   d = copy(as.data.table(feat))
   d[, cell := as.character(cell)]

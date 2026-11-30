@@ -349,7 +349,8 @@ utils::globalVariables(c("st", "k", "region"))
 #' @param groups tumour mode: pseudobulk groups of the block orientation (a column of `cell_meta`, a vector named
 #'   by cell, or one label per cell); ignored with a warning in normal mode
 #' @param params [caller_params()] / [caller_defaults()]; its optional `normal` / `tumour` blocks
-#'   ([caller_params()]) are the default arguments of [caller_normal()] / `caller_tumour()` (`opts`)
+#'   ([caller_params()]) are the default arguments of [caller_normal()] / `caller_tumour()` (`opts`); a partial list is completed
+#'   with the defaults (keys it lacks take their default)
 #' @param features NULL (computed) or a precomputed `scn_features` (object or .rds path) to skip the feature step; the
 #'   arguments of the feature step (`sex`, `events`, `...`; in tumour mode also `cells`, `groups`, `cell_meta`; in normal
 #'   mode `cell_meta` columns other than `cell_type`) are then not used, with a warning
@@ -391,7 +392,8 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
   sex = check_sex(sex, "call_scn")
   # caller argument blocks of the parameters (caller_params `normal:` / `tumour:`); caller_args take precedence
   sp = split_params(params)
-  params = sp$params
+  params = fill_params(sp$params)                       # a partial list means the defaults for the rest
+  check_params(params, "call_scn")
   if (mode == "normal") {
     caller_args = utils::modifyList(sp$normal %||% list(), as.list(caller_args))
   } else {

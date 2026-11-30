@@ -391,17 +391,28 @@ test_that("resolve_nested: sim_norm_f carriers of the 1p loss / chr2 CN-LOH get 
   r0 = caller_normal(sf, regions = rg, multiplets = mult, n_draws = 500, resolve_gains = FALSE, pool_classes = character())
   r1 = caller_normal(sf, regions = rg, multiplets = mult, n_draws = 500, pool_classes = character())
   rep_cells = function(r, reg, st) unique(r$calls[level == "cell" & called & reportable & region == reg & state == st, cell])
-  # without resolution the diluted nested events are reported as chromosome gains
-  expect_gte(length(intersect(rep_cells(r0, "chr1", "gain"), car[[1]])), 5)
+  # without resolution the diluted nested events are reported as chromosome gains (how many is a property of the draw:
+  # 9 of the 13 1p carriers here), and the resolution step is what takes them out: each stays a called gain that is not
+  # reportable, with the reason in `resolved`
+  u1 = intersect(rep_cells(r0, "chr1", "gain"), car[[1]])
+  expect_gt(length(u1), 0)
+  g1 = r1$calls[level == "cell" & region == "chr1" & state == "gain" & cell %in% u1]
+  expect_setequal(g1$cell, u1)
+  expect_true(all(g1$called & !g1$reportable & !is.na(g1$resolved)))
   expect_gte(length(intersect(rep_cells(r0, "chr2", "gain"), car[[3]])), 4)
   # with resolution: no chromosome gain on carriers of the nested events; the nested events and the true gains are called
   expect_length(intersect(rep_cells(r1, "chr1", "gain"), car[[1]]), 0)
   expect_length(intersect(rep_cells(r1, "chr2", "gain"), car[[3]]), 0)
-  expect_gte(mean(car[[1]] %in% rep_cells(r1, "chr1p", "loss")), 0.8)
-  expect_gte(mean(car[[3]] %in% rep_cells(r1, "chr2q", "cnloh")), 0.8)
-  expect_gte(mean(car[[2]] %in% rep_cells(r1, "chr8", "gain")), 0.7)
-  expect_gte(mean(car[[4]] %in% rep_cells(r1, "chr21", "gain")), 0.7)
+  # recall of the 1p loss and the chr21 gain over the singlet carriers: in a multiplet barcode only one of two or three
+  # nuclei carries the event (the simulator's truth table flags the multiplets)
+  sing = function(k) setdiff(car[[k]], mult)
+  expect_gte(mean(sing(1) %in% rep_cells(r1, "chr1p", "loss")), 0.8)
+  # the chr2 CN-LOH (20-40 Mb) covers ~83 % of the q arm (16-40 Mb): its recall is read at the event's own resolution, a
+  # reportable CN-LOH event of the cell that covers 20-40 Mb (the matching 20 Mb tile or the arm)
   ev = r1$events[level == "cell"]
+  expect_gte(mean(car[[3]] %in% ev[chrom == "chr2" & state == "cnloh" & start <= 20e6 & end >= 40e6, cell]), 0.8)
+  expect_gte(mean(car[[2]] %in% rep_cells(r1, "chr8", "gain")), 0.7)
+  expect_gte(mean(sing(4) %in% rep_cells(r1, "chr21", "gain")), 0.7)
   expect_equal(nrow(ev[cell %in% c(car[[1]], car[[3]]) & chrom %in% c("chr1", "chr2") & state == "gain"]), 0)
   x = r1$calls[!is.na(resolved)]
   expect_true(all(x[state == "gain", called & !reportable]))
@@ -419,7 +430,7 @@ test_that("resolve_nested: sim_norm_f carriers of the 1p loss / chr2 CN-LOH get 
   expect_length(intersect(rep_z("chr1", "gain"), car[[1]]), 0)
   expect_length(intersect(rep_z("chr2", "gain"), car[[3]]), 0)
   expect_gte(mean(car[[2]] %in% rep_z("chr8", "gain")), 0.7)
-  expect_gte(mean(car[[4]] %in% rep_z("chr21", "gain")), 0.7)
+  expect_gte(mean(sing(4) %in% rep_z("chr21", "gain")), 0.7)
   zg = rz[!is.na(gate_thr)]
   expect_true(all(zg$class %in% c("chrom", "event") & zg$state == "gain"))
   expect_true(all(zg[reportable == TRUE, gate_z > gate_thr]))

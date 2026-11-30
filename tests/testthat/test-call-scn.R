@@ -161,11 +161,14 @@ test_that("call_scn runs end to end on sim_norm_f (normal mode) in under 2 minut
   tr = sim_norm_f$truth
   cells = sim_norm_f$scn$cells$cell
   car = lapply(tr$carriers, function(n) unique(cells[tr$nuclei$cell[n]]))
+  mult = tr$cells[multiplet == TRUE, cell]
   cl = res$calls[level == "cell" & called & reportable]
   for (k in list(list("chr1p", "loss", 1), list("chr8", "gain", 2), list("chr21", "gain", 4))) {
     got = unique(cl[region == k[[1]] & state == k[[2]], cell])
     expect_true(all(got %in% car[[k[[3]]]]), info = k[[1]])
-    expect_gte(length(intersect(got, car[[k[[3]]]])) / length(car[[k[[3]]]]), 0.7)
+    # chr21: recall over the singlet carriers (in a multiplet barcode one of two or three nuclei carries the event)
+    rc = if (k[[1]] == "chr21") setdiff(car[[k[[3]]]], mult) else car[[k[[3]]]]
+    expect_gte(length(intersect(got, rc)) / length(rc), 0.7)
   }
   # null false calls: rates per class x stratum + "all", per-cell false events
   expect_true(all(c("class", "stratum", "n_null", "n_called", "per_1000") %in% names(res$false_calls)))
@@ -315,11 +318,13 @@ test_that("call_scn with mask_f0 runs the bias mask pass and records it; depth i
   tr = sim_norm_f$truth
   cells = sim_norm_f$scn$cells$cell
   car = lapply(tr$carriers, function(n) unique(cells[tr$nuclei$cell[n]]))
+  mult = tr$cells[multiplet == TRUE, cell]
   cl = r2$calls[level == "cell" & called & reportable]
   for (k in list(list("chr1p", "loss", 1), list("chr8", "gain", 2), list("chr21", "gain", 4))) {
     got = unique(cl[region == k[[1]] & state == k[[2]], cell])
     expect_true(all(got %in% car[[k[[3]]]]), info = k[[1]])
-    expect_gte(length(intersect(got, car[[k[[3]]]])) / length(car[[k[[3]]]]), 0.7)
+    rc = if (k[[1]] == "chr21") setdiff(car[[k[[3]]]], mult) else car[[k[[3]]]]     # chr21: singlet carriers, as above
+    expect_gte(length(intersect(got, rc)) / length(rc), 0.7)
   }
   # the reportable cell calls on chromosomes without a masked tile are those of the default run (here 5 tiles of
   # chr1, chr2 and chr22 are masked; the 56 calls elsewhere are unchanged)

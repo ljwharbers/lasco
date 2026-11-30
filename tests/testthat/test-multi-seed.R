@@ -58,6 +58,13 @@ test_that("multi-seed sim_norm_f: null-cell selection drops the private-event ca
     expect_equal(nrow(r1$events[level == "cell" & cell %in% c(car[[1]], car[[3]]) & chrom %in% c("chr1", "chr2") & state == "gain"]), 0,
                  label = paste("seed", s, "gain events on nested carriers"))
     expect_gte(mean(car[[2]] %in% rep_cells(r1, "chr8", "gain")), 0.7, label = paste("seed", s, "chr8 gain recall"))
+    # as in the seed-1 test (test-caller.R): resolved 1p loss and chr21 gain recall over the singlet carriers, chr2 CN-LOH
+    # recall at the event's resolution (a reportable CN-LOH event covering the simulated 20-40 Mb)
+    sing = function(k) setdiff(car[[k]], mult)
+    expect_gte(mean(sing(1) %in% rep_cells(r1, "chr1p", "loss")), 0.8, label = paste("seed", s, "1p loss recall (singlets)"))
+    expect_gte(mean(sing(4) %in% rep_cells(r1, "chr21", "gain")), 0.7, label = paste("seed", s, "chr21 gain recall (singlets)"))
+    ev2 = r1$events[level == "cell" & chrom == "chr2" & state == "cnloh" & start <= 20e6 & end >= 40e6, cell]
+    expect_gte(mean(car[[3]] %in% ev2), 0.8, label = paste("seed", s, "chr2 CN-LOH event recall"))
   }
 })
 
@@ -114,12 +121,15 @@ test_that("multi-seed sim_norm_f: call_scn end to end: chromosome phasing, calls
     expect_identical(unique(res$feature_info$phasing_chrom$regime), "chromosome", label = lab("phasing regime"))
     cells = sim$scn$cells$cell
     car = lapply(sim$truth$carriers, function(n) unique(cells[sim$truth$nuclei$cell[n]]))
+    mult = sim$truth$cells[multiplet == TRUE, cell]
     cl = res$calls[level == "cell" & called & reportable]
     for (k in list(list("chr1p", "loss", 1), list("chr8", "gain", 2), list("chr21", "gain", 4))) {
       got = unique(cl[region == k[[1]] & state == k[[2]], cell])
       expect_true(all(got %in% car[[k[[3]]]]), label = lab(paste(k[[1]], k[[2]], "calls on carriers only")))
-      # recall (>= 0.7 as in the seed-1 test) for 1p and chr8; chr21 is left out (carriers in multiplets at seed 3)
-      if (k[[1]] != "chr21") expect_gte(length(intersect(got, car[[k[[3]]]])) / length(car[[k[[3]]]]), 0.7, label = lab(paste(k[[1]], "recall")))
+      # recall (>= 0.7 as in the seed-1 test) for 1p and chr8 over all carriers; chr21 over the singlet carriers, as in
+      # the seed-1 test (4 of its 6 carriers are multiplets at seed 3, where one of the nuclei carries the gain)
+      rc = if (k[[1]] == "chr21") setdiff(car[[k[[3]]]], mult) else car[[k[[3]]]]
+      expect_gte(length(intersect(got, rc)) / length(rc), 0.7, label = lab(paste(k[[1]], "recall")))
     }
   }
 })

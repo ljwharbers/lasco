@@ -245,26 +245,27 @@ test_that("read_votes: no fragment table is a clear error when votes are needed,
 summary_json = function(version = 1) {
   x = c('{', ' "chroms": [', '  "chr1",', '  "chr2"', ' ],', ' "missing": [],', ' "n_cells": 2,', ' "params": {',
         '  "bam": "/data/x.bam",', '  "min_mapq": 1,', '  "peaks": null,', '  "binsize": 100000,',
-        r'(  "tag": "a\tb é",)', '  "ratio": 0.5,', '  "flag": true', ' },', ' "n_no_cigar": 0,', ' "bins": {',
+        r'(  "tag": "a\tb \u00e9",)', '  "ratio": 0.5,', '  "flag": true', ' },', ' "n_no_cigar": 0,', ' "bins": {',
         '  "n_bins": 19,', '  "total_counts": 27,', '  "layers": [', '   "span",', '   "hapA"', '  ]', ' },',
         ' "median_n_pass": 13.5,', ' "fragments": "out/fragments.tsv.gz",')
   end = if (is.null(version)) ' "merge_seconds": 0.1' else c(' "merge_seconds": 0.1,', sprintf(' "format_version": %s', version))
   c(x, end, '}')
 }
+write_json_like = function(lines, f) cat(paste(lines, collapse = "\n"), file = f)     # no final newline, as json.dump()
 
 test_that("check_extraction: format_version of summary.json, unfinished merges, unreadable files", {
   d = tempfile("extr"); dir.create(d)
   expect_silent(check_extraction(d))                               # no summary.json, no partials: simulated / old
   dir.create(file.path(d, "partials"))
   expect_warning(check_extraction(d), "no summary.json.*unfinished.*scphasedcn merge")
-  writeLines(summary_json(NULL), file.path(d, "summary.json"))      # before the stamp: silent
+  write_json_like(summary_json(NULL), file.path(d, "summary.json"))      # before the stamp: silent
   expect_silent(check_extraction(d))
-  y = yaml::read_yaml(file.path(d, "summary.json"))
-  expect_identical(y$params$tag, "a\tb é")
+  y = yaml::read_yaml(file.path(d, "summary.json"), readLines.warn = FALSE)
+  expect_identical(y$params$tag, "a\tb \u00e9")
   expect_identical(y$bins$layers, c("span", "hapA"))
-  writeLines(summary_json(1), file.path(d, "summary.json"))
+  write_json_like(summary_json(1), file.path(d, "summary.json"))
   expect_silent(check_extraction(d))
-  writeLines(summary_json(2), file.path(d, "summary.json"))
+  write_json_like(summary_json(2), file.path(d, "summary.json"))
   expect_error(check_extraction(d), "newer extractor \\(summary.json format_version 2;.*update the scphasedcn R package")
   writeLines("{\"chroms\": [\"chr1\", ", file.path(d, "summary.json"))
   expect_warning(check_extraction(d), "could not read")
@@ -278,7 +279,7 @@ test_that("write_sim_dataset stamps summary.json; read_sample_depth stops on a n
   expect_identical(y$format_version, 1L)
   expect_identical(y$source, "simulate_scn")
   expect_silent(read_sample_depth(d))
-  writeLines(summary_json(2), p$summary)
+  write_json_like(summary_json(2), p$summary)
   expect_error(read_sample_depth(d), "newer extractor")
 })
 

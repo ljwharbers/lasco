@@ -566,7 +566,8 @@ check_extraction = function(dir) {
     return(invisible(NA_real_))
   }
   if (!requireNamespace("yaml", quietly = TRUE)) return(invisible(NA_real_))
-  s = tryCatch(yaml::read_yaml(sf), error = function(e) e)        # JSON of this shape is valid YAML
+  # JSON of this shape is valid YAML; json.dump() writes no final newline
+  s = tryCatch(yaml::read_yaml(sf, readLines.warn = FALSE), error = function(e) e)
   if (inherits(s, "error") || !is.list(s)) {
     warning(sprintf("could not read %s (%s): the extraction format is not checked", sf,
                     if (inherits(s, "error")) conditionMessage(s) else "not a JSON object"), call. = FALSE)

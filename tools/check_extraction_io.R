@@ -53,7 +53,7 @@ check(names(qc)[1] == "cell" && setequal(qc$cell, c(CELL_A, CELL_B)), "read_cell
 # summary.json (written last by the merge) reads as YAML; its format_version, when stamped, is one this package reads
 sj = file.path(dir, "summary.json")
 check(file.exists(sj), "summary.json present (a finished merge)")
-sm = yaml::read_yaml(sj)
+sm = yaml::read_yaml(sj, readLines.warn = FALSE)                  # json.dump() writes no final newline
 check(is.list(sm) && is.numeric(sm$n_cells) && sm$n_cells == 2, "summary.json reads with yaml::read_yaml (n_cells 2)")
 fv = withCallingHandlers(ns$check_extraction(dir), warning = function(w) stop("check_extraction warned: ", conditionMessage(w)))
 check(is.na(fv) == is.null(sm$format_version) && (is.na(fv) || fv <= ns$EXTRACTION_FORMAT_VERSION),

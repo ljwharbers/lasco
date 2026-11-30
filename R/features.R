@@ -925,7 +925,7 @@ apply_cell_meta = function(meta, cell_meta) {
 #' @param keep_votes keep the votes table in the result
 #' @param layers bin layers to read (none are needed by the depth normalisation)
 #' @param qc named list of [cell_qc()] arguments
-#' @param params [caller_defaults()]
+#' @param params [caller_defaults()]; a partial list is completed with the defaults (keys it lacks take their default)
 #' @param verbose log each step (the run notes) as it happens
 #' @param exclude_atoms NULL or atom ids whose votes are left out of the allele features (see [allelic_features()])
 #' @return `scn_features` list: `long` (features, keyed by cell and region), `regions`, `cells` (row order =
@@ -939,6 +939,8 @@ cell_features = function(dir, cells = NULL, cell_meta = NULL, method = c("cellty
                          keep_votes = TRUE, layers = character(), qc = list(), params = caller_defaults(),
                          verbose = FALSE, exclude_atoms = NULL) {
   rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
+  params = fill_params(params)                       # a partial list means the defaults for the rest (before mol_gap is read)
+  check_params(params, "cell_features")
   method = norm_method(method)
   phasing = match.arg(phasing, c("auto", "chromosome", "block", "loo", "mirrored"))
   sex = check_sex(sex, "cell_features")
@@ -953,6 +955,12 @@ cell_features = function(dir, cells = NULL, cell_meta = NULL, method = c("cellty
   centromeres = centromeres %||% hg38_centromeres()
 
   scn = read_sample_depth(dir, layers = layers)
+  # the 1 Mb windows (window_matrices(): clone pseudobulks, region_features()) take whole bins: a bin wider than a window
+  # makes the window as wide as the bin, and the code that reads them assumes 1 Mb windows
+  bw = stats::median(scn$bins$end - scn$bins$start)
+  if (bw > 1e6)
+    stop(sprintf(paste("cell_features: the bins are %s Mb wide (median); the caller needs bins of at most 1 Mb (its 1 Mb windows",
+                       "are sums of whole bins): extract with smaller bins"), format(bw / 1e6)), call. = FALSE)
   qct = do.call(cell_qc, c(list(scn), qc, list(params = params)))
   sel = feature_cells(scn$cells$cell, qct, cells, cell_meta)
   keep = sel$keep

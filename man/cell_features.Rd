@@ -76,7 +76,7 @@ cell: the pseudobulk groups of the block orientation (NA = all-cell pseudobulk)}
 
 \item{qc}{named list of \code{\link[=cell_qc]{cell_qc()}} arguments}
 
-\item{params}{\code{\link[=caller_defaults]{caller_defaults()}}}
+\item{params}{\code{\link[=caller_defaults]{caller_defaults()}}; a partial list is completed with the defaults (keys it lacks take their default)}
 
 \item{verbose}{log each step (the run notes) as it happens}
 

@@ -206,13 +206,15 @@ null_multiplets = function(mult) if (is.null(mult)) NULL else mult[prob > 0.5, c
 #' @param cells cells to embed (default all)
 #' @param use logical bin filter over all bins of the sample (default [bin_filter()] on chr1-22 + chrX)
 #' @param n_pc components
-#' @param hp_window high-pass window (bins)
+#' @param hp_window high-pass window (bins; an even value is raised by one). Not given: 2.1 Mb in bins of the sample
+#'   (odd, at least 3), i.e. 21 at 100 kb bins
 #' @param seed RNG seed of the truncated SVD (irlba's random start)
 #' @return cells x components matrix
 #' @export
 scn_embedding = function(dir, cells = NULL, use = NULL, n_pc = 20, hp_window = 21, seed = 1) {
   rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   scn = read_sample_depth(dir)
+  if (missing(hp_window)) hp_window = hp_window_bins(scn$bins)
   if (!is.null(cells)) {
     miss = setdiff(cells, scn$cells$cell)
     if (length(miss)) stop(sprintf("scn_embedding: %d cells not in %s", length(miss), dir))
@@ -226,6 +228,14 @@ scn_embedding = function(dir, cells = NULL, use = NULL, n_pc = 20, hp_window = 2
   emb = chromatin_embedding(X, s, scn$bins[use], hp_window = hp_window, n_pc = n_pc)
   rownames(emb) = scn$cells$cell
   emb
+}
+
+# The default high-pass window of scn_embedding() in bins: 2.1 Mb over the median bin width, odd, at least 3 (21 at
+# 100 kb bins, the window the embedding was designed with)
+hp_window_bins = function(bins) {
+  w = max(3, round(2.1e6 / stats::median(bins$end - bins$start)))
+  if (w %% 2 == 0) w = w + 1
+  w
 }
 
 #' 1 Mb window depth of a precomputed features object
@@ -349,7 +359,8 @@ utils::globalVariables(c("st", "k", "region"))
 #' @param groups tumour mode: pseudobulk groups of the block orientation (a column of `cell_meta`, a vector named
 #'   by cell, or one label per cell); ignored with a warning in normal mode
 #' @param params [caller_params()] / [caller_defaults()]; its optional `normal` / `tumour` blocks
-#'   ([caller_params()]) are the default arguments of [caller_normal()] / `caller_tumour()` (`opts`)
+#'   ([caller_params()]) are the default arguments of [caller_normal()] / `caller_tumour()` (`opts`); a partial list is completed
+#'   with the defaults (keys it lacks take their default)
 #' @param features NULL (computed) or a precomputed `scn_features` (object or .rds path) to skip the feature step; the
 #'   arguments of the feature step (`sex`, `events`, `...`; in tumour mode also `cells`, `groups`, `cell_meta`; in normal
 #'   mode `cell_meta` columns other than `cell_type`) are then not used, with a warning
@@ -391,7 +402,8 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
   sex = check_sex(sex, "call_scn")
   # caller argument blocks of the parameters (caller_params `normal:` / `tumour:`); caller_args take precedence
   sp = split_params(params)
-  params = sp$params
+  params = fill_params(sp$params)                       # a partial list means the defaults for the rest
+  check_params(params, "call_scn")
   if (mode == "normal") {
     caller_args = utils::modifyList(sp$normal %||% list(), as.list(caller_args))
   } else {
@@ -418,6 +430,8 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
     else { nc_cells = strip_barcode(as_cell_vector(null_cells)); nc_mode = "features" }
   }
   if (!is.null(groups) && !is.null(names(groups))) names(groups) = strip_barcode(names(groups))
+  # the null cells flagged in cell_meta (its `flat` column becomes the features' null_cell): matched in the run notes
+  flat_cells = if (!is.null(cm) && "flat" %in% names(cm)) cm[as.logical(flat) %in% TRUE, cell] else NULL
   if (mode == "tumour" && !is.null(nc_cells) && !is.null(cm)) cm[, flat := cell %in% nc_cells]
   # pseudobulk groups as a vector named by cell (cell_features only knows its own meta columns)
   grp = groups
@@ -433,6 +447,7 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
 
   # 1. features
   feat_path = NULL
+  feat_computed = is.null(features)
   if (is.character(features)) { feat_path = features; say("reading features ", features); features = readRDS(features) }
   if (is.null(features)) {
     say("cell_features (", if (mode == "normal") "celltype" else "model", " depth)")
@@ -483,7 +498,9 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
   }
   inputs = c(inputs, if (!is.null(cells)) matched("cells", cells), if (!is.null(nc_cells)) matched("null_cells", nc_cells),
              if (!is.null(mult)) matched("multiplets", mult$cell),
-             if (!is.null(mult) && any(mult$prob > 0.5)) matched("flagged multiplets (prob > 0.5)", mult[prob > 0.5, cell], warn = FALSE))
+             if (!is.null(mult) && any(mult$prob > 0.5)) matched("flagged multiplets (prob > 0.5)", mult[prob > 0.5, cell], warn = FALSE),
+             # flat cells are the null cells only when the features are computed here and no null_cells are given
+             if (feat_computed && is.null(nc_cells) && !is.null(flat_cells)) matched("cell_meta flat", flat_cells))
   ftab = features$cells
   phase_note = c(phasing_run_note(features$phasing, mode, features$phasing_chrom),
                  phasing_orientation_notes(features$phasing, features$phasing_chrom, mode, phasing_req))
@@ -504,8 +521,15 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
       })
       if (!is.null(emb)) say(sprintf("embedding: %d cells x %d components (%.1f min)", nrow(emb), ncol(emb), as.numeric(difftime(Sys.time(), t_e, units = "mins"))))
     } else if (!isFALSE(embedding) && !is.null(embedding)) {
+      # a data.frame's automatic row names (and a data.table's) are row numbers, not cells
+      if (is.data.frame(embedding) && .row_names_info(embedding) < 0)
+        stop("call_scn: an `embedding` data.frame needs the cell ids as row names (a data.table has none: pass a matrix)")
       emb = as.matrix(embedding)
       if (is.null(rownames(emb))) stop("call_scn: `embedding` needs cell ids as row names")
+      if (!is.numeric(emb)) stop("call_scn: `embedding` must be numeric (cells x components)")
+      rownames(emb) = strip_barcode(rownames(emb))      # as every other barcode input
+      if (anyDuplicated(rownames(emb))) stop("call_scn: duplicated cell ids in the row names of `embedding` (a trailing -1 removed)")
+      inputs = c(inputs, matched("embedding", rownames(emb)))
     }
     # 3. normal-tissue caller
     mcells = if (is.null(mult)) NULL else mult[prob > 0.5, cell]
@@ -513,6 +537,7 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
     # 2b. optional allelic tile mask: null cells of a first selection pass -> overdispersed 5 Mb tiles (mask_allelic)
     #     and / or tiles with a shared allelic bias (mask_f0) -> allele features re-aggregated without their votes
     #     (depth untouched); caller_normal then runs as usual
+    once = warn_once()       # a warning of the data repeated by the passes of the run (mask, caller, null check): once
     amask = NULL; mask_note = NULL
     rules = c(if (isTRUE(params$mask_allelic)) "rho", if (isTRUE(params$mask_f0)) "f0")
     # the bias rule needs a haplotype fraction that is 0.5 without bias: under mirrored orientation the per-block
@@ -531,7 +556,8 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
                         paste(c("rho" = "mask_allelic", "f0" = "mask_f0")[rules], collapse = " / ")), call. = FALSE)
       } else {
         st0 = caller_states(normal_state_set(params, features$phasing, votes = any(long$n_hap > 0, na.rm = TRUE))$set, params)
-        sel0 = select_null_cells(long[eligible %in% TRUE], states = st0, params = params, exclude = mcells)
+        sel0 = withCallingHandlers(select_null_cells(long[eligible %in% TRUE], states = st0, params = params, exclude = mcells),
+                                   warning = once)
         isn0 = long$cell %in% sel0$null_cells & long$null_region %in% TRUE & long$eligible %in% TRUE & long$chrom %in% AUTOSOMES_CALLER
         amask = allelic_noisy_tiles(long, null = isn0, params = params, rules = rules)
         nm = sum(amask$masked)
@@ -552,8 +578,10 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
       }
     }
     say("caller_normal (null cells: ", nc_mode, ")")
-    res = do.call(caller_normal, c(list(feat = long, params = params, cell_meta = ctm, multiplets = mcells, regions = features$regions,
-                                        embedding = emb, null_cells = nc_mode, phasing = features$phasing), caller_args))
+    res = withCallingHandlers(
+      do.call(caller_normal, c(list(feat = long, params = params, cell_meta = ctm, multiplets = mcells, regions = features$regions,
+                                    embedding = emb, null_cells = nc_mode, phasing = features$phasing), caller_args)),
+      warning = once)
     if (!is.null(amask)) {
       res$null_fit$allelic_mask = amask
       res$notes = c(res$notes, mask_note)
@@ -572,10 +600,11 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
     if (isTRUE(null_check)) {
       t_c = Sys.time()
       say("null selection check (null cells selected on odd / even autosomes, exceedances on the other half)")
-      res$null_check = null_selection_check(long, params = params, multiplets = mcells, regions = features$regions,
-                                            depth_model = na_run$depth_model[1], select_args = na_run$select_args %||% list(),
-                                            null_chroms = na_run$null_chroms, false_calls = res$false_calls,
-                                            phasing = features$phasing)
+      res$null_check = withCallingHandlers(
+        null_selection_check(long, params = params, multiplets = mcells, regions = features$regions,
+                             depth_model = na_run$depth_model[1], select_args = na_run$select_args %||% list(),
+                             null_chroms = na_run$null_chroms, false_calls = res$false_calls, phasing = features$phasing),
+        warning = once)
       nca = res$null_check[stratum == "all"]
       res$notes = c(res$notes, sprintf(paste("null selection check: %s per 1,000 on rows not used for selection (in-sample %s);",
                                              "upper bound of the null rate: real events on those rows count too; %.1f min"),

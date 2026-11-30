@@ -49,19 +49,16 @@ import sys
 import tempfile
 from collections import Counter, OrderedDict
 
+from .names import bare_contig as _bare, contig_names
+
 SRC_TAG = "PHASE_SRC"
 VOTE_TAG = "POP_VOTE"
 
 
-def _bare(c: str) -> str:
-    """Contig name without a leading `chr` (case-insensitive)."""
-    return c[3:] if c[:3].lower() == "chr" else c
-
-
 def _names(c: str) -> list[str]:
-    """The contig name as given, then the other `chr` form."""
-    alt = _bare(c) if _bare(c) != c else "chr" + c
-    return [c, alt]
+    """The contig name as given, then the other `chr` form (names.contig_names without the chrM <-> MT alias: a contig
+    resolves as in earlier versions, so that the output of an input that runs today cannot change)."""
+    return contig_names(c, mito=False)
 
 
 def is_snv(rec) -> bool:
@@ -93,9 +90,9 @@ def _sample_index(vf, sample: str | None, what: str, prefer: str | None = None) 
 
 
 @contextlib.contextmanager
-def _open_vcf(path: str):
+def _open_vcf(path: str, tmp_dir: str | None = None):
     """pysam.VariantFile of a plain, BGZF or BCF file; a plain-gzip VCF (which htslib cannot open) is decompressed
-    to a temporary file first."""
+    to a temporary file first, in `tmp_dir` (hybrid_phase: the output's directory; None: the default temp dir)."""
     import pysam
     tmp = None
     try:
@@ -105,7 +102,7 @@ def _open_vcf(path: str):
             with open(path, "rb") as fh:
                 if fh.read(2) != b"\x1f\x8b":
                     raise
-            fd, tmp = tempfile.mkstemp(suffix=".vcf", prefix="hybrid_phase_")
+            fd, tmp = tempfile.mkstemp(suffix=".vcf", prefix=".tmp.hybrid_phase_", dir=tmp_dir)
             with os.fdopen(fd, "wb") as dst, gzip.open(path, "rb") as src:
                 shutil.copyfileobj(src, dst)
             vf = pysam.VariantFile(tmp)
@@ -120,8 +117,9 @@ class Population:
     """Phased heterozygous SNV markers of the population VCF(s), per contig of the blocks file."""
 
     def __init__(self, spec: str, sample: str | None = None, prefer_sample: str | None = None,
-                 imputed_flag: str | None = "IMP", log=None):
+                 imputed_flag: str | None = "IMP", log=None, tmp_dir: str | None = None):
         self.spec = spec
+        self.tmp_dir = tmp_dir      # where a plain-gzip population file is decompressed (_open_vcf)
         self.sample = sample
         self.prefer = prefer_sample
         self.flag = imputed_flag or None
@@ -160,7 +158,7 @@ class Population:
 
     def _read(self, path: str, contig: str | None):
         """Markers of one contig (None: all contigs, keyed by bare name) from `path`."""
-        with _open_vcf(path) as vf:
+        with _open_vcf(path, self.tmp_dir) as vf:
             si = _sample_index(vf, self.sample, "population", self.prefer)
             if contig is not None and getattr(vf, "index", None) is not None:
                 it = None
@@ -197,7 +195,7 @@ class Population:
             out, st = self._read(path, contig)
             return out, st, os.path.basename(path)
         if self._cache is None:
-            with _open_vcf(path) as vf:
+            with _open_vcf(path, self.tmp_dir) as vf:
                 indexed = getattr(vf, "index", None) is not None
             if indexed:
                 out, st = self._read(path, contig)
@@ -294,8 +292,14 @@ def hybrid_phase(blocks: str, population: str, out: str, contigs: list[str] | No
                  population_sample: str | None = None, imputed_flag: str | None = "IMP", min_votes: int = 1,
                  fill_unphased: bool = False, block_tsv: str | None = None, chrom_tsv: str | None = None,
                  log=None) -> dict:
-    """Write the hybrid-phased VCF to `out` (.vcf.gz + .tbi) and the optional reports. Returns the total counts."""
+    """Write the hybrid-phased VCF to `out` (.vcf.gz + .tbi) and the optional reports. Returns the total counts.
+
+    FILTER is not looked at: every record of both inputs is considered whatever its FILTER (select-hets keeps PASS
+    records only; the allele layer of `extract` uses PASS and `.`). The VCF and its index are written under temporary
+    names next to `out` and moved into place at the end (an interrupted run leaves the previous output and its index
+    as they were); a plain-gzip population file is decompressed next to `out` too."""
     import pysam
+    from .writers import write_indexed_via_tmp
     log = log or (lambda *a: print(*a, file=sys.stderr, flush=True))
     if not os.path.exists(blocks):
         raise SystemExit(f"hybrid-phase: --blocks not found: {blocks}")
@@ -308,7 +312,8 @@ def hybrid_phase(blocks: str, population: str, out: str, contigs: list[str] | No
     # pass 1: the het SNVs of each contig -> orientation decisions (contig by contig; the VCF must be sorted)
     vf = pysam.VariantFile(blocks)
     si = _sample_index(vf, sample, "blocks")
-    pop = Population(population, sample=population_sample, prefer_sample=si, imputed_flag=imputed_flag, log=log)
+    pop = Population(population, sample=population_sample, prefer_sample=si, imputed_flag=imputed_flag, log=log,
+                     tmp_dir=os.path.dirname(os.path.abspath(out)))
     dec, rows, chrom_rows, seen, no_markers = {}, [], [], [], []
     n_rec = Counter()
 
@@ -379,55 +384,59 @@ def hybrid_phase(blocks: str, population: str, out: str, contigs: list[str] | No
         hdr.add_line('##FORMAT=<ID=PS,Number=1,Type=Integer,Description="Phase set">')
     hdr.add_line(f'##scphasedcn_hybrid_phase="population={os.path.basename(population)} min_votes={min_votes} '
                  f'imputed_flag={imputed_flag or "none"} fill_unphased={fill_unphased}"')
-    ofh = pysam.VariantFile(out, "wz", header=hdr)
     tot = Counter(records=0, sites_oriented=0, sites_kept=0, sites_filled=0, other_oriented=0)
-    for rec in vf:
-        d = dec.get(rec.chrom)
-        x = _site(rec, si) if d is not None else None
-        if x is not None:
-            pos, ref, alt, ps, _ = x
-            key = (pos, ref, alt)
-            s = rec.samples[si]
-            if ps is not None:
-                v = d["votes"].get(key, ".")
-                if ps in d["flip"]:
-                    if d["flip"][ps]:
-                        gt = s["GT"]
-                        s["GT"] = (gt[1], gt[0])
-                        v = {"A": "D", "D": "A"}.get(v, v)
-                    s.phased = True
-                    s["PS"] = d["merged"]
-                    rec.info[SRC_TAG] = "O"
-                    tot["sites_oriented"] += 1
-                else:
-                    rec.info[SRC_TAG] = "B"
-                    tot["sites_kept"] += 1
-                rec.info[VOTE_TAG] = v
-            elif fill_unphased and key in d["fill"]:
-                s["GT"] = (1, 0) if d["fill"][key] else (0, 1)
-                s.phased = True
-                s["PS"] = d["merged"]
-                rec.info[SRC_TAG] = "P"
-                rec.info[VOTE_TAG] = "."
-                tot["sites_filled"] += 1
-        elif d is not None:
-            # any other phased het record (indel, multi-allelic, ...) of an oriented block follows the block
-            ps = _block_ps(rec, si)
-            if ps is not None and ps in d["flip"]:
-                s = rec.samples[si]
-                if d["flip"][ps]:
-                    gt = s["GT"]
-                    s["GT"] = (gt[1], gt[0])
-                s.phased = True
-                s["PS"] = d["merged"]
-                rec.info[SRC_TAG] = "O"
-                rec.info[VOTE_TAG] = "."
-                tot["other_oriented"] += 1
-        ofh.write(rec)
-        tot["records"] += 1
-    ofh.close()
-    vf.close()
-    pysam.tabix_index(out, preset="vcf", force=True)
+
+    def write(path):
+        with pysam.VariantFile(str(path), "wz", header=hdr) as ofh:
+            for rec in vf:
+                d = dec.get(rec.chrom)
+                x = _site(rec, si) if d is not None else None
+                if x is not None:
+                    pos, ref, alt, ps, _ = x
+                    key = (pos, ref, alt)
+                    s = rec.samples[si]
+                    if ps is not None:
+                        v = d["votes"].get(key, ".")
+                        if ps in d["flip"]:
+                            if d["flip"][ps]:
+                                gt = s["GT"]
+                                s["GT"] = (gt[1], gt[0])
+                                v = {"A": "D", "D": "A"}.get(v, v)
+                            s.phased = True
+                            s["PS"] = d["merged"]
+                            rec.info[SRC_TAG] = "O"
+                            tot["sites_oriented"] += 1
+                        else:
+                            rec.info[SRC_TAG] = "B"
+                            tot["sites_kept"] += 1
+                        rec.info[VOTE_TAG] = v
+                    elif fill_unphased and key in d["fill"]:
+                        s["GT"] = (1, 0) if d["fill"][key] else (0, 1)
+                        s.phased = True
+                        s["PS"] = d["merged"]
+                        rec.info[SRC_TAG] = "P"
+                        rec.info[VOTE_TAG] = "."
+                        tot["sites_filled"] += 1
+                elif d is not None:
+                    # any other phased het record (indel, multi-allelic, ...) of an oriented block follows the block
+                    ps = _block_ps(rec, si)
+                    if ps is not None and ps in d["flip"]:
+                        s = rec.samples[si]
+                        if d["flip"][ps]:
+                            gt = s["GT"]
+                            s["GT"] = (gt[1], gt[0])
+                        s.phased = True
+                        s["PS"] = d["merged"]
+                        rec.info[SRC_TAG] = "O"
+                        rec.info[VOTE_TAG] = "."
+                        tot["other_oriented"] += 1
+                ofh.write(rec)
+                tot["records"] += 1
+        pysam.tabix_index(str(path), preset="vcf", force=True)
+    try:
+        write_indexed_via_tmp(out, write)
+    finally:
+        vf.close()
 
     for r in chrom_rows:
         log(f"[{r['contig']}] " + " ".join(f"{k}={v}" for k, v in r.items() if k != "contig"))

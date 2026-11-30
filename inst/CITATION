@@ -1,12 +1,22 @@
+# year: from the package's date (DESCRIPTION Date, else the CRAN-style Date/Publication, else the date R CMD build
+# wrote to Packaged); a package read from its source tree has none of them and falls back to the first release year
+year = "2026"
+for (f in c("Date", "Date/Publication", "Packaged")) {
+  d = meta[[f]]
+  if (!is.null(d) && grepl("^[[:space:]]*[0-9]{4}-", d)) {
+    year = sub("^[[:space:]]*([0-9]{4})-.*$", "\\1", d)
+    break
+  }
+}
 bibentry(
   bibtype = "Manual",
   title = "scphasedcn: single-cell copy-number calling from long-read single-cell DNA data",
   author = person("Luuk", "Harbers"),
-  year = "2026",
+  year = year,
   note = paste("R package version", meta$Version,
                "- please also cite the SPLONGGET paper (citation to be added on publication)"),
   url = "https://github.com/ljwharbers/scphasedcn",
-  textVersion = paste0("Harbers L (2026). scphasedcn: single-cell copy-number calling from long-read single-cell DNA ",
+  textVersion = paste0("Harbers L (", year, "). scphasedcn: single-cell copy-number calling from long-read single-cell DNA ",
                        "data. R package version ", meta$Version,
                        ". https://github.com/ljwharbers/scphasedcn")
 )

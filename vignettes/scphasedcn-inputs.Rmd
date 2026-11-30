@@ -40,8 +40,9 @@ The allele channel needs heterozygous SNPs phased within the sample. Call and ph
 cells (the "pseudobulk" BAM); one recipe that works for ONT R10.4.1 data:
 
 ```bash
-# 1. a clean BAM: primary, mapped, not duplicate, MAPQ >= 30
-samtools view -@ 16 -b -F 0xd04 -q 30 -o sample.clean.bam sample.bam $(echo chr{1..22} chrX)
+# 1. a clean BAM: the extractor's record filter, i.e. mapped, primary, not QC-fail, not duplicate, MAPQ >= 30
+#    (-F 0xf04 = unmapped 0x4 + secondary 0x100 + QC-fail 0x200 + duplicate 0x400 + supplementary 0x800)
+samtools view -@ 16 -b -F 0xf04 -q 30 -o sample.clean.bam sample.bam $(echo chr{1..22} chrX)
 samtools index -@ 16 sample.clean.bam
 
 # 2. Clair3 (docker://hkubal/clair3; pick the model of your basecaller, e.g. r1041_e82_400bps_sup_v520)

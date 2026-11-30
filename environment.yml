@@ -8,7 +8,7 @@ channels:
   - bioconda
 dependencies:
   # R and the caller's dependencies
-  - r-base>=4.3
+  - r-base>=4.2                     # DESCRIPTION: R (>= 4.2); tools/check_env.sh checks the two agree
   - r-data.table
   - r-matrix
   - r-mass

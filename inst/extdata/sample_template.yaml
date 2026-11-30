@@ -1,11 +1,15 @@
 # Sample yaml shared by the extractor (`scphasedcn ... --config <yaml> --sample <key>`) and the caller
 # (`call_scn.R --config <yaml> --sample <key>`). Copy it, fill in your paths, delete what you do not use.
-# Paths are absolute. The keys shown are the documented ones; unknown keys are ignored.
+# Paths are absolute. Every key either program reads is listed (optional ones commented out); unknown keys are
+# ignored. Command-line options override the yaml.
 reference:
   fasta: /path/to/GRCh38/genome.fa                 # required: hg38 with "chr" names, indexed (.fai); gives the GC per bin
   # centromeres: /path/to/centromeres.tsv          # optional: default = the hg38 table shipped with both packages
-  # blacklist_v2: /path/to/hg38-blacklist.v2.bed   # optional: default = the ENCODE blacklist v2 shipped with the Python extractor
+  # blacklist_v2: /path/to/hg38-blacklist.v2.bed   # optional: default = the ENCODE blacklist v2 shipped with the Python
+  #                                                # extractor (`blacklist` is accepted as another name for this key)
   # trf: /path/to/simple_repeats.trf.bed           # optional: tandem repeats (fraction per bin; omitted = no TRF mask)
+  # chrom_sizes: /path/to/genome.chrom.sizes       # optional: chromosome sizes; default = the hg38 sizes shipped with
+  #                                                # the Python extractor
 outputs:
   root: /path/to/results                           # per-sample outputs: <root>/<sample>/extract, <root>/<sample>/caller/<tag>
 samples:
@@ -13,13 +17,20 @@ samples:
     type: normal                                   # normal | tumour (or tumor; the caller's default --mode)
     sex: female                                    # female | male
     bam: /path/to/my_sample.dna.bam                # SPLONGGET DNA BAM (coordinate sorted, indexed, CB tag per read)
-    barcodes: /path/to/cell_barcodes.tsv.gz        # cell whitelist, one barcode per line (a trailing -1 is stripped)
+    barcodes: /path/to/cell_barcodes.tsv.gz        # cell whitelist, one barcode per line (a trailing -1 is stripped);
+    #                                              # `whitelist` is accepted as another name for this key
     # barcode_map: /path/to/barcode_mapping.tsv    # only if the whitelist is in RNA-barcode space: columns
     #                                              # atac_barcode, rna_barcode (translated to the BAM's ATAC space)
     phased_vcf: /path/to/het_phased.vcf.gz         # phased heterozygous SNPs (GT with |, PS tag), e.g. from
     #                                              # Clair3 + longphase + `scphasedcn select-hets`
+    # het_vcf: /path/to/het_sites.vcf.gz           # used only without phased_vcf: unphased heterozygous SNPs (allele
+    #                                              # counts, no haplotype votes, so no allele channel in the caller)
+    # vcf_sample: SAMPLE                           # sample column of the VCF to use; required when it has several
     # chroms: [chr1, chr2, ..., chr22, chrX]       # default: chr1-22, chrX, chrY, chrM (`run`: those in the BAM)
     # peaks: /path/to/peaks.bed                    # optional: ATAC peaks (FRiP in the QC table only)
+    # extract_dir: /path/to/my_sample/extract      # caller only: the extraction directory to read; default
+    #                                              # <outputs.root>/<sample>/extract, where the extractor writes with
+    #                                              # --config unless given --out
     events:                                        # optional: known events, reported as their own regions
       # chr5_gain: "chr5"
       # 20q_gain: "chr20:28000000-"

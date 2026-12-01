@@ -11,7 +11,8 @@ resolve_window_gain(
   w = 15,
   tpar = NULL,
   params = caller_defaults(),
-  regions = NULL
+  regions = NULL,
+  w2 = Inf
 )
 }
 \arguments{
@@ -30,6 +31,9 @@ the window column at \code{1 - eps} when present)}
 \item{params}{\code{\link[=caller_defaults]{caller_defaults()}} (\code{shifts}, \code{sd_floor}, \code{eps}, \code{win_min})}
 
 \item{regions}{regions table for the coordinates of added rows (NULL: NA coordinates)}
+
+\item{w2}{threshold of the windowed gain LLR of the second tier (chromosome gains called by the combined score);
+\code{Inf} (default here; \code{\link[=caller_normal]{caller_normal()}} passes \code{gain_window_min2}) = no second tier}
 }
 \value{
 \code{calls} with the window gains, \code{resolved}, \code{wg}, \code{wg_f}, \code{gate_z}, \code{gate_thr} (NA outside the scope) and
@@ -54,10 +58,24 @@ windows do not cancel it).
 }
 }
 \details{
+Second tier (chromosome rows, \code{w2} finite: \code{\link[=caller_normal]{caller_normal()}} \code{gain_window_min2}, default 5): a row of class \code{chrom}
+in the scope that fails the conditions above is also a gain when
+(a) the combined score calls it a gain (best state \code{gain}, \code{s_comb > max(thr_s_comb, 0)}: the oriented allele
+term with the population phase; scores without \code{state_comb} have no tier 2),
+(b) its z passes condition 1, and
+(c) \code{Wg > w2}.
+On a small chromosome with a correct population phase the oriented term calls a 2:1 gain clearly while the windowed
+LLR at f 2/3, one mirrored LLR per window, stays below \code{w}; an artefact of the oriented term (a score-called gain
+without orientation-free allelic support) rarely has even this weak windowed support. The tier needs both allelic
+witnesses and the depth condition, and only whole chromosomes take part (on arms and tiles the same tier would let
+many unsupported score calls through). \code{w2 >= w} or \code{Inf} switches it off.
+
 No empirical threshold is involved. Under the null model \code{P(W(f) > t) <= exp(-t)} per fraction, so with
 independent channels a null row passes with probability at most \verb{(1 - q) x n_f x exp(-w)} (n_f fractions). The
 bound assumes independent votes inside a window, which mild allelic skews of normal cells at gain fractions can
 break (\code{\link[=win_f_grid]{win_f_grid()}}); the realised rate on the null rows is reported by \code{\link[=null_false_calls]{null_false_calls()}} and \code{\link[=event_fdr]{event_fdr()}}.
+A second-tier gain is a call of the combined score at its empirical threshold, kept only with the two further
+conditions; \code{\link[=event_fdr]{event_fdr()}} tests it by the p-value of its score.
 Recall is limited by the per-cell depth noise (condition 1) and, for 2:1 gains of a few tens of Mb, by the votes
 per window (condition 2).
 
@@ -66,18 +84,19 @@ they are):
 \itemize{
 \item a passing row is a called, reportable gain: \code{state = "gain"}, \code{called = TRUE}, \code{reportable = TRUE}, \code{resolved}
 gets \code{"window gain"} (\code{"window gain (was <state>)"} when it was called as another state, e.g. complete LOH
-with raised depth called CN-LOH), appended with \code{"; "} to an existing text. A passing row that is not in the
+with raised depth called CN-LOH; \code{"score gain, window support"} for a second-tier gain), appended with \code{"; "} to
+an existing text (e.g. \code{"no_depth"} of \code{\link[=resolve_nested]{resolve_nested()}}, which the rule replaces). A passing row that is not in the
 calls table (its best state was neutral) is added with the row's columns from \code{scores}. \code{score} and \code{thr} stay
 the combined score and its threshold (\code{s_comb}, \code{thr_s_comb}), so for these rows \code{called} means "passed the
 window rule", not \code{score > max(thr, 0)} (and an event whose top region is such a row carries its score, which
 can be negative);
-\item a called gain in scope that does not pass is not reportable (\code{reportable = FALSE}, \code{resolved} gets
+\item a called gain in scope that passes neither tier is not reportable (\code{reportable = FALSE}, \code{resolved} gets
 \code{"no window gain"}); it stays called, so the tables show it. This replaces the reportable chromosome gains of
 the score rule and the depth gate of \code{\link[=resolve_nested]{resolve_nested()}} for them;
 \item (in \code{\link[=caller_normal]{caller_normal()}}, a later step) a chromosome window gain with exactly one passing arm whose other arm
 shows no gain is reported at the arm's extent (\code{\link[=window_gain_extent]{window_gain_extent()}});
 \item every row in scope gets \code{wg} (Wg), \code{wg_f} (the fraction that gives it), \code{gate_z} and \code{gate_thr} (the z and the
-bound of condition 1); a window gain gets \code{config}: \code{"3:0"} when the row's LOH window term at \code{1 - eps}
+bound of condition 1); a window gain (either tier) gets \code{config}: \code{"3:0"} when the row's LOH window term at \code{1 - eps}
 (\code{wal_f980}) is above \code{params$win_min} or it was called loss / CN-LOH, else the configuration of \code{wg_f}
 (2/3 \code{"2:1"}, 3/4 \code{"3:1"}, 0.8 \code{"4:1"}).
 }

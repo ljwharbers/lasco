@@ -29,7 +29,8 @@ caller_normal(
   loh_label_q = 0.8,
   gain_rule = "auto",
   gain_window_q = 0.99,
-  gain_window_min = 15
+  gain_window_min = 15,
+  gain_window_min2 = 5
 )
 }
 \arguments{
@@ -97,6 +98,11 @@ columns) or \code{"score"} (the combined score, chromosome gains reportable: the
 \item{gain_window_q}{null quantile of the depth condition of \code{gain_rule = "window"} (0.99)}
 
 \item{gain_window_min}{threshold of the windowed gain LLR of \code{gain_rule = "window"} (15)}
+
+\item{gain_window_min2}{threshold of the windowed gain LLR of the second tier of the window rule (5): chromosome
+gains called by the combined score that pass the depth condition need only this weak orientation-free support,
+which artefacts of the oriented allele term lack (\code{\link[=resolve_window_gain]{resolve_window_gain()}}). \code{gain_window_min} or more, or \code{Inf},
+switches the tier off}
 }
 \value{
 \code{scphasedcn} (mode normal) with \code{scores}, \code{thresholds} (column \code{level}:
@@ -107,7 +113,7 @@ the window gain rule ran also \code{wg}, \code{wg_f}, \code{gate_z}, \code{gate_
 (with \code{loh_label = "z"} or the window gain rule also \code{config}),
 \code{pools}, \code{null_fit = list(tpar, rho, null_cells, selection, state_set, pool_scale, sex, vote_bins, rho_chrom)} (\code{vote_bins}: the \code{\link[=vote_bins]{vote_bins()}} table with \code{params$calib = "votes"}; \code{rho_chrom}: the
 \code{\link[=rho_by_chrom]{rho_by_chrom()}} table with \code{params$calib_rho = "chrom"}; with \code{loh_label = "z"} also
-\code{loh_label = list(rule, q)}; with the window gain rule applied also \code{gain_rule = list(rule, q, w, f, gain_gate)};
+\code{loh_label = list(rule, q)}; with the window gain rule applied also \code{gain_rule = list(rule, q, w, f, gain_gate, w2)};
 with \code{gain_rule = "auto"} also \code{resolved_gain_rule = list(requested, rule, reason)})
 }
 \description{
@@ -195,9 +201,15 @@ and only chromosome gains are reportable per cell. With the window rule and gain
 computed with the windowed allele term on chromosome-scale phasing) the per-cell gains of chromosomes, arms,
 50 Mb and 20 Mb tiles (autosomal, allele channel) are
 decided after \code{\link[=resolve_nested]{resolve_nested()}} by \code{\link[=resolve_window_gain]{resolve_window_gain()}}: a gain when z exceeds the larger of the gain midpoint
-and the \code{gain_window_q} quantile of the depth null and the windowed gain LLR exceeds \code{gain_window_min}. Passing
+and the \code{gain_window_q} quantile of the depth null and the windowed gain LLR exceeds \code{gain_window_min}. A second
+tier confirms whole-chromosome gains that the combined score calls: a chromosome row called as a gain by the score
+rule (the oriented allele term) whose z passes the same depth condition and whose windowed gain LLR exceeds
+\code{gain_window_min2} (default 5) is also a reportable gain (\code{resolved} \code{"score gain, window support"}). On small
+chromosomes with a correct population phase the windowed LLR of a 2:1 gain stays below \code{gain_window_min} while the
+oriented term calls it clearly; score-called chromosome gains that are artefacts of the oriented term rarely have
+even this weak orientation-free support. Arms and tiles have no second tier. Passing
 rows are called, reportable gains (also rows whose best state was neutral, loss or CN-LOH); called gains in scope
-that do not pass are no longer reportable. A chromosome window gain with exactly one passing arm, whose other arm
+that pass neither tier are no longer reportable. A chromosome window gain with exactly one passing arm, whose other arm
 shows no gain, is reported at the arm's extent (\code{\link[=window_gain_extent]{window_gain_extent()}}: the chromosome row stays called,
 not reportable; the run note counts them). Scores, thresholds, null cells and pools are not changed; chrX,
 depth-only rows and named events keep the score rule. The calls then carry \code{wg}, \code{wg_f}, \code{gate_z}, \code{gate_thr} and
@@ -205,9 +217,12 @@ depth-only rows and named events keep the score rule. The calls then carry \code
 configuration of the best gain fraction), the scores \code{wg}, \code{wg_f} and \code{window_gain} (the rule's verdict, NA out of
 scope), \code{null_fit$gain_rule} records the rule and a run note counts the window gains by class and the score-based
 gains it switched off. The rule needs chromosome-scale phasing, and its recall is limited by the per-cell depth
-noise. \code{gain_rule = "auto"} (the default) applies the window rule when the features carry gain window columns and
-the score rule otherwise (block phasing, \code{win_allelic = FALSE}, features built with \code{win_f_gain} empty or by an
-earlier version), without a warning; a run note says which rule ran and why, and \code{null_fit$resolved_gain_rule}
+noise. \code{gain_rule = "auto"} (the default) applies the window rule when the features carry gain window columns
+computed on chromosome-scale orientation (\code{phasing} \code{orientation} \code{"chromosome"}, else the features' \code{orient}
+labels \code{"anchored"}; the condition under which \code{params$win_allelic = "auto"} computes the windowed term; without
+either record the columns suffice) and the score rule otherwise (block phasing, also with \code{win_allelic = TRUE}
+forced there, where the 1 Mb x phase-set units hold one or two molecules and the windowed term has little power;
+\code{win_allelic = FALSE}, features built with \code{win_f_gain} empty or by an earlier version), without a warning; a run note says which rule ran and why, and \code{null_fit$resolved_gain_rule}
 records \code{requested} ("auto"), the resolved \code{rule} and the \code{reason} (\code{null_fit$gain_rule} is there only when the
 window rule ran). \code{"window"} asked for explicitly falls back to the score rule with a run note and a warning.
 

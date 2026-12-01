@@ -11,7 +11,8 @@ window_gain_extent(
   w = 15,
   tpar = NULL,
   params = caller_defaults(),
-  regions = NULL
+  regions = NULL,
+  w2 = Inf
 )
 }
 \arguments{
@@ -27,6 +28,8 @@ window_gain_extent(
 \item{params}{\code{\link[=caller_defaults]{caller_defaults()}} (\code{shifts}, \code{sd_floor})}
 
 \item{regions}{optional regions table for the coordinates of an arm that is not in the calls}
+
+\item{w2}{the second-tier threshold of \code{\link[=resolve_window_gain]{resolve_window_gain()}} (used only when \code{scores} has no \code{window_gain} column)}
 }
 \value{
 \code{calls} with \code{reportable} and \code{resolved} updated on the rows reported at an arm's extent
@@ -35,7 +38,8 @@ window_gain_extent(
 An arm-scale gain also passes the window rule (\code{\link[=resolve_window_gain]{resolve_window_gain()}}) on its chromosome row, and the event is then
 reported as the whole chromosome. This step of \code{\link[=caller_normal]{caller_normal()}} with \code{gain_rule = "window"} (after
 \code{\link[=resolve_window_gain]{resolve_window_gain()}} and, with \code{loh_label = "z"}, after \code{\link[=resolve_loh_label]{resolve_loh_label()}}) reports such a gain at arm level.
-Per cell-level chromosome row that passes the window rule (called, reportable), its two arm rows in \code{scores}:
+Per cell-level chromosome row that passes the window rule (called, reportable; a second-tier gain of
+\code{\link[=resolve_window_gain]{resolve_window_gain()}} alike), its two arm rows in \code{scores}:
 when exactly one arm passes the rule and the other arm's row (eligible, with a z and a bound) does not carry a
 depth gain, the chromosome row is not reportable (it stays called; \code{resolved} gets \code{"extent <arm>"} appended with
 \code{"; "}, e.g. \code{"window gain; extent chr2q"}) and the passing arm row reports the gain. The other arm carries a depth

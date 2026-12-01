@@ -133,7 +133,11 @@ with probability about \code{1 - q} and, independently, \verb{P(max_f W(f) >= Wg
 a calibration against the null cells (the exp(-t) bound assumes independent votes inside a window); the realised
 rate of the rule on the null rows is in \code{expected_false} (window gains of the null cells are reportable gain calls)
 and in \code{\link[=null_false_calls]{null_false_calls()}}. Window gains leave the conformal statistic of the other rows, also as null rows. A
-window gain keeps the model p-value when a larger LOH row of the cell gave it its label (\code{\link[=inherit_loh_label]{inherit_loh_label()}}); a
+window gain keeps the model p-value when a larger LOH row of the cell gave it its label (\code{\link[=inherit_loh_label]{inherit_loh_label()}}). A
+second-tier gain (a chromosome gain called by the combined score, with the depth condition and the weak windowed
+support of \code{gain_window_min2}; \code{resolved} \code{"score gain, window support"}) is a call of the score rule: it is tested
+by the conformal p-value of its score, not by the model p-value, and as a null row it is part of the conformal
+statistic as every reportable call. A
 chromosome window gain reported at an arm's extent (not reportable, \code{\link[=resolve_window_gain]{resolve_window_gain()}}) has \code{p = 1}, as every
 row that is not reportable, and its arm carries the event.
 Named events, chrX and depth-only rows keep the score rule and its gate. The chrX row of the chromosome gains in

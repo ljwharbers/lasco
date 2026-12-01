@@ -211,7 +211,11 @@ borrowed_stat = function(sc, idx, cls, pol, gate) {
 #' a calibration against the null cells (the exp(-t) bound assumes independent votes inside a window); the realised
 #' rate of the rule on the null rows is in `expected_false` (window gains of the null cells are reportable gain calls)
 #' and in [null_false_calls()]. Window gains leave the conformal statistic of the other rows, also as null rows. A
-#' window gain keeps the model p-value when a larger LOH row of the cell gave it its label ([inherit_loh_label()]); a
+#' window gain keeps the model p-value when a larger LOH row of the cell gave it its label ([inherit_loh_label()]). A
+#' second-tier gain (a chromosome gain called by the combined score, with the depth condition and the weak windowed
+#' support of `gain_window_min2`; `resolved` `"score gain, window support"`) is a call of the score rule: it is tested
+#' by the conformal p-value of its score, not by the model p-value, and as a null row it is part of the conformal
+#' statistic as every reportable call. A
 #' chromosome window gain reported at an arm's extent (not reportable, [resolve_window_gain()]) has `p = 1`, as every
 #' row that is not reportable, and its arm carries the event.
 #' Named events, chrX and depth-only rows keep the score rule and its gate. The chrX row of the chromosome gains in
@@ -291,6 +295,10 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
     gi = gi[!wsc[gi]]
     # (whatever its final label: a window gain nested in a larger LOH row can take that row's label, inherit_loh_label())
     wrow = sc$window_gain[k] %in% TRUE & x$called %in% TRUE
+    # a second-tier gain (a chromosome gain of the combined score with window support: wg not above the rule's w, which
+    # every first-tier gain is) is a score call: tested by the conformal p-value of its score, and a null row of the
+    # conformal statistic as every reportable call
+    if ("wg" %in% names(sc) && is.numeric(gw$w)) wrow = wrow & (as.numeric(sc$wg[k]) > gw$w) %in% TRUE
   }
   if (length(gi)) set(x, i = gi[gain_gate_fails(sc, k[gi], gate)], j = "rep_", value = FALSE)
   x[, s_ := fifelse(rep_ & !is.na(score) & !wrow, score, -Inf)]

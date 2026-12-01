@@ -119,7 +119,13 @@ utils::globalVariables(c("z", "t_m", "t_s", "t_df", "snp1", "rho", "n_rows", "nA
 #'     the null model `P(W > 15) <= 3e-7` per row): weak window values of normal cells (W 5-11 on balanced rows of
 #'     shallow cells of a normal thyroid sample) otherwise displace the per-row null budget, while LOH gives W in the tens to hundreds;
 #'   * `null_win_guard` null-cell selection ([select_null_cells()]): cells with a windowed allele LLR above the
-#'     `exp(-t)` bound at the selection quantile on a chromosome or arm row are never null cells (TRUE).
+#'     `exp(-t)` bound at the selection quantile on a chromosome or arm row are never null cells (TRUE);
+#'   * `phase_span` tumour mode: cap on the length of the phase sets (bp; NULL = off, the default; `Inf` = off too).
+#'     [call_scn()] in tumour mode replaces each phase set by its `phase_span` chunks ([cap_phase_span()]) before the
+#'     phasing regime is detected and the allele features are oriented, so that the phase of a chromosome-scale
+#'     (hybrid) phase set is trusted over at most `phase_span` bp: its population phase has switch errors, which a
+#'     chromosome-wide orientation turns into a loss of allelic signal. 1e5 (about the size of read-backed blocks)
+#'     is the value to start from. Normal mode ignores it (a run note says so).
 #'
 #' The guard bound (about 9.2) is below `win_min` (15), so the windowed term never raises a selected null cell's
 #' chromosome or arm row: the per-row null false-call rates are those of the oriented scores, and the windowed calls are
@@ -173,7 +179,8 @@ caller_defaults = function() {
     win_chrx = FALSE,
     win_score = "max",
     win_min = 15,
-    null_win_guard = TRUE
+    null_win_guard = TRUE,
+    phase_span = NULL
   )
 }
 
@@ -206,9 +213,9 @@ warn_once = function() {
 # Validation of the numeric caller parameters (type, length, range), called by the entry points after fill_params()
 # (call_scn(), cell_features(), caller_normal(), select_null_cells(), pooled_thresholds(), null_selection_check()).
 # Stops naming the parameter, what it means and the value given; returns `params` invisibly. Keys a list lacks are not
-# checked, and `strata_labels`, `win_min`, `win_size` may be NULL (generated labels; the code's defaults). The string
-# options (calib, calib_rho, pool_events, states_normal, win_score, win_allelic, gc_method) keep their own checks where
-# they are read.
+# checked, and `strata_labels`, `win_min`, `win_size`, `phase_span` may be NULL (generated labels; the code's defaults;
+# no cap). The string options (calib, calib_rho, pool_events, states_normal, win_score, win_allelic, gc_method) keep their
+# own checks where they are read.
 check_params = function(params, where = "caller") {
   bad = function(key, what, v) stop(sprintf("%s: params$%s must be %s, not %s", where, key, what,
                                             if (is.null(v)) "NULL" else paste(format(v), collapse = ", ")), call. = FALSE)
@@ -250,6 +257,8 @@ check_params = function(params, where = "caller") {
   rule("win_min", function(v) num1(v) && v >= 0, "one number >= 0: the windowed allele LLR above which it replaces the oriented one (15)",
        null_ok = TRUE)
   rule("win_size", function(v) num1(v) && v > 0, "one number > 0: the window size (bp) of the windowed allele term (1e6)", null_ok = TRUE)
+  rule("phase_span", function(v) is.numeric(v) && length(v) == 1L && !is.na(v) && v > 0,
+       "NULL (off) or one number > 0: the tumour-mode cap on the phase-set length (bp; e.g. 1e5; Inf = off)", null_ok = TRUE)
   tiles = setdiff(region_classes(), c("arm", "chrom", "event", "segment"))
   rule("tile_sizes", function(v) is.numeric(v) && (!length(v) || (!is.null(names(v)) && all(names(v) %in% tiles) &&
                                                                     !anyDuplicated(names(v)) && all(is.finite(v) & v > 0))),

@@ -23,7 +23,8 @@ utils::globalVariables(c("called", "reportable", "level", "cell", "n_calls", "n_
 #'
 #' [caller_defaults()] updated from a YAML file (default `inst/config/caller.yaml` of the package: one key per
 #' default, named vectors as maps) and then from `overrides`. Values are coerced to the type of the default
-#' (numeric, logical, character; names kept for named vectors). Empty strings and nulls keep the default
+#' (numeric, logical, character; names kept for named vectors; numeric for a NULL default, e.g. `phase_span`). Empty
+#' strings and nulls keep the default
 #' (e.g. `tabix: ""` = the `tabix` on the PATH); an empty list (`[]`) is an empty vector (e.g. `allelic_exclude: []`). Unknown keys in the file are ignored with a
 #' warning; unknown keys in `overrides` are added as-is.
 #'
@@ -47,13 +48,14 @@ caller_params = function(file = NULL, overrides = list()) {
     unknown = setdiff(names(y), c(names(p), blocks))
     if (length(unknown)) warning("caller_params: unknown key(s) in ", file, ": ", paste(unknown, collapse = ", "), call. = FALSE)
     for (k in intersect(names(y), names(p))) {
-      v = coerce_param(y[[k]], p[[k]])
+      v = coerce_param(y[[k]], p[[k]] %||% numeric())     # a NULL default (phase_span: off) takes a number
       if (!is.null(v)) p[[k]] = v
     }
     for (b in intersect(blocks, names(y)))
       p[[b]] = block_params(y[[b]], if (b == "tumour") clone_defaults() else normal_arg_defaults(), b, file)
   }
-  for (k in names(overrides)) p[[k]] = if (k %in% names(caller_defaults())) coerce_param(overrides[[k]], caller_defaults()[[k]]) %||% p[[k]] else overrides[[k]]
+  for (k in names(overrides))
+    p[k] = list(if (k %in% names(caller_defaults())) coerce_param(overrides[[k]], caller_defaults()[[k]] %||% numeric()) %||% p[[k]] else overrides[[k]])
   p
 }
 
@@ -325,6 +327,18 @@ utils::globalVariables(c("st", "k", "region"))
 #' groups `groups`, event chromosomes excluded from the null -> input depth t null and allelic rho on the null rows of
 #' the flagged null cells, else of the cells without a call on the null rows ([tumour_null_fit()]) -> [caller_tumour()]
 #' (clones, clone segments, cell assignment, per-cell inherited / confirmed calls).
+#'
+#' Tumour mode with `params$phase_span` (bp; [caller_defaults()]): the phase sets of the votes are first cut into
+#' `phase_span` chunks ([cap_phase_span()]), and the phasing regime, the allele features of the long table (oriented
+#' as [cell_features()] orients such votes: leave-one-out by the pseudobulk of the run's `groups` when the capped
+#' votes are block-phased; the windowed allele term only where [cell_features()] would compute it) and every later
+#' step (input null, clone discovery, merge / split tests, clone profiles and states, assignment, per-cell
+#' confirmation) use the capped phase sets. This applies to computed and precomputed `features` alike (with
+#' precomputed features, `groups` is used for this re-orientation, and the orientation is the one the features
+#' record, or `auto` when that is what `auto` gives for their regime); the features object given is not changed and
+#' the capped votes are not stored. Use it on a chromosome-scale (hybrid) phase in tumour mode, whose population
+#' phase has switch errors; see `vignette("scphasedcn-inputs")`. The run notes give the span and the regime before
+#' and after the cap; normal mode ignores `phase_span` with a run note.
 #' @param dir extraction directory (the bins file `bins_<tag>.h5ad`, by default `bins_100kb.h5ad`; fragments.tsv.gz +
 #'   .tbi, cells_qc.tsv)
 #' @param mode "normal" or "tumour"
@@ -382,7 +396,8 @@ utils::globalVariables(c("st", "k", "region"))
 #'   chromosome-scale phasing (read-based blocks, oriented per clone, are preferable there)
 #' @param ... extra arguments for [cell_features()] (e.g. `centromeres`, `classes`, `qc`)
 #' @return `scphasedcn` with `features` (the long table), `feature_info` (path, cells, phasing, phasing_chrom (the
-#'   per-chromosome phasing regimes, [phasing_by_chrom()]), notes), `scores`
+#'   per-chromosome phasing regimes, [phasing_by_chrom()]), notes; tumour mode with `phase_span`: `phase_span`, a list
+#'   of the span and the regime and orientation before and after the cap, which [cell_tracks()] reads), `scores`
 #'   (normal, `keep_scores`), `thresholds`, `calls`, `events`, `pools`, `null_fit`, `false_calls` (normal:
 #'   [null_false_calls()]), normal mode: `p`, `q`, `null_borrowed` on the per-cell calls and `null_cell`, `p`, `q`,
 #'   `null_borrowed` on the events ([event_fdr()]; `q` is descriptive: not a false discovery rate, not a filter),
@@ -404,6 +419,10 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
   sp = split_params(params)
   params = fill_params(sp$params)                       # a partial list means the defaults for the rest
   check_params(params, "call_scn")
+  # tumour mode: the phase sets capped at params$phase_span before the allele features are oriented (NULL / Inf = off);
+  # normal mode ignores it with a run note
+  span = params$phase_span
+  span_on = is.numeric(span) && length(span) == 1L && is.finite(span)
   if (mode == "normal") {
     caller_args = utils::modifyList(sp$normal %||% list(), as.list(caller_args))
   } else {
@@ -476,12 +495,41 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
     dots = names(Filter(Negate(is.null), list(...)))
     cm_unused = if (is.null(cm)) character() else setdiff(names(cm), c("cell", if (mode == "normal") "cell_type"))
     unused = c(if (!is.null(sex)) "sex", if (!is.null(events)) "events", if (length(dots)) paste0(dots, " (...)"),
-               if (mode == "tumour" && !is.null(cells)) "cells", if (mode == "tumour" && !is.null(groups)) "groups",
+               if (mode == "tumour" && !is.null(cells)) "cells", if (mode == "tumour" && !is.null(groups) && !span_on) "groups",
                if (length(cm_unused)) sprintf("cell_meta column(s) %s", paste(cm_unused, collapse = ", ")))
     if (length(unused))
       warning("call_scn: with precomputed `features` these inputs of the feature step are not used: ", paste(unused, collapse = "; "),
               call. = FALSE)
     if (!is.null(cells) && mode == "normal") features = subset_features(features, cells)
+  }
+  span_note = NULL; span_info = NULL
+  if (span_on && mode == "normal") {
+    span_note = sprintf("phase_span %s: used in tumour mode only; ignored in normal mode", format(span, scientific = FALSE))
+    say(span_note)
+  }
+  if (span_on && mode == "tumour" && !is.null(features$votes) && !is.null(features$atoms)) {
+    # the allele features as the feature step builds them from votes whose phase sets are at most `span` long: the
+    # regime re-detected, the orientation the run asked for (precomputed features: the one recorded, "auto" when it is
+    # what auto gives for the recorded regime), the run's groups. The features object is a local copy: nothing capped
+    # is stored where normal mode could read it
+    ph0 = if (phasing_ok(features$phasing)) features$phasing else c(detected = NA_character_, orientation = NA_character_)
+    req = phasing
+    if (!feat_computed) {
+      o = features_orientation(features)
+      auto_o = if (identical(unname(ph0[["detected"]]), "chromosome")) "chromosome" else "loo"
+      req = if (is.na(o) || identical(o, auto_o)) "auto" else o
+    }
+    features = cap_features(features, span, phasing = req, groups = feature_groups(grp, features$cells$cell),
+                            params = if (feat_computed) params else NULL,
+                            exclude_atoms = if (feat_computed) list(...)$exclude_atoms else NULL)
+    span_info = list(span = span, detected_before = unname(ph0[["detected"]]), orientation_before = unname(ph0[["orientation"]]),
+                     detected = unname(features$phasing[["detected"]]), orientation = unname(features$phasing[["orientation"]]),
+                     orient = as.character(features$long$orient[features$long$orient != "none"][1]))
+    span_note = sprintf(paste("phase_span: phase sets capped at %s bp (tumour mode); phasing detected %s before the cap, %s after;",
+                              "allele features re-aggregated with orientation %s (%s)%s"),
+                        format(span, scientific = FALSE), span_info$detected_before, span_info$detected, span_info$orientation,
+                        span_info$orient, if (is.null(features$win_allelic)) "" else ", with the windowed allele term")
+    say(span_note)
   }
   long = features$long
   if (!is.null(nc_cells)) { long = copy(long); long[, null_cell := cell %in% nc_cells] }
@@ -661,7 +709,7 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
     res$notes = c(null_note, res$notes)
     res$embedding = NULL
   }
-  res$notes = c(res$notes, mixed_note, phase_note)
+  res$notes = c(res$notes, span_note, mixed_note, phase_note)
 
   # cells table: QC, stratum, fold, null cell, number of reportable cell calls, clone columns
   ct = as.data.table(res$cells)
@@ -700,6 +748,7 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
   res$features = long
   res$feature_info = list(path = feat_path, cells = ftab, phasing = features$phasing, phasing_chrom = features$phasing_chrom,
                           notes = features$notes, use = features$use)
+  if (!is.null(span_info)) res$feature_info$phase_span = span_info     # the applied cap (cell_tracks() reads it)
   # parameters of the run: the caller's own record (tumour: + the full `tumour` options) over the input parameters,
   # plus every caller_normal() argument (defaults filled in) in normal mode
   rp = res$params %||% list()

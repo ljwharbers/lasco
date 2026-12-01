@@ -107,7 +107,13 @@ oriented term is used ("max");
 the null model \code{P(W > 15) <= 3e-7} per row): weak window values of normal cells (W 5-11 on balanced rows of
 shallow cells of a normal thyroid sample) otherwise displace the per-row null budget, while LOH gives W in the tens to hundreds;
 \item \code{null_win_guard} null-cell selection (\code{\link[=select_null_cells]{select_null_cells()}}): cells with a windowed allele LLR above the
-\code{exp(-t)} bound at the selection quantile on a chromosome or arm row are never null cells (TRUE).
+\code{exp(-t)} bound at the selection quantile on a chromosome or arm row are never null cells (TRUE);
+\item \code{phase_span} tumour mode: cap on the length of the phase sets (bp; NULL = off, the default; \code{Inf} = off too).
+\code{\link[=call_scn]{call_scn()}} in tumour mode replaces each phase set by its \code{phase_span} chunks (\code{\link[=cap_phase_span]{cap_phase_span()}}) before the
+phasing regime is detected and the allele features are oriented, so that the phase of a chromosome-scale
+(hybrid) phase set is trusted over at most \code{phase_span} bp: its population phase has switch errors, which a
+chromosome-wide orientation turns into a loss of allelic signal. 1e5 (about the size of read-backed blocks)
+is the value to start from. Normal mode ignores it (a run note says so).
 }
 
 The guard bound (about 9.2) is below \code{win_min} (15), so the windowed term never raises a selected null cell's

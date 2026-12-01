@@ -629,6 +629,68 @@ read_votes = function(frag_file, cells, atoms, chroms = NULL, gap = 2000, tabix 
   v[]
 }
 
+#' Cap the length of the phase sets of molecule votes
+#'
+#' Replaces each vote's phase set by one that is unique per chromosome, original phase set and `span` bp chunk of the
+#' vote's atom (`floor(atom start / span)`): a phase set longer than `span` becomes several unrelated phase sets, so
+#' every later step (regime detection, block orientation, clone pseudobulks) trusts the phase over at most `span` bp.
+#' Meant for chromosome-scale phase sets whose population phase has switch errors (a hybrid phase) in tumour mode
+#' (caller parameter `phase_span`, [caller_defaults()]).
+#'
+#' The new id is the integer-valued double `(code x 2^31 + ps) x 2^15 + chunk`, a function of the chromosome name, the
+#' original phase set and the chunk alone (not of the cells or rows present). `code` is the chromosome number for
+#' `chr1`-`chr99` (or `1`-`99`), 100 for X, 101 for Y, 102 for M / MT; votes on any other chromosome stop, as do
+#' phase sets that are not whole numbers in \[0, 2^31) (a VCF `PS` is a 32-bit integer) and a `span` whose chunks do
+#' not fit in 15 bits on the atoms' chromosomes (`max(atom start) / span >= 32768`, e.g. a span below 7.6 kb on a 249
+#' Mb chromosome). Within one atom the order of the phase sets is kept, so the rows keep the order of [read_votes()]
+#' (`cell, atom, ps`).
+#' @param votes votes table ([read_votes()]: `cell, atom, ps, nA, nB`)
+#' @param atoms atoms table of the votes ([atoms_from_regions()])
+#' @param span chunk length (bp; one positive number); NULL or `Inf` returns `votes` unchanged
+#' @return votes table with the capped `ps` (passes [check_votes()])
+#' @export
+cap_phase_span = function(votes, atoms, span) {
+  if (is.null(span)) return(votes)
+  if (!is.numeric(span) || length(span) != 1L || is.na(span) || span <= 0)
+    stop(sprintf("cap_phase_span: `span` must be one positive number (bp), not %s",
+                 if (length(span)) paste(format(span), collapse = ", ") else "an empty value"), call. = FALSE)
+  if (is.infinite(span)) return(votes)
+  at = as.data.table(atoms)
+  big = max(c(0, as.numeric(at$start)))
+  if (floor(big / span) >= 2^15)
+    stop(sprintf(paste("cap_phase_span: `span` %s is too small for the phase-set encoding: the atoms reach %s bp, which needs a",
+                       "span of at least %s bp (at most 32,768 chunks per chromosome)"), format(span),
+                 format(big, big.mark = ",", scientific = FALSE),
+                 format(ceiling((big + 1) / 2^15), big.mark = ",", scientific = FALSE)), call. = FALSE)
+  v = copy(as.data.table(votes))
+  if (!nrow(v)) return(v)
+  k = match(v$atom, at$atom)
+  if (anyNA(k)) stop(sprintf("cap_phase_span: %d vote rows have an atom that is not in `atoms` (e.g. atom %s)",
+                             sum(is.na(k)), v$atom[which(is.na(k))[1]]), call. = FALSE)
+  ps = as.numeric(v$ps)
+  if (anyNA(ps) || any(ps < 0 | ps >= 2^31 | ps != floor(ps)))
+    stop("cap_phase_span: phase sets must be whole numbers in [0, 2^31) (a VCF PS), e.g. not ",
+         format(ps[which(is.na(ps) | ps < 0 | ps >= 2^31 | ps != floor(ps))[1]]), call. = FALSE)
+  code = phase_chrom_code(at$chrom)[k]
+  v[, ps := (code * 2^31 + ps) * 2^15 + floor(as.numeric(at$start[k]) / span)]
+  setorderv(v, c("cell", "atom", "ps"))
+  check_votes(v)
+  v[]
+}
+
+# chromosome code of cap_phase_span(), from the name alone: chr1-chr99 (or 1-99) their number, X 100, Y 101, M / MT 102;
+# any other name stops
+phase_chrom_code = function(chrom) {
+  u = unique(as.character(chrom))
+  b = sub("^chr", "", u)
+  num = suppressWarnings(as.integer(ifelse(grepl("^[0-9]{1,2}$", b), b, NA)))
+  code = ifelse(!is.na(num) & num >= 1L, num, ifelse(b == "X", 100L, ifelse(b == "Y", 101L, ifelse(b %in% c("M", "MT"), 102L, NA_integer_))))
+  if (anyNA(code))
+    stop(sprintf(paste("cap_phase_span: chromosome(s) %s have no phase-set code (chr1-chr99, chrX, chrY, chrM, with or",
+                       "without the chr prefix)"), paste(utils::head(u[is.na(code)], 5), collapse = ", ")), call. = FALSE)
+  as.numeric(code[match(as.character(chrom), u)])
+}
+
 #' Phasing regime of a votes table
 #'
 #' `"chromosome"` (one phase set per chromosome, e.g. a hybrid longphase + population phase) when the
@@ -1150,6 +1212,70 @@ update_allelic_features = function(features, exclude_atoms, groups = NULL, param
   features$long = long
   features$notes = c(features$notes, sprintf("allele features re-aggregated without %d masked atoms", length(exclude_atoms)))
   features
+}
+
+# The features of a tumour run with the phase sets capped at `span` (caller parameter `phase_span`, call_scn()): the
+# votes through cap_phase_span(), then what cell_features() builds from such votes: the phasing regime
+# (detect_phasing(), phasing_by_chrom()), the orientation (`phasing` as cell_features() reads it: "auto" = chromosome
+# when chromosome-wide phase sets are detected, else loo; "block" = loo), the allele columns of the long table (nA, nB,
+# n_hap, n_blocks, f, orient; allelic_features() with `groups`, one label per row of features$cells, and
+# `exclude_atoms`) and the window columns (recomputed when win_allelic_on() for the new orientation, else dropped). The
+# depth columns and every other component are kept; the votes and the long table are new objects, so the features
+# given are not changed. `params`: the feature step's parameters (NULL: features$params).
+cap_features = function(features, span, phasing = "auto", groups = NULL, params = NULL, exclude_atoms = NULL) {
+  if (is.null(features$votes) || is.null(features$atoms)) stop("cap_features: the features object needs votes and atoms")
+  rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
+  params = fill_params(params %||% features$params)
+  phasing = match.arg(phasing, c("auto", "chromosome", "block", "loo", "mirrored"))
+  atoms = features$atoms
+  votes = cap_phase_span(features$votes, atoms, span)
+  detected = detect_phasing(votes, atoms)
+  orientation = switch(phasing, auto = if (detected == "chromosome") "chromosome" else "loo", block = "loo", phasing)
+  pbc = phasing_by_chrom(votes, atoms)
+  regions = as.data.table(features$regions)
+  ra = regions[allelic_ok == TRUE]
+  g = groups
+  al = allelic_features(votes, atoms, ra, orientation = orientation, groups = g, params = params, exclude_atoms = exclude_atoms)
+  lab = if (nrow(al)) al$orient[1] else switch(orientation, chromosome = "anchored", loo = if (is.null(g)) "pseudobulk" else "clone", mirrored = "none")
+  long = copy(as.data.table(features$long))
+  cells = as.character(features$cells$cell)
+  k = match(paste(long$cell, long$region), paste(cells[al$cell], al$region))
+  aok = long$region %in% ra$region
+  pick = function(v, old) fifelse(aok, fifelse(is.na(k), 0, as.numeric(v[k])), as.numeric(old))
+  long[, `:=`(nA = pick(al$nA, nA), nB = pick(al$nB, nB))]
+  long[, n_hap := nA + nB]
+  long[, n_blocks := pick(al$n_blocks, n_blocks)]
+  long[, f := fifelse(aok, fifelse(is.na(k) | n_hap <= 0, NA_real_, as.numeric(al$f[k])), f)]
+  ok_r = regions$allelic_ok[match(long$region, regions$region)]
+  long[, orient := ifelse(ok_r %in% TRUE, lab, "none")]
+  drop_window_columns(long)
+  wa_info = NULL
+  if (win_allelic_on(params, orientation)) {
+    wa = window_allelic_features(votes, atoms, ra, params = params, exclude_atoms = exclude_atoms)
+    add_window_columns(long, wa, cells)
+    wa_info = list(rho = attr(wa, "rho"), f_grid = attr(wa, "f_grid"), windows = attr(wa, "windows"),
+                   note = win_allelic_note(wa, params))
+  }
+  setkeyv(long, c("cell", "region"))
+  check_votes(votes); check_features(long)
+  features$votes = votes
+  features$long = long
+  features$phasing = c(detected = detected, orientation = orientation)
+  features$phasing_chrom = pbc
+  features["win_allelic"] = list(wa_info)
+  features$notes = c(features$notes, sprintf("phase sets capped at %s bp: phasing detected %s, orientation %s; allele features re-aggregated%s",
+                                             format(span, scientific = FALSE), detected, orientation,
+                                             if (is.null(wa_info)) " (no windowed allele term)" else " with the windowed allele term"))
+  features
+}
+
+# pseudobulk groups as one label per row of `cells`, as cell_features() reads its `groups`: NULL, a vector named by
+# cell (cells it does not name: NA) or one label per cell
+feature_groups = function(groups, cells) {
+  if (is.null(groups)) return(NULL)
+  g = if (!is.null(names(groups))) unname(groups[as.character(cells)]) else groups
+  if (length(g) != length(cells)) stop("feature_groups: `groups` must give one label per cell")
+  g
 }
 
 #' Subset a features object to a set of cells

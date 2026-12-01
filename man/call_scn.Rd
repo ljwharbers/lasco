@@ -103,7 +103,8 @@ chromosome-scale phasing (read-based blocks, oriented per clone, are preferable 
 }
 \value{
 \code{scphasedcn} with \code{features} (the long table), \code{feature_info} (path, cells, phasing, phasing_chrom (the
-per-chromosome phasing regimes, \code{\link[=phasing_by_chrom]{phasing_by_chrom()}}), notes), \code{scores}
+per-chromosome phasing regimes, \code{\link[=phasing_by_chrom]{phasing_by_chrom()}}), notes; tumour mode with \code{phase_span}: \code{phase_span}, a list
+of the span and the regime and orientation before and after the cap, which \code{\link[=cell_tracks]{cell_tracks()}} reads), \code{scores}
 (normal, \code{keep_scores}), \code{thresholds}, \code{calls}, \code{events}, \code{pools}, \code{null_fit}, \code{false_calls} (normal:
 \code{\link[=null_false_calls]{null_false_calls()}}), normal mode: \code{p}, \code{q}, \code{null_borrowed} on the per-cell calls and \code{null_cell}, \code{p}, \code{q},
 \code{null_borrowed} on the events (\code{\link[=event_fdr]{event_fdr()}}; \code{q} is descriptive: not a false discovery rate, not a filter),
@@ -120,4 +121,17 @@ events). Tumour (\code{mode = "tumour"}): \code{\link[=cell_features]{cell_featu
 groups \code{groups}, event chromosomes excluded from the null -> input depth t null and allelic rho on the null rows of
 the flagged null cells, else of the cells without a call on the null rows (\code{\link[=tumour_null_fit]{tumour_null_fit()}}) -> \code{\link[=caller_tumour]{caller_tumour()}}
 (clones, clone segments, cell assignment, per-cell inherited / confirmed calls).
+}
+\details{
+Tumour mode with \code{params$phase_span} (bp; \code{\link[=caller_defaults]{caller_defaults()}}): the phase sets of the votes are first cut into
+\code{phase_span} chunks (\code{\link[=cap_phase_span]{cap_phase_span()}}), and the phasing regime, the allele features of the long table (oriented
+as \code{\link[=cell_features]{cell_features()}} orients such votes: leave-one-out by the pseudobulk of the run's \code{groups} when the capped
+votes are block-phased; the windowed allele term only where \code{\link[=cell_features]{cell_features()}} would compute it) and every later
+step (input null, clone discovery, merge / split tests, clone profiles and states, assignment, per-cell
+confirmation) use the capped phase sets. This applies to computed and precomputed \code{features} alike (with
+precomputed features, \code{groups} is used for this re-orientation, and the orientation is the one the features
+record, or \code{auto} when that is what \code{auto} gives for their regime); the features object given is not changed and
+the capped votes are not stored. Use it on a chromosome-scale (hybrid) phase in tumour mode, whose population
+phase has switch errors; see \code{vignette("scphasedcn-inputs")}. The run notes give the span and the regime before
+and after the cap; normal mode ignores \code{phase_span} with a run note.
 }

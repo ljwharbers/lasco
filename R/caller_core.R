@@ -110,10 +110,12 @@ utils::globalVariables(c("z", "t_m", "t_s", "t_df", "snp1", "rho", "n_rows", "nA
 #'   * `win_f` fractions of the windowed term in addition to `1 - eps` (the loss / CN-LOH rows, always included); 0.98
 #'     by default (= `1 - eps`); gain fractions are not specific at window level ([win_f_grid()]);
 #'   * `win_f_gain` gain fractions of a separate windowed term (columns `wag_f<fff>`, [win_gain_grid()]), used only by
-#'     the opt-in per-cell gain rule `caller_normal(gain_rule = "window")` ([resolve_window_gain()]): empty by default
-#'     (not computed); `c(2/3, 0.75, 0.8)` (yaml `[0.667, 0.75, 0.8]`: a value within 0.0005 of the fraction
-#'     `a / (a + b)` of a copy-number configuration a:b is taken as that exact fraction) is the setting of the gain rule.
-#'     The `wal_f<fff>` columns, the scores and the null-cell guard do not use it;
+#'     the per-cell window gain rule of normal mode (`caller_normal(gain_rule = "auto")`, the default, or `"window"`;
+#'     [resolve_window_gain()]): `c(0.667, 0.75, 0.8)` by default, the fractions of 2:1, 3:1 and 4:1 (a value within
+#'     0.0005 of the fraction `a / (a + b)` of a copy-number configuration a:b is taken as that exact fraction, so 0.667
+#'     is 2/3), computed whenever the windowed term is (chromosome-scale phasing); empty (`numeric()`, yaml `[]`) = not
+#'     computed, as in earlier versions (the gain rule `"auto"` then falls back to the score rule). Tumour mode
+#'     ([call_scn()]) never computes them. The `wal_f<fff>` columns, the scores and the null-cell guard do not use it;
 #'   * `win_bias_max`, `win_bias_min_n` windows whose haplotype fraction pooled over all cells is off 0.5 by more than
 #'     `win_bias_max` (0.1) on at least `win_bias_min_n` (50) votes are left out (shared allelic bias);
 #'   * `win_chrx` also score chrX with the windowed term (FALSE: female X-inactivation gives per-cell imbalance);
@@ -173,7 +175,7 @@ caller_defaults = function() {
     win_allelic = "auto",
     win_size = 1e6,
     win_f = 0.98,
-    win_f_gain = numeric(),
+    win_f_gain = c(0.667, 0.75, 0.8),
     win_bias_max = 0.1,
     win_bias_min_n = 50,
     win_chrx = FALSE,

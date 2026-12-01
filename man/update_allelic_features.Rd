@@ -28,5 +28,7 @@ Recomputes \code{nA}, \code{nB}, \code{n_hap}, \code{n_blocks} and \code{f} of t
 \code{features$votes} after dropping the votes of \code{exclude_atoms} (an allelic mask, \code{\link[=allelic_noisy_tiles]{allelic_noisy_tiles()}}), with
 the features' own orientation (\code{features$phasing["orientation"]}). The depth columns are untouched. The windowed
 allele columns (\code{\link[=window_allelic_features]{window_allelic_features()}}), when the features have them, are recomputed without the same atoms,
-with the gain columns \verb{wag_f<fff>} of \code{params$win_f_gain} (else of the fractions the features already carry).
+with the gain columns \verb{wag_f<fff>} the features already carry (none when they carry none, e.g. features built by an
+earlier version or with \code{win_f_gain} empty: \code{params$win_f_gain} is not used, so a re-aggregation never adds or
+drops columns, and the gain rule \code{"auto"} of \code{\link[=caller_normal]{caller_normal()}} resolves as it would without it).
 }

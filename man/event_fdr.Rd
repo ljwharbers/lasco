@@ -39,7 +39,8 @@ NA for pool events), \code{expected_false} (class, state, chrom_group, null_borr
 n_events, n_null, n_null_called, n_null_events, null_per_1000, expected_false_calls (+ \verb{_lo}, \verb{_hi}),
 expected_false_events (+ \verb{_lo}, \verb{_hi}), false_frac_calls, false_frac_events), \code{groups} (per calibration group:
 class, stratum, n_null, p_floor = 1 / (n + 1), borrowed) and \code{info} (m, tail, tail_n, alpha, the gain gate;
-\code{gain_rule}, the run's \code{null_fit$gain_rule}, when the window gain rule was applied)
+\code{gain_rule}, the run's \code{null_fit$gain_rule}, when the window gain rule was applied; \code{gain_rule_resolved}, the
+run's \code{null_fit$gain_rule_resolved}, when it ran with \code{gain_rule = "auto"})
 }
 \description{
 Output only: no call, threshold, score or existing column changes. The \code{q} column is descriptive: it is not a
@@ -113,14 +114,16 @@ X-inactivation driven allelic imbalance. A class without null rows (named events
 sd_class's null rows called as event rows (per sd_class x stratum; that call rate also stands for its events).
 \code{\link[=null_selection_check]{null_selection_check()}} measures how much the selection lowers the rate.
 
-\strong{LOH labels.} With the opt-in \code{caller_normal(loh_label = "z")} (recorded as \code{null_fit$loh_label}) the calls and
+\strong{LOH labels.} With \code{caller_normal(loh_label = "z")} (the default; recorded as \code{null_fit$loh_label}) the calls and
 events carry the depth-consistent labels of \code{\link[=resolve_loh_label]{resolve_loh_label()}}. A relabelled row keeps its score and reportable
-flag, so its p- and q-value are those of the row under the default labels; the expected false calls / events are
+flag, so its p- and q-value are those of the row under the score-based labels (\code{loh_label = "score"}); the expected false calls / events are
 counted per state of the new labels (a relabelled null row counts under its new state), and the null rows that a
 named event borrows are labelled by the same rule. The same holds for the labels that nested rows take from a larger
 LOH row of the cell (\code{\link[=inherit_loh_label]{inherit_loh_label()}}); a borrowed null row is a single row and inherits nothing.
 
-\strong{Window gain rule.} With the opt-in \code{caller_normal(gain_rule = "window")} (recorded as \code{null_fit$gain_rule}) the
+\strong{Window gain rule.} When \code{\link[=caller_normal]{caller_normal()}} applied the window gain rule (\code{gain_rule = "auto"}, the default, on
+features with gain window columns, or \code{"window"}; recorded as \code{null_fit$gain_rule}, which a run that resolved
+\code{"auto"} to the score rule does not have) the
 per-cell gains of chromosomes, arms, 50 Mb and 20 Mb tiles in the rule's scope are reportable only as window gains
 (\code{\link[=resolve_window_gain]{resolve_window_gain()}}, \code{\link[=call_policy]{call_policy()}} \code{gain_rule}): the tested rows then also include the 20 Mb rows (which
 raises m and so every q of the run), an uncalled gain in scope counts as not reportable, and a window gain is

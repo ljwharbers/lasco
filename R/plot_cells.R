@@ -72,7 +72,7 @@ genome_layout = function(windows) {
 #'   `inherited` (a reportable call with `source` inherited: the clone's segment carried to the cell without its own
 #'   confirmation), or `clone` (neutral, or a clone segment without a reportable call in the cell). Normal mode: the cell's events (nominal states of their labels: loss 1:0,
 #'   cnloh 2:0, gain 2:1, gain_as 3:0, amp 3:1, del 0:0; on a haploid chromosome loss 0:0, gain 2:0, amp 3:0; a gain
-#'   event with `config` 3:0, [caller_normal()] with `loh_label = "z"` or `gain_rule = "window"`, as gain_as; other
+#'   event with `config` 3:0, [caller_normal()] with `loh_label = "z"` or the window gain rule, as gain_as; other
 #'   gain configurations, e.g. 2:1, 3:1 or 4:1 of a window gain, as an ordinary gain) on a neutral baseline; events without coordinates take those of their `top_region`, else the whole chromosome.
 #'   Expected log2 `c * log2(max(cn, 0.2) / base)` (`c` the clone's depth contrast, 1 in normal mode or when the
 #'   result has none) and expected major fraction `0.5 + a * (f - 0.5)` (`a` the clone's orientation attenuation,
@@ -206,7 +206,7 @@ cell_tracks = function(features, result, cells = NULL, agg = 5e6, orient = c("au
       ev[ce, `:=`(start = fifelse(is.na(start), as.numeric(i.cs), start), end = fifelse(is.na(end), as.numeric(i.cend), end)),
          on = "chrom"]
       # a gain with configuration 3:0 (an LOH row relabelled by depth, caller_normal(loh_label = "z"), or a window gain
-      # with complete LOH, gain_rule = "window") is drawn as the allele-specific gain it is
+      # with complete LOH, the window gain rule) is drawn as the allele-specific gain it is
       if ("config" %in% names(ev)) ev[state == "gain" & config %in% "3:0", state := "gain_as"]
       ev = ev[, .(cell, clone = NA_character_, chrom, start, end, label = state, ploidy = fifelse(chrom %in% haploid, 1L, 2L),
                   source = "confirmed")]

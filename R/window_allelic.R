@@ -1,8 +1,8 @@
 # window_allelic.R
 # What: the windowed, orientation-free allele term of normal mode. Per cell x unit (one subwindow of at most
 #       `win_size` bp x one phase set) the mirrored beta-binomial LLR of an imbalance f vs 1:1, summed per region;
-#       the window columns of the long features table (`wal_f<fff>`, `n_win`; opt-in gain columns `wag_f<fff>` for the
-#       per-cell gain rule of caller_normal(gain_rule = "window")) and their note.
+#       the window columns of the long features table (`wal_f<fff>`, `n_win`; gain columns `wag_f<fff>` for the
+#       per-cell window gain rule of caller_normal(), gain_rule "auto" / "window") and their note.
 # Why: on chromosome-scale (hybrid) phasing the oriented per-cell allele sums cancel an imbalance private to one cell
 #      at population-phase switches, so a cell with whole-chromosome LOH can go uncalled and even become a null cell
 #      (seen in a COLO829BL lymphoblastoid sample). Inside a window the phase is reliable; across windows it is not
@@ -34,8 +34,9 @@ win_col = function(f) sprintf("wal_f%03d", as.integer(round(1000 * f)))
 
 #' Gain fractions of the windowed gain term
 #'
-#' The fractions at which [window_allelic_features()] also evaluates its windowed LLR for the opt-in per-cell gain rule
-#' (`caller_normal(gain_rule = "window")`, [resolve_window_gain()]): `params$win_f_gain`, empty by default. A value
+#' The fractions at which [window_allelic_features()] also evaluates its windowed LLR for the per-cell window gain rule
+#' (`caller_normal(gain_rule = "auto")`, the default, or `"window"`; [resolve_window_gain()]): `params$win_f_gain`,
+#' `c(0.667, 0.75, 0.8)` by default; empty (`numeric()`) = no gain columns. A value
 #' within 0.0005 of the major-haplotype fraction `a / (a + b)` of a copy-number configuration a:b (a > b >= 1,
 #' a + b <= 8) is taken as that exact fraction, so `0.667` in a yaml file means 2/3. The gain rule uses
 #' `c(2/3, 0.75, 0.8)` (2:1, 3:1, 4:1). These columns (`wag_f<fff>`, [win_gain_col()]) are separate from the `wal_f<fff>`
@@ -174,9 +175,10 @@ window_units = function(votes, atoms, regions, size = 1e6) {
 #' acceptable in normal mode, whose window term is for events of single cells (shared events are the pools' job). Only autosomes are scored
 #' unless `params$win_chrx` (female chrX carries X-inactivation driven imbalance).
 #'
-#' With `params$win_f_gain` set ([win_gain_grid()]; empty by default) the same units, rho and mask also give `W(f)` at
-#' these gain fractions, in separate columns `wag_f<fff>` ([win_gain_col()]) for the opt-in per-cell gain rule of
-#' [caller_normal()] (`gain_rule = "window"`, [resolve_window_gain()]): one more LLR evaluation per fraction. The
+#' With `params$win_f_gain` set ([win_gain_grid()]; 2/3, 3/4, 0.8 by default) the same units, rho and mask also give
+#' `W(f)` at these gain fractions, in separate columns `wag_f<fff>` ([win_gain_col()]) for the per-cell window gain rule
+#' of [caller_normal()] (`gain_rule = "auto"` or `"window"`, [resolve_window_gain()]): one more LLR evaluation per
+#' fraction. The
 #' `wal_f<fff>` columns are the same with or without them.
 #' @param votes votes table
 #' @param atoms atoms table
@@ -186,7 +188,8 @@ window_units = function(votes, atoms, regions, size = 1e6) {
 #'   a value
 #' @param exclude_atoms NULL or atom ids whose votes are dropped (allelic mask)
 #' @return data.table `cell` (index), `region`, `n_win` (units with n >= 2), one `wal_f<fff>` column per fraction of
-#'   [win_f_grid()] ([win_col()]), then one `wag_f<fff>` column per fraction of [win_gain_grid()] (none by default);
+#'   [win_f_grid()] ([win_col()]), then one `wag_f<fff>` column per fraction of [win_gain_grid()] (none with
+#'   `win_f_gain` empty);
 #'   regions without a unit of the cell are absent. Attributes: `rho`, `windows` (the
 #'   subwindows with their pooled `nA`, `n`, `f` and `masked`), `f_grid`, `regions` (the regions in scope), and
 #'   `f_gain` (the gain fractions) when they are set
@@ -305,7 +308,7 @@ win_allelic_note = function(wa, params) {
           format(params$win_size %||% 1e6, scientific = FALSE), attr(wa, "rho"), paste(round(attr(wa, "f_grid"), 3), collapse = "/"),
           if (is.null(w)) 0L else sum(w$masked), if (is.null(w)) 0L else nrow(w), format(params$win_bias_max %||% 0.1),
           format(params$win_bias_min_n %||% 50), if (isTRUE(params$win_chrx)) "autosomes and chrX" else "autosomes only",
-          if (length(fgn)) sprintf("; gain fractions %s (columns %s, for gain_rule \"window\")", paste(round(fgn, 3), collapse = "/"),
+          if (length(fgn)) sprintf("; gain fractions %s (columns %s, for the window gain rule)", paste(round(fgn, 3), collapse = "/"),
                                    paste(win_gain_col(fgn), collapse = ", ")) else "")
 }
 

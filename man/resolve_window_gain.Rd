@@ -2,7 +2,7 @@
 % Please edit documentation in R/caller.R
 \name{resolve_window_gain}
 \alias{resolve_window_gain}
-\title{Per-cell gains confirmed by depth and the windowed allele term (normal mode, opt-in)}
+\title{Per-cell gains confirmed by depth and the windowed allele term (normal mode)}
 \usage{
 resolve_window_gain(
   calls,
@@ -36,10 +36,11 @@ the window column at \code{1 - eps} when present)}
 \code{config} (set on the window gains only); cell-level rows in the order of \code{scores}
 }
 \description{
-A per-cell gain row of the default rule scores the bounded Student-t depth LLR plus the oriented allele term at
+A per-cell gain row of the score rule scores the bounded Student-t depth LLR plus the oriented allele term at
 f 2/3 or 3/4. On chromosome-scale phasing, switch errors of the population phase pull the oriented fraction of a
 large region towards 0.5, so a gain with clear depth support scores far below its threshold; and only whole
-chromosome gains are reportable per cell (\code{\link[=call_policy]{call_policy()}}). With \code{caller_normal(gain_rule = "window")} this step
+chromosome gains are reportable per cell (\code{\link[=call_policy]{call_policy()}}). With the window gain rule of \code{\link[=caller_normal]{caller_normal()}}
+(\code{gain_rule = "auto"}, the default, when the features carry the gain window columns, or \code{"window"}) this step
 decides the per-cell gains instead. A row is in its scope when it is eligible, of class \code{chrom}, \code{arm}, \verb{50Mb} or
 \verb{20Mb}, on an autosome, uses the allele channel (\code{allelic_ok} not FALSE) and has the gain window columns
 (\verb{wag_f<fff>}, \code{\link[=window_allelic_features]{window_allelic_features()}} with \code{params$win_f_gain}). It is a window gain when both
@@ -72,7 +73,7 @@ window rule", not \code{score > max(thr, 0)} (and an event whose top region is s
 can be negative);
 \item a called gain in scope that does not pass is not reportable (\code{reportable = FALSE}, \code{resolved} gets
 \code{"no window gain"}); it stays called, so the tables show it. This replaces the reportable chromosome gains of
-the default rule and the depth gate of \code{\link[=resolve_nested]{resolve_nested()}} for them;
+the score rule and the depth gate of \code{\link[=resolve_nested]{resolve_nested()}} for them;
 \item (in \code{\link[=caller_normal]{caller_normal()}}, a later step) a chromosome window gain with exactly one passing arm whose other arm
 shows no gain is reported at the arm's extent (\code{\link[=window_gain_extent]{window_gain_extent()}});
 \item every row in scope gets \code{wg} (Wg), \code{wg_f} (the fraction that gives it), \code{gate_z} and \code{gate_thr} (the z and the

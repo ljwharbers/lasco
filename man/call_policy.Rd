@@ -11,22 +11,23 @@ call_policy(mode = c("normal", "tumour"), sex = NULL, gain_rule = "score")
 
 \item{sex}{"female", "male" or NULL (unknown, treated as female)}
 
-\item{gain_rule}{normal mode: \code{"score"} (default) or \code{"window"} (adds the \code{rule} column, see Details)}
+\item{gain_rule}{normal mode: \code{"score"} (default) or \code{"window"} (adds the \code{rule} column, see Details): the rule as
+applied (\code{\link[=caller_normal]{caller_normal()}} records it in \code{null_fit$gain_rule})}
 }
 \value{
 data.table class, state, level (cell | pool | clone), reportable, chrx (+ rule with \code{gain_rule = "window"})
 }
 \description{
-Normal tissue: per cell, chromosomes in every state and
+Normal tissue (the score rule, \code{gain_rule = "score"}): per cell, chromosomes in every state and
 arm / 50 Mb losses and CN-LOH are reportable; 20 Mb losses / CN-LOH and
 sub-chromosome gains are computed per cell but not reportable
 (\code{reportable = FALSE}, recall 0.24-0.74 per cell); 5 / 10 Mb tiles and
 sub-chromosome gains are pooled (\code{level = "pool"}, every class x state
 reportable). Named \code{event} regions are reportable per cell. Tumour:
 per-cell rows (detection / clone assignment) are not reportable; the state
-is reported at clone level. A called per-cell loss / CN-LOH row that the opt-in
-\code{caller_normal(loh_label = "z")} relabels (e.g. to an allele-specific gain, \code{\link[=resolve_loh_label]{resolve_loh_label()}}) keeps its
-reportable flag.
+is reported at clone level. A called per-cell loss / CN-LOH row that
+\code{caller_normal(loh_label = "z")} (the default) relabels (e.g. to an allele-specific gain, \code{\link[=resolve_loh_label]{resolve_loh_label()}})
+keeps its reportable flag.
 }
 \details{
 Column \code{chrx} says whether rows on chrX are reportable at that level. In
@@ -37,10 +38,13 @@ copy-number event; per-cell chrX calls stay reportable. Male chrX is
 depth-only and its pools are reportable. Pass a policy with \code{chrx = TRUE}
 to override.
 
-Per-cell gains under the opt-in window rule (\code{gain_rule = "window"}, \code{\link[=caller_normal]{caller_normal()}}, \code{\link[=resolve_window_gain]{resolve_window_gain()}}):
-the policy gets a column \code{rule}, \code{"window"} on the cell-level gain rows of chromosomes, arms, 50 Mb and 20 Mb tiles
-(\code{"score"} elsewhere). On the rows that rule covers (autosomal, allele channel, with gain window columns) a gain is
-reportable exactly when it passes the rule, whatever \code{reportable} says, so arm / 50 Mb / 20 Mb gains become
-reportable only through that step; \code{reportable} keeps today's value for the rows outside its scope (chrX,
-depth-only rows). Without it (\code{"score"}, the default) the policy has no \code{rule} column.
+Per-cell gains under the window rule (\code{gain_rule = "window"}: the rule \code{\link[=caller_normal]{caller_normal()}} applies by default,
+\code{gain_rule = "auto"}, when the features carry the gain window columns of chromosome-scale phasing;
+\code{\link[=resolve_window_gain]{resolve_window_gain()}}): the policy gets a column \code{rule}, \code{"window"} on the cell-level gain rows of chromosomes,
+arms, 50 Mb and 20 Mb tiles (\code{"score"} elsewhere). On the rows that rule covers (autosomal, allele channel, with
+gain window columns) a gain is reportable exactly when it passes the rule, whatever \code{reportable} says, so with the
+window rule sub-chromosome gains (arms, 50 Mb and 20 Mb tiles) are reportable per cell through the rule;
+\code{reportable} keeps the score rule's value for the rows outside its scope (chrX, depth-only rows). Under the score
+rule (\code{"score"}, this function's default: the rule a run without gain window columns falls back to) the policy has
+no \code{rule} column. The policy takes the rule a run resolved to, never \code{"auto"}.
 }

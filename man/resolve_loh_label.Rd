@@ -2,7 +2,7 @@
 % Please edit documentation in R/caller.R
 \name{resolve_loh_label}
 \alias{resolve_loh_label}
-\title{Depth-consistent labels of called LOH rows (normal mode, opt-in)}
+\title{Depth-consistent labels of called LOH rows (normal mode)}
 \usage{
 resolve_loh_label(
   calls,
@@ -55,5 +55,7 @@ call and removes none. Rows it does not look at: other levels (pools keep their 
 uncalled rows, other states, depth-only rows (\code{allelic_ok} FALSE: male chrX / chrY) and rows without allele votes
 (\code{n_hap} 0 or NA: no allelic evidence of LOH). A row with NA z, or NA class / stratum with \code{tpar}, keeps its label.
 A class x stratum without a fit takes the fit of its \code{sd_class} (\code{\link[=resolve_nested]{resolve_nested()}}); without one it stops.
+\code{\link[=caller_normal]{caller_normal()}} applies it by default (\code{loh_label = "z"}, at \code{loh_label_q = 0.80}); this function's own default
+\code{q} stays 0.95.
 }
 \keyword{internal}

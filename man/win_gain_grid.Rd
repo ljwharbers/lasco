@@ -13,8 +13,9 @@ win_gain_grid(params = caller_defaults())
 sorted numeric vector (empty when not set)
 }
 \description{
-The fractions at which \code{\link[=window_allelic_features]{window_allelic_features()}} also evaluates its windowed LLR for the opt-in per-cell gain rule
-(\code{caller_normal(gain_rule = "window")}, \code{\link[=resolve_window_gain]{resolve_window_gain()}}): \code{params$win_f_gain}, empty by default. A value
+The fractions at which \code{\link[=window_allelic_features]{window_allelic_features()}} also evaluates its windowed LLR for the per-cell window gain rule
+(\code{caller_normal(gain_rule = "auto")}, the default, or \code{"window"}; \code{\link[=resolve_window_gain]{resolve_window_gain()}}): \code{params$win_f_gain},
+\code{c(0.667, 0.75, 0.8)} by default; empty (\code{numeric()}) = no gain columns. A value
 within 0.0005 of the major-haplotype fraction \code{a / (a + b)} of a copy-number configuration a:b (a > b >= 1,
 a + b <= 8) is taken as that exact fraction, so \code{0.667} in a yaml file means 2/3. The gain rule uses
 \code{c(2/3, 0.75, 0.8)} (2:1, 3:1, 4:1). These columns (\verb{wag_f<fff>}, \code{\link[=win_gain_col]{win_gain_col()}}) are separate from the \verb{wal_f<fff>}

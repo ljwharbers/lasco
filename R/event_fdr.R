@@ -192,14 +192,16 @@ borrowed_stat = function(sc, idx, cls, pol, gate) {
 #' sd_class's null rows called as event rows (per sd_class x stratum; that call rate also stands for its events).
 #' [null_selection_check()] measures how much the selection lowers the rate.
 #'
-#' **LOH labels.** With the opt-in `caller_normal(loh_label = "z")` (recorded as `null_fit$loh_label`) the calls and
+#' **LOH labels.** With `caller_normal(loh_label = "z")` (the default; recorded as `null_fit$loh_label`) the calls and
 #' events carry the depth-consistent labels of [resolve_loh_label()]. A relabelled row keeps its score and reportable
-#' flag, so its p- and q-value are those of the row under the default labels; the expected false calls / events are
+#' flag, so its p- and q-value are those of the row under the score-based labels (`loh_label = "score"`); the expected false calls / events are
 #' counted per state of the new labels (a relabelled null row counts under its new state), and the null rows that a
 #' named event borrows are labelled by the same rule. The same holds for the labels that nested rows take from a larger
 #' LOH row of the cell ([inherit_loh_label()]); a borrowed null row is a single row and inherits nothing.
 #'
-#' **Window gain rule.** With the opt-in `caller_normal(gain_rule = "window")` (recorded as `null_fit$gain_rule`) the
+#' **Window gain rule.** When [caller_normal()] applied the window gain rule (`gain_rule = "auto"`, the default, on
+#' features with gain window columns, or `"window"`; recorded as `null_fit$gain_rule`, which a run that resolved
+#' `"auto"` to the score rule does not have) the
 #' per-cell gains of chromosomes, arms, 50 Mb and 20 Mb tiles in the rule's scope are reportable only as window gains
 #' ([resolve_window_gain()], [call_policy()] `gain_rule`): the tested rows then also include the 20 Mb rows (which
 #' raises m and so every q of the run), an uncalled gain in scope counts as not reportable, and a window gain is
@@ -233,7 +235,8 @@ borrowed_stat = function(sc, idx, cls, pol, gate) {
 #'   n_events, n_null, n_null_called, n_null_events, null_per_1000, expected_false_calls (+ `_lo`, `_hi`),
 #'   expected_false_events (+ `_lo`, `_hi`), false_frac_calls, false_frac_events), `groups` (per calibration group:
 #'   class, stratum, n_null, p_floor = 1 / (n + 1), borrowed) and `info` (m, tail, tail_n, alpha, the gain gate;
-#'   `gain_rule`, the run's `null_fit$gain_rule`, when the window gain rule was applied)
+#'   `gain_rule`, the run's `null_fit$gain_rule`, when the window gain rule was applied; `gain_rule_resolved`, the
+#'   run's `null_fit$gain_rule_resolved`, when it ran with `gain_rule = "auto"`)
 #' @export
 event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_gains = NULL, gain_min_dl = NULL,
                      gain_gate = NULL, gain_gate_q = NULL, alpha = 0.05) {
@@ -244,14 +247,16 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
   na = obj$params$normal %||% list()
   resolve_gains = resolve_gains %||% na$resolve_gains %||% TRUE
   gain_min_dl = gain_min_dl %||% na$gain_min_dl %||% 0
-  # the opt-in window gain rule as the run applied it (caller_normal(gain_rule = "window") records it in null_fit)
+  # the window gain rule as the run applied it (caller_normal() records it in null_fit only when it ran: gain_rule
+  # "window", or "auto" on features with the gain window columns)
   gw = obj$null_fit$gain_rule
+  if (!is.null(gw) && !identical(gw$rule, "window")) gw = NULL
   # the gate type: given, else recorded (call_scn; with the window rule also in null_fit), else "z" when
   # resolve_nested() left its gate columns in the calls (the window rule writes gate columns of its own)
   gain_gate = gain_gate %||% na$gain_gate %||% gw$gain_gate %||% (if (is.null(gw) && "gate_thr" %in% names(obj$calls)) "z" else "dl")
   if (!identical(length(gain_gate), 1L) || !gain_gate %in% c("dl", "z")) stop("event_fdr: gain_gate must be 'dl' or 'z'")
   gain_gate_q = gain_gate_q %||% na$gain_gate_q %||% 0.95
-  # the opt-in LOH labels of the run (caller_normal(loh_label = "z") records its rule in null_fit): the calls carry
+  # the LOH labels of the run (caller_normal(loh_label = "z") records its rule in null_fit): the calls carry
   # the new labels; the null rows that named events borrow are labelled alike below
   loh = obj$null_fit$loh_label
   params = obj$params %||% caller_defaults()
@@ -383,7 +388,7 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
     s = borrowed_stat(sc, idx, bc$class[i], pol, gate)
     b = data.table(class = bc$class[i], sd_class = bc$sd_class[i], stratum = as.character(sc$stratum[idx]),
                    state = as.character(sc$state_comb[idx]), called = is.finite(s) & !is.na(sc$thr_s_comb[idx]) & above_thr(s, sc$thr_s_comb[idx]))
-    # the opt-in LOH labels of the run (caller_normal(loh_label = "z")): a null row called as an event row takes the
+    # the LOH labels of the run (caller_normal(loh_label = "z")): a null row called as an event row takes the
     # label the event row would get (its score and reportable flag, hence s, do not depend on the label)
     if (!is.null(loh)) {
       j = which(b$called & b$state %in% c("loss", "cnloh"))
@@ -420,6 +425,7 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
               n_q_below = sum(ce$q < alpha, na.rm = TRUE), n_cell_events = nrow(ce), n_cell_events_null_cells = sum(ce$null_cell %in% TRUE),
               n_null_cells = length(nullc), p_floor_max = if (nrow(groups)) max(groups$p_floor) else NA_real_)
   if (!is.null(gw)) info$gain_rule = gw
+  if (!is.null(obj$null_fit$gain_rule_resolved)) info$gain_rule_resolved = obj$null_fit$gain_rule_resolved
   list(calls = out_calls[], events = ev[], expected_false = ef, groups = groups, info = info)
 }
 

@@ -296,7 +296,9 @@ git_rev = function() {
 #' @details With the opt-in window gain rule ([caller_normal()] `gain_rule = "window"`, the scores' `window_gain`
 #'   column) the rates also give `n_window_gain` and `window_gain_per_1000`, the null rows that pass the rule
 #'   ([resolve_window_gain()]): its realised false rate per class x stratum and per 1,000 null rows (`n_called` and
-#'   `per_1000` stay those of the combined score); a null row passing it counts as a gain call in `events`. The null
+#'   `per_1000` stay those of the combined score); a null row passing it counts as a call in `events`, under the label
+#'   of its call row when `calls` are given (gain, or the label a larger LOH row of the cell gave it with
+#'   `loh_label = "z"`, [inherit_loh_label()]), else as a gain. The null
 #'   cells are selected on the score rule ([select_null_cells()]), so a cell with a real gain that the scores do not
 #'   call can be a null cell; its window gains then count here, and the rate is an upper bound.
 #' @return list(rates = data.table class, stratum, n_null, n_called, per_1000 (+ n_window_gain, window_gain_per_1000);
@@ -309,16 +311,21 @@ null_false_calls = function(scores, calls = NULL) {
   wcol = "window_gain" %in% names(d)
   x = d[isn, .(cell, class, stratum, chrom = if ("chrom" %in% names(d)) chrom else region_chrom(region, class),
                st = state_comb, k = !is.na(call_s_comb) & call_s_comb)]
+  x[, has_call_ := FALSE]
   if (!is.null(calls)) {
     cc = as.data.table(calls)
     if ("level" %in% names(cc)) cc = cc[level == "cell"]
     kc = match(paste(d$cell[isn], d$region[isn], sep = "\r"), paste(cc$cell, cc$region, sep = "\r"))
     set(x, i = which(!is.na(kc)), j = "st", value = as.character(cc$state[kc[!is.na(kc)]]))
+    set(x, i = which(!is.na(kc)), j = "has_call_", value = TRUE)
   }
   if (wcol) {
     # window gain rule: a null row passing it is a gain call (a row of the realised null rate of the rule)
     x[, wgn_ := d$window_gain[isn] %in% TRUE]
-    x[wgn_ == TRUE, `:=`(st = "gain", k = TRUE)]
+    # (its label: that of its call row when `calls` are given, which a window gain nested in a larger LOH row of the
+    # cell can take from that row (inherit_loh_label()); else gain)
+    x[wgn_ == TRUE, k := TRUE]
+    x[wgn_ == TRUE & !has_call_, st := "gain"]
     x[, k0_ := !is.na(d$call_s_comb[isn]) & d$call_s_comb[isn]]
     r1 = x[, .(n_null = .N, n_called = sum(k0_), n_window_gain = sum(wgn_)), by = .(class, stratum)]
     r2 = x[, .(stratum = "all", n_null = .N, n_called = sum(k0_), n_window_gain = sum(wgn_)), by = class]
@@ -341,7 +348,7 @@ null_false_calls = function(scores, calls = NULL) {
   }))
   list(rates = rates[], events = ev)
 }
-utils::globalVariables(c("st", "k", "region", "wgn_", "k0_", "n_window_gain", "window_gain_per_1000"))
+utils::globalVariables(c("st", "k", "region", "wgn_", "k0_", "n_window_gain", "window_gain_per_1000", "has_call_"))
 
 # ---- top level ----------------------------------------------------------------------------------------
 

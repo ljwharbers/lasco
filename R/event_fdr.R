@@ -196,7 +196,8 @@ borrowed_stat = function(sc, idx, cls, pol, gate) {
 #' events carry the depth-consistent labels of [resolve_loh_label()]. A relabelled row keeps its score and reportable
 #' flag, so its p- and q-value are those of the row under the default labels; the expected false calls / events are
 #' counted per state of the new labels (a relabelled null row counts under its new state), and the null rows that a
-#' named event borrows are labelled by the same rule.
+#' named event borrows are labelled by the same rule. The same holds for the labels that nested rows take from a larger
+#' LOH row of the cell ([inherit_loh_label()]); a borrowed null row is a single row and inherits nothing.
 #'
 #' **Window gain rule.** With the opt-in `caller_normal(gain_rule = "window")` (recorded as `null_fit$gain_rule`) the
 #' per-cell gains of chromosomes, arms, 50 Mb and 20 Mb tiles in the rule's scope are reportable only as window gains
@@ -207,7 +208,10 @@ borrowed_stat = function(sc, idx, cls, pol, gate) {
 #' with probability about `1 - q` and, independently, `P(max_f W(f) >= Wg) <= n_f exp(-Wg)`. It is a model bound, not
 #' a calibration against the null cells (the exp(-t) bound assumes independent votes inside a window); the realised
 #' rate of the rule on the null rows is in `expected_false` (window gains of the null cells are reportable gain calls)
-#' and in [null_false_calls()]. Window gains leave the conformal statistic of the other rows, also as null rows.
+#' and in [null_false_calls()]. Window gains leave the conformal statistic of the other rows, also as null rows. A
+#' window gain keeps the model p-value when a larger LOH row of the cell gave it its label ([inherit_loh_label()]); a
+#' chromosome window gain reported at an arm's extent (not reportable, [resolve_window_gain()]) has `p = 1`, as every
+#' row that is not reportable, and its arm carries the event.
 #' Named events, chrX and depth-only rows keep the score rule and its gate. The chrX row of the chromosome gains in
 #' `expected_false` borrows the autosomal null rate of chromosome gains, which is now the window rule's, while chrX
 #' gains keep the score rule; arm / 50 Mb / 20 Mb gains have no chrX row. The null cells are selected on the score
@@ -280,7 +284,8 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
     wsc = !is.na(sc$window_gain[k])
     set(x, i = which(!(x$called %in% TRUE) & x$state == "gain" & wsc), j = "rep_", value = FALSE)
     gi = gi[!wsc[gi]]
-    wrow = sc$window_gain[k] %in% TRUE & x$called %in% TRUE & x$state == "gain"
+    # (whatever its final label: a window gain nested in a larger LOH row can take that row's label, inherit_loh_label())
+    wrow = sc$window_gain[k] %in% TRUE & x$called %in% TRUE
   }
   if (length(gi)) set(x, i = gi[gain_gate_fails(sc, k[gi], gate)], j = "rep_", value = FALSE)
   x[, s_ := fifelse(rep_ & !is.na(score) & !wrow, score, -Inf)]
@@ -332,8 +337,9 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
   # window gains: the model p-value of the rule. A null row passes the depth condition with probability about
   # 1 - q (the null quantile of the gate) and, independently, has n_f exp(-Wg) >= P(max_f W(f) >= Wg) under the null
   # model of the windowed LLR (P(W(f) > t) <= exp(-t) per fraction), so p = (1 - q) min(1, n_f exp(-Wg)) is a valid
-  # p-value for the rule (a bound: it relies on the model, see resolve_window_gain())
-  wt = which(wrow & tested)
+  # p-value for the rule (a bound: it relies on the model, see resolve_window_gain()). A window gain that is not
+  # reportable (a chromosome reported at an arm's extent) keeps p = 1, as every row that is not reportable
+  wt = which(wrow & tested & x$rep_)
   if (length(wt)) {
     wgv = if ("wg" %in% names(sc)) as.numeric(sc$wg[k[wt]]) else as.numeric(obj$calls$wg[ci[wt]])
     set(x, i = wt, j = "p", value = (1 - gw$q) * pmin(1, length(gw$f) * exp(-wgv)))

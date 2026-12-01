@@ -83,13 +83,15 @@ same construction) before the per-class pooled thresholds}
 \code{orientation}; \code{\link[=call_scn]{call_scn()}} passes it) or NULL; used by \code{params$states_normal = "auto"} only}
 
 \item{loh_label}{labels of the called per-cell LOH rows: \code{"score"} (default: the best-scoring state) or \code{"z"}
-(opt-in: relabelled by depth z, \code{\link[=resolve_loh_label]{resolve_loh_label()}}; see Details)}
+(opt-in: relabelled by depth z, \code{\link[=resolve_loh_label]{resolve_loh_label()}}, and nested rows take the label of the larger LOH row they
+lie in, \code{\link[=inherit_loh_label]{inherit_loh_label()}}; see Details)}
 
 \item{loh_label_q}{null quantile of the depth bounds of \code{loh_label = "z"} (0.95: about 5 \% of true CN-LOH rows
 with null depth are labelled gain)}
 
 \item{gain_rule}{per-cell gains: \code{"score"} (default: the combined score, chromosome gains reportable) or \code{"window"}
-(opt-in: depth and the windowed gain LLR, \code{\link[=resolve_window_gain]{resolve_window_gain()}}; see Details)}
+(opt-in: depth and the windowed gain LLR, \code{\link[=resolve_window_gain]{resolve_window_gain()}}, with the arm extent of chromosome gains,
+\code{\link[=window_gain_extent]{window_gain_extent()}}; see Details)}
 
 \item{gain_window_q}{null quantile of the depth condition of \code{gain_rule = "window"} (0.99)}
 
@@ -165,6 +167,19 @@ The calls then carry \code{label_z_dn}, \code{label_z_up} (the bounds used) and 
 configuration of the label of each called per-cell row: \code{1:0} loss, \code{2:0} cnloh, \code{3:0} a gain relabelled from an
 LOH row (complete LOH with raised depth: three or more copies of one haplotype), and for other gains the gain row
 with the better allelic fit (\code{2:1} or \code{3:1}). The events carry the \code{config} of their top region.
+Each row is labelled on its own z, so the nested rows of one cell and chromosome can disagree (a 20 Mb tile labelled
+gain under a chromosome-wide CN-LOH); as the last label step, the called rows of the LOH family (loss 1:0, CN-LOH
+2:0, gain 3:0) nested in a larger called, reportable LOH-family row of the cell take its label and configuration
+(\code{\link[=inherit_loh_label]{inherit_loh_label()}}), except an arm / 50 Mb row whose own loss / gain label is decisive (z beyond the 0.99 null
+quantile); a run note counts the inherited labels.
+
+Order of the per-cell steps (each opt-in step only with its option): \code{\link[=resolve_nested]{resolve_nested()}}, the window gain rule
+(\code{\link[=resolve_window_gain]{resolve_window_gain()}}), the LOH labels (\code{\link[=resolve_loh_label]{resolve_loh_label()}}), the extent of the chromosome window gains
+(\code{\link[=window_gain_extent]{window_gain_extent()}}: after the LOH labels, so that an arm labelled gain by its z counts as carrying the gain),
+the configurations (\code{label_config()}) and the label inheritance (\code{\link[=inherit_loh_label]{inherit_loh_label()}}). The inheritance changes
+no \code{reportable} flag and its parents must be reportable, so a chromosome gain reported at arm level passes no label
+on and the inheritance cannot undo the extent rule; the extent rule changes no label. Every step decides per cell
+x chromosome on sorted rows, so the result does not depend on the row order.
 
 Per-cell gains (\code{gain_rule}): by default (\code{"score"}) a per-cell gain is a row whose best-scoring state is gain and
 whose combined score passes its threshold; on chromosome-scale phasing the oriented allele term of a large gain is
@@ -175,7 +190,9 @@ builds the features) the per-cell gains of chromosomes, arms, 50 Mb and 20 Mb ti
 decided after \code{\link[=resolve_nested]{resolve_nested()}} by \code{\link[=resolve_window_gain]{resolve_window_gain()}}: a gain when z exceeds the larger of the gain midpoint
 and the \code{gain_window_q} quantile of the depth null and the windowed gain LLR exceeds \code{gain_window_min}. Passing
 rows are called, reportable gains (also rows whose best state was neutral, loss or CN-LOH); called gains in scope
-that do not pass are no longer reportable. Scores, thresholds, null cells and pools are not changed; chrX,
+that do not pass are no longer reportable. A chromosome window gain with exactly one passing arm, whose other arm
+carries no depth gain, is reported at the arm's extent (\code{\link[=window_gain_extent]{window_gain_extent()}}: the chromosome row stays called,
+not reportable; the run note counts them). Scores, thresholds, null cells and pools are not changed; chrX,
 depth-only rows and named events keep the score rule. The calls then carry \code{wg}, \code{wg_f}, \code{gate_z}, \code{gate_thr} and
 \code{config} (as with \code{loh_label = "z"}; a window gain is \code{3:0} when its LOH window term is above \code{win_min}, else the
 configuration of the best gain fraction), the scores \code{wg}, \code{wg_f} and \code{window_gain} (the rule's verdict, NA out of

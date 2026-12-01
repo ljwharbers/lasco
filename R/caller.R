@@ -1200,7 +1200,7 @@ consolidate_calls = function(calls, regions = NULL, reportable_only = TRUE) {
   nest = function(s, e, open, chr) {
     id = integer(length(s)); es = numeric(); ee = numeric(); eo = logical(); ec = logical()
     for (i in seq_along(s)) {
-      h = which(fifelse(eo | open[i], ec, s[i] >= es & e[i] <= ee))
+      h = which(nests_in(s[i], e[i], open[i], es, ee, eo, ec))
       if (length(h)) id[i] = h[1] else {
         es = c(es, s[i]); ee = c(ee, e[i]); eo = c(eo, open[i]); ec = c(ec, chr[i]); id[i] = length(es)
       }
@@ -1216,6 +1216,18 @@ consolidate_calls = function(calls, regions = NULL, reportable_only = TRUE) {
   out[]
 }
 utils::globalVariables(c("size_", "open_", "chr_"))
+
+# The nesting rule of consolidate_calls() (rows of one cell x chromosome): a row (start s, end e, `open` = without
+# coordinates) nests in a larger row (ps, pe, popen, pchr = it is a chromosome row) when both have coordinates and the
+# row's lie within the larger one's; when either has none, only when the larger row is the chromosome. Coordinates of
+# open rows as consolidate_calls() sets them (start 0, end Inf for a chromosome, 1e12 otherwise)
+nests_in = function(s, e, open, ps, pe, popen, pchr) fifelse(popen | open, pchr, s >= ps & e <= pe)
+nest_coords = function(start, end, class) {
+  open = is.na(start) | is.na(end)
+  s = fifelse(is.na(start), 0, as.numeric(start))
+  e = fifelse(is.na(end), fifelse(class == "chrom", Inf, 1e12), as.numeric(end))
+  list(s = s, e = e, open = open, chr = class == "chrom", size = e - s)
+}
 
 #' Resolve chromosome-level gains against depth and nested calls
 #'
@@ -1490,6 +1502,135 @@ label_config = function(calls, scores, states, window = "none", params = caller_
 }
 utils::globalVariables(c("label_z_dn", "label_z_up", "config"))
 
+# labels of the LOH family and their nominal configuration (label_config()): a row is in the family when its state and
+# config are one of these pairs
+LOH_FAMILY = c(loss = "1:0", cnloh = "2:0", gain = "3:0")
+# region classes whose nested per-cell rows inherit labels, largest first; the classes that can keep a decisive label
+LABEL_NEST_CLASSES = c("chrom", "arm", "50Mb", "20Mb")
+LABEL_DECISIVE_CLASSES = c("arm", "50Mb")
+# null quantile of the decisive exception of inherit_loh_label() in caller_normal() (stricter than loh_label_q)
+LABEL_DECISIVE_Q = 0.99
+
+#' Nested LOH rows take the label of the larger LOH row they lie in (normal mode, `loh_label = "z"`)
+#'
+#' [resolve_loh_label()] and the window gain rule ([resolve_window_gain()]) decide each row on its own z, so the nested
+#' rows of one cell and chromosome (chromosome, arms, 50 Mb and 20 Mb tiles) can disagree: under a called chromosome-wide
+#' CN-LOH some nested tiles are labelled gain or loss, and one event is reported as several. The z of a small region is
+#' noisier, and for regions picked for their allelic signal biased upwards (votes and depth correlate within a cell), so
+#' the larger region's label is the more reliable one. This step, the last of the per-cell label steps of
+#' [caller_normal()] with `loh_label = "z"` (after `label_config()`), makes nested rows of the LOH family take the
+#' label of the larger row they lie in.
+#'
+#' **LOH family**: called cell-level rows of class `chrom`, `arm`, `50Mb` or `20Mb` whose `state` and `config`
+#' (`label_config()`) are `loss` 1:0, `cnloh` 2:0 or `gain` 3:0 (complete LOH with raised depth: a loss / CN-LOH row
+#' relabelled by [resolve_loh_label()], or a window gain whose LOH window term is above `win_min`). Depth-only rows
+#' (no `config`), gains of other configurations (2:1, 3:1, 4:1) and named events are not in it.
+#'
+#' **Rule**: per cell x chromosome the family rows are taken from the largest down (size, then class: chromosome, arm,
+#' 50 Mb, 20 Mb, then region name; independent of the row order). A row nested in a larger family row that is called
+#' and reportable (nesting as in [consolidate_calls()]: coordinates contained, and a row without coordinates only in
+#' the chromosome; the smallest such row is its parent, which has been decided before it) takes the parent's label and
+#' its configuration, unless the row is of class `arm` or `50Mb` and its own label is `loss` or `gain` (not the
+#' parent's) and its z passes the bound of that label at the null quantile `q` (0.99; `gain`: z above `up`, `loss`: z
+#' below `dn` of `depth_null_bounds()`): a decisive sub-event, e.g. an arm loss within a chromosome-wide CN-LOH, keeps
+#' its label (and is the parent of the tiles within it). A 20 Mb row always inherits. A parent must be reportable, so a
+#' chromosome window gain reported at arm level ([resolve_window_gain()]) does not pass its label on.
+#'
+#' Only the label changes: `state` and `config`, and `resolved` gets `"label <old> > <new> (nested in <parent>)"`
+#' appended with `"; "` to an existing text (a row relabelled by its own z and changed back by inheritance carries both
+#' texts, the whole story). `score`, `thr`, `called`, `reportable` and the bounds stay as they are.
+#' @param calls cell-level calls table after [resolve_loh_label()] and `label_config()` (with `config`)
+#' @param scores scored rows for the depth bounds of the decisive exception (`cell`, `region`, `z`, `sd_null`; with
+#'   `tpar` also `class`, `stratum`); NULL when `calls` has these columns
+#' @param q null quantile of the decisive exception (0.99)
+#' @param tpar Student-t fits per class x stratum ([fit_depth_null()], completed as in [caller_normal()]); NULL = N(0, 1)
+#' @param params [caller_defaults()] (`shifts`, `sd_floor`)
+#' @param regions optional regions table to fill missing coordinates
+#' @return `calls` with the inherited labels
+#' @keywords internal
+inherit_loh_label = function(calls, scores = NULL, q = 0.99, tpar = NULL, params = caller_defaults(), regions = NULL) {
+  inherit_loh_rows(calls, scores, q, tpar, params, regions)$calls
+}
+
+# The work of inherit_loh_label(): list(calls, n_kept = the arm / 50 Mb rows that kept a decisive label against their
+# parent, for the run note)
+inherit_loh_rows = function(calls, scores = NULL, q = 0.99, tpar = NULL, params = caller_defaults(), regions = NULL) {
+  if (!is.numeric(q) || length(q) != 1 || is.na(q) || q <= 0 || q >= 1) stop("inherit_loh_label: q must be one number in (0, 1)")
+  x = copy(as.data.table(calls))
+  out = function(n_kept = 0L) list(calls = x[], n_kept = as.integer(n_kept))
+  if (!"config" %in% names(x) || !nrow(x)) return(out())
+  if (!"resolved" %in% names(x)) x[, resolved := NA_character_]
+  lv = if ("level" %in% names(x)) x$level else rep("cell", nrow(x))
+  fam = which(lv == "cell" & x$called %in% TRUE & x$class %in% LABEL_NEST_CLASSES &
+                paste(x$state, x$config) %in% paste(names(LOH_FAMILY), LOH_FAMILY))
+  if (length(fam) < 2) return(out())
+  fr = data.table(row_ = fam, cell = x$cell[fam], chrom = x$chrom[fam], region = x$region[fam], class = x$class[fam],
+                  state = x$state[fam], rep_ = x$reportable[fam] %in% TRUE, start = as.numeric(x$start[fam]),
+                  end = as.numeric(x$end[fam]))
+  if (!is.null(regions)) {                                       # missing coordinates from the regions table
+    rg = as.data.table(regions); kr = match(fr$region, rg$region)
+    i1 = which(is.na(fr$start) & !is.na(kr)); i2 = which(is.na(fr$end) & !is.na(kr))
+    set(fr, i = i1, j = "start", value = as.numeric(rg$start[kr[i1]]))
+    set(fr, i = i2, j = "end", value = as.numeric(rg$end[kr[i2]]))
+  }
+  nc = nest_coords(fr$start, fr$end, fr$class)
+  fr[, `:=`(s_ = nc$s, e_ = nc$e, open_ = nc$open, chr_ = nc$chr, size_ = nc$size, rank_ = match(class, LABEL_NEST_CLASSES))]
+  # only groups (cell x chromosome) with a reportable family row and another row can change
+  fr[, grp_ := paste(cell, chrom, sep = "\r")]
+  gk = fr[, .(ok = .N > 1 & any(rep_)), by = grp_][ok == TRUE, grp_]
+  fr = fr[grp_ %in% gk]
+  if (!nrow(fr)) return(out())
+  setorder(fr, grp_, -size_, rank_, region)
+  # the decisive exception: z beyond the bound of the row's own loss / gain label at q
+  fr[, dec_ := FALSE]
+  dc = which(fr$class %in% LABEL_DECISIVE_CLASSES & fr$state %in% c("loss", "gain"))
+  if (length(dc)) {
+    rows = x[fr$row_[dc]]
+    b = depth_null_bounds(rows, scores, q, tpar, params, "inherit_loh_label")
+    set(fr, i = dc, j = "dec_", value = fifelse(fr$state[dc] == "gain", b$z > b$up, b$z < b$dn) %in% TRUE)
+  }
+  # per group, from the largest row down: the smallest containing reportable row (decided before) is the parent
+  inherit = function(s, e, open, chr, rp, st, dec, cls) {
+    lab = st; par = rep(NA_integer_, length(s)); kept = 0L
+    for (i in seq_along(s)[-1]) {
+      j = seq_len(i - 1)
+      h = j[rp[j] & nests_in(s[i], e[i], open[i], s[j], e[j], open[j], chr[j])]
+      if (!length(h)) next
+      pa = h[length(h)]
+      if (lab[pa] == lab[i]) next
+      if (cls[i] %in% LABEL_DECISIVE_CLASSES && dec[i]) { kept = kept + 1L; next }
+      lab[i] = lab[pa]; par[i] = pa
+    }
+    list(lab = lab, par = par, kept = rep(kept, length(s)))
+  }
+  fr[, c("lab_", "par_", "kept_") := inherit(s_, e_, open_, chr_, rep_, state, dec_, class), by = grp_]
+  n_kept = sum(fr[, .(k = kept_[1]), by = grp_]$k)
+  ch = which(!is.na(fr$par_))
+  if (length(ch)) {
+    g0 = fr[, .(f0 = .I[1]), by = grp_]                         # par_ indexes the rows of its group
+    pr = fr$region[g0$f0[match(fr$grp_[ch], g0$grp_)] + fr$par_[ch] - 1L]
+    r = fr$row_[ch]
+    lab = sprintf("label %s > %s (nested in %s)", fr$state[ch], fr$lab_[ch], pr)
+    set(x, i = r, j = "resolved", value = fifelse(is.na(x$resolved[r]), lab, paste(x$resolved[r], lab, sep = "; ")))
+    set(x, i = r, j = "state", value = fr$lab_[ch])
+    set(x, i = r, j = "config", value = unname(LOH_FAMILY[fr$lab_[ch]]))
+  }
+  out(n_kept)
+}
+utils::globalVariables(c("s_", "e_", "rank_", "grp_", "dec_", "lab_", "par_", "kept_", "ok", "k"))
+
+# run note of inherit_loh_label() in caller_normal(): the inherited labels by direction and the decisive rows kept
+inherit_label_note = function(calls, q, n_kept) {
+  r = as.data.table(calls)$resolved
+  m = regmatches(r, regexpr("label [a-z]+ > [a-z]+ \\(nested in", r))
+  tab = table(sub(" \\(nested in$", "", sub("^label ", "", m)))
+  sprintf(paste("nested LOH labels (loh_label \"z\", per cell): %d called rows nested in a larger called LOH row (loss,",
+                "CN-LOH, 3:0 gain) of the cell took its label%s; %d arm / 50 Mb rows kept their own loss / gain label",
+                "(z beyond the %g null quantile)"),
+          length(m), if (length(tab)) paste0(" (", paste(sprintf("%s: %d", names(tab), as.integer(tab)), collapse = ", "), ")") else "",
+          as.integer(n_kept), q)
+}
+
 #' Per-cell gains confirmed by depth and the windowed allele term (normal mode, opt-in)
 #'
 #' A per-cell gain row of the default rule scores the bounded Student-t depth LLR plus the oriented allele term at
@@ -1525,6 +1666,8 @@ utils::globalVariables(c("label_z_dn", "label_z_up", "config"))
 #'   * a called gain in scope that does not pass is not reportable (`reportable = FALSE`, `resolved` gets
 #'     `"no window gain"`); it stays called, so the tables show it. This replaces the reportable chromosome gains of
 #'     the default rule and the depth gate of [resolve_nested()] for them;
+#'   * (in [caller_normal()], a later step) a chromosome window gain with exactly one passing arm whose other arm
+#'     carries no depth gain is reported at the arm's extent ([window_gain_extent()]);
 #'   * every row in scope gets `wg` (Wg), `wg_f` (the fraction that gives it), `gate_z` and `gate_thr` (the z and the
 #'     bound of condition 1); a window gain gets `config`: `"3:0"` when the row's LOH window term at `1 - eps`
 #'     (`wal_f980`) is above `params$win_min` or it was called loss / CN-LOH, else the configuration of `wg_f`
@@ -1601,6 +1744,80 @@ resolve_window_gain = function(calls, scores, q = 0.99, w = 15, tpar = NULL, par
   }
   x[]
 }
+
+#' The extent of per-cell chromosome window gains (normal mode, `gain_rule = "window"`)
+#'
+#' An arm-scale gain also passes the window rule ([resolve_window_gain()]) on its chromosome row, and the event is then
+#' reported as the whole chromosome. This step of [caller_normal()] with `gain_rule = "window"` (after
+#' [resolve_window_gain()] and, with `loh_label = "z"`, after [resolve_loh_label()]) reports such a gain at arm level.
+#' Per cell-level chromosome row that passes the window rule (called, reportable), its two arm rows in `scores`:
+#' when exactly one arm passes the rule and the other arm's row (eligible, with a z and a bound) does not carry a
+#' depth gain, the chromosome row is not reportable (it stays called; `resolved` gets `"extent <arm>"` appended with
+#' `"; "`, e.g. `"window gain; extent chr2q"`) and the passing arm row reports the gain. The other arm carries a depth
+#' gain when its z is above its own bound of the depth condition at `q` (`up` of `depth_null_bounds()`, as the window
+#' rule) or when its called LOH row was labelled gain by its z ([resolve_loh_label()], `label_z_up` set: complete LOH
+#' with raised depth, e.g. both arms of a 3:0 chromosome). When the other arm carries a depth gain (it fails only the
+#' allele condition, e.g. few votes) or has no usable row (an acrocentric or ineligible p arm, NA z), the chromosome
+#' row stays reportable.
+#'
+#' With the chromosome row, the passing window gains of the chromosome that overlap the passing arm without lying
+#' within it (50 Mb / 20 Mb tiles across the arm boundary; rows with coordinates) are switched off the same way, so
+#' that the gain is one event at the arm. The rule is not applied one level down (arm vs its 50 Mb tiles): the tiles
+#' are not aligned with the arms. Nothing else changes (`state`, `score`, `called`, other rows).
+#' @param calls cell-level calls table after [resolve_window_gain()] (and [resolve_loh_label()])
+#' @param scores scored rows as for [resolve_window_gain()]; their `window_gain` column (the rule's verdict, set by
+#'   [caller_normal()]) when present, else the rule is evaluated on them
+#' @param q,w the window rule's null quantile and windowed LLR threshold ([resolve_window_gain()])
+#' @param tpar Student-t fits per class x stratum ([fit_depth_null()], completed as in [caller_normal()]); NULL = N(0, 1)
+#' @param params [caller_defaults()] (`shifts`, `sd_floor`)
+#' @return `calls` with `reportable` and `resolved` updated on the rows reported at an arm's extent
+#' @keywords internal
+window_gain_extent = function(calls, scores, q = 0.99, w = 15, tpar = NULL, params = caller_defaults()) {
+  x = copy(as.data.table(calls))
+  if (!nrow(x)) return(x[])
+  if (!"resolved" %in% names(x)) x[, resolved := NA_character_]
+  sc = as.data.table(scores)
+  # the rule's verdicts: the scores' `window_gain` column of caller_normal(), else computed
+  wpass = if ("window_gain" %in% names(sc)) sc$window_gain %in% TRUE else window_gain_rows(sc, q, w, tpar, params)$pass
+  key = function(a, b) paste(a, b, sep = "\r")
+  lv = if ("level" %in% names(x)) x$level else rep("cell", nrow(x))
+  xk = fifelse(lv == "cell", key(x$cell, x$region), NA_character_)
+  k = match(xk, key(sc$cell, sc$region))
+  pass = !is.na(k) & wpass[k] & x$called %in% TRUE
+  cp = which(pass & x$class == "chrom" & x$reportable %in% TRUE)
+  if (!length(cp)) return(x[])
+  sch = if ("chrom" %in% names(sc)) sc$chrom else region_chrom(sc$region, sc$class)
+  ar = which(sc$class == "arm" & key(sc$cell, sch) %in% key(x$cell[cp], x$chrom[cp]))
+  if ("eligible" %in% names(sc)) ar = ar[sc$eligible[ar] %in% TRUE]
+  if (!length(ar)) return(x[])
+  b = depth_null_bounds(sc[ar], NULL, q, tpar, params, "window_gain_extent")
+  # an arm's called LOH row relabelled gain by its z (resolve_loh_label()) carries a depth gain as well
+  ka = match(key(sc$cell[ar], sc$region[ar]), xk)
+  zlab = if ("label_z_up" %in% names(x)) !is.na(ka) & x$called[ka] %in% TRUE & x$state[ka] %in% "gain" & !is.na(x$label_z_up[ka]) else
+    rep(FALSE, length(ar))
+  a = data.table(g = key(sc$cell[ar], sch[ar]), region = sc$region[ar], pass = wpass[ar],
+                 depth = (b$z > b$up) %in% TRUE | zlab, usable = !is.na(b$z) & !is.na(b$up))
+  # one passing arm, and the other arm usable and without a depth gain
+  s = a[, .(n = .N, n_pass = sum(pass), arm = region[pass][1], other_ok = all(usable[!pass]) & !any(depth[!pass])), by = g]
+  s = s[n == 2L & n_pass == 1L & other_ok == TRUE]
+  if (!nrow(s)) return(x[])
+  red = cp[key(x$cell[cp], x$chrom[cp]) %in% s$g]
+  arm = s$arm[match(key(x$cell[red], x$chrom[red]), s$g)]
+  # passing tiles of the chromosome across the passing arm's boundary (overlapping it, not within it)
+  ti = which(pass & x$reportable %in% TRUE & x$class %in% c("50Mb", "20Mb") & key(x$cell, x$chrom) %in% s$g &
+               !is.na(x$start) & !is.na(x$end))
+  if (length(ti)) {
+    ta = s$arm[match(key(x$cell[ti], x$chrom[ti]), s$g)]
+    kt = match(key(x$cell[ti], ta), xk)
+    as_ = x$start[kt]; ae = x$end[kt]
+    across = !is.na(as_) & !is.na(ae) & x$start[ti] < ae & x$end[ti] > as_ & !(x$start[ti] >= as_ & x$end[ti] <= ae)
+    red = c(red, ti[across]); arm = c(arm, ta[across])
+  }
+  txt = paste("extent", arm)
+  set(x, i = red, j = "reportable", value = FALSE)
+  set(x, i = red, j = "resolved", value = fifelse(is.na(x$resolved[red]), txt, paste(x$resolved[red], txt, sep = "; ")))
+  x[]
+}
 utils::globalVariables(c("wg", "wg_f", "window_gain", "s_comb", "thr_s_comb"))
 
 # The two conditions of resolve_window_gain() per row of the scored table `sc`: scope (eligible, class chrom / arm /
@@ -1645,13 +1862,18 @@ window_gain_note = function(before, after, q, w, fr) {
   bys = wgain[, .N, by = class][order(match(class, region_classes()))]
   kk = function(d) paste(d$cell, d$region, sep = "\r")
   rb = b[level == "cell" & called %in% TRUE & reportable %in% TRUE & state == "gain"]
-  ra = a[level == "cell" & reportable %in% TRUE]
+  # window gains reported at an arm's extent (window_gain_extent()) are not switched off: their arm carries them
+  ext = !is.na(a$resolved) & grepl("(^|; )window gain[^;]*; extent ", a$resolved)
+  ra = a[level == "cell" & (reportable %in% TRUE | ext)]
+  ne = a[level == "cell" & ext, .N, by = class]
+  nt = function(cl) if (cl %in% ne$class) ne$N[ne$class == cl] else 0L
   sprintf(paste("per-cell gains by the window rule (gain_rule \"window\": z above the larger of the gain midpoint and the %g",
                 "null quantile, and the windowed gain LLR over f %s above %g): %d window gains%s; %d reportable",
-                "score-based gains switched off"),
+                "score-based gains switched off; %d chromosome window gains reported at arm level (one arm passes, the",
+                "other arm carries no depth gain; with them %d tiles across the arm boundary)"),
           q, paste(round(fr, 3), collapse = "/"), w, nrow(wgain),
           if (nrow(bys)) paste0(" (", paste(sprintf("%s %d", bys$class, bys$N), collapse = ", "), ")") else "",
-          sum(!kk(rb) %in% kk(ra)))
+          sum(!kk(rb) %in% kk(ra)), nt("chrom"), sum(ne$N) - nt("chrom"))
 }
 
 # ---- pools -----------------------------------------------------------------------------------------
@@ -2207,6 +2429,19 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #' configuration of the label of each called per-cell row: `1:0` loss, `2:0` cnloh, `3:0` a gain relabelled from an
 #' LOH row (complete LOH with raised depth: three or more copies of one haplotype), and for other gains the gain row
 #' with the better allelic fit (`2:1` or `3:1`). The events carry the `config` of their top region.
+#' Each row is labelled on its own z, so the nested rows of one cell and chromosome can disagree (a 20 Mb tile labelled
+#' gain under a chromosome-wide CN-LOH); as the last label step, the called rows of the LOH family (loss 1:0, CN-LOH
+#' 2:0, gain 3:0) nested in a larger called, reportable LOH-family row of the cell take its label and configuration
+#' ([inherit_loh_label()]), except an arm / 50 Mb row whose own loss / gain label is decisive (z beyond the 0.99 null
+#' quantile); a run note counts the inherited labels.
+#'
+#' Order of the per-cell steps (each opt-in step only with its option): [resolve_nested()], the window gain rule
+#' ([resolve_window_gain()]), the LOH labels ([resolve_loh_label()]), the extent of the chromosome window gains
+#' ([window_gain_extent()]: after the LOH labels, so that an arm labelled gain by its z counts as carrying the gain),
+#' the configurations (`label_config()`) and the label inheritance ([inherit_loh_label()]). The inheritance changes
+#' no `reportable` flag and its parents must be reportable, so a chromosome gain reported at arm level passes no label
+#' on and the inheritance cannot undo the extent rule; the extent rule changes no label. Every step decides per cell
+#' x chromosome on sorted rows, so the result does not depend on the row order.
 #'
 #' Per-cell gains (`gain_rule`): by default (`"score"`) a per-cell gain is a row whose best-scoring state is gain and
 #' whose combined score passes its threshold; on chromosome-scale phasing the oriented allele term of a large gain is
@@ -2217,7 +2452,9 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #' decided after [resolve_nested()] by [resolve_window_gain()]: a gain when z exceeds the larger of the gain midpoint
 #' and the `gain_window_q` quantile of the depth null and the windowed gain LLR exceeds `gain_window_min`. Passing
 #' rows are called, reportable gains (also rows whose best state was neutral, loss or CN-LOH); called gains in scope
-#' that do not pass are no longer reportable. Scores, thresholds, null cells and pools are not changed; chrX,
+#' that do not pass are no longer reportable. A chromosome window gain with exactly one passing arm, whose other arm
+#' carries no depth gain, is reported at the arm's extent ([window_gain_extent()]: the chromosome row stays called,
+#' not reportable; the run note counts them). Scores, thresholds, null cells and pools are not changed; chrX,
 #' depth-only rows and named events keep the score rule. The calls then carry `wg`, `wg_f`, `gate_z`, `gate_thr` and
 #' `config` (as with `loh_label = "z"`; a window gain is `3:0` when its LOH window term is above `win_min`, else the
 #' configuration of the best gain fraction), the scores `wg`, `wg_f` and `window_gain` (the rule's verdict, NA out of
@@ -2255,11 +2492,13 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #' @param phasing the features' phasing record (`features$phasing` of [cell_features()], named `detected`,
 #'   `orientation`; [call_scn()] passes it) or NULL; used by `params$states_normal = "auto"` only
 #' @param loh_label labels of the called per-cell LOH rows: `"score"` (default: the best-scoring state) or `"z"`
-#'   (opt-in: relabelled by depth z, [resolve_loh_label()]; see Details)
+#'   (opt-in: relabelled by depth z, [resolve_loh_label()], and nested rows take the label of the larger LOH row they
+#'   lie in, [inherit_loh_label()]; see Details)
 #' @param loh_label_q null quantile of the depth bounds of `loh_label = "z"` (0.95: about 5 % of true CN-LOH rows
 #'   with null depth are labelled gain)
 #' @param gain_rule per-cell gains: `"score"` (default: the combined score, chromosome gains reportable) or `"window"`
-#'   (opt-in: depth and the windowed gain LLR, [resolve_window_gain()]; see Details)
+#'   (opt-in: depth and the windowed gain LLR, [resolve_window_gain()], with the arm extent of chromosome gains,
+#'   [window_gain_extent()]; see Details)
 #' @param gain_window_q null quantile of the depth condition of `gain_rule = "window"` (0.99)
 #' @param gain_window_min threshold of the windowed gain LLR of `gain_rule = "window"` (15)
 #' @return `scphasedcn` (mode normal) with `scores`, `thresholds` (column `level`:
@@ -2446,7 +2685,6 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
     pre = calls
     calls = resolve_window_gain(calls, sc, q = gain_window_q, w = gain_window_min, tpar = tpar, params = params, regions = regions)
     gf = gain_col_fraction(gcols)
-    gain_note = window_gain_note(pre, calls, gain_window_q, gain_window_min, gf)
     gain_fit = list(rule = "window", q = gain_window_q, w = gain_window_min, f = gf,
                     gain_gate = gain_gate)
   }
@@ -2457,7 +2695,20 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
     calls = resolve_loh_label(calls, sc, q = loh_label_q, tpar = tpar, params = params)
     label_note = loh_label_note(calls, loh_label_q)
   }
+  # window gain rule: chromosome gains with one passing arm reported at the arm's extent (after the LOH labels, which
+  # can show a depth gain of the other arm)
+  if (gain_win) {
+    calls = window_gain_extent(calls, sc, q = gain_window_q, w = gain_window_min, tpar = tpar, params = params)
+    gain_note = window_gain_note(pre, calls, gain_window_q, gain_window_min, gf)
+  }
   if (loh_label == "z" || gain_win) calls = label_config(calls, sc, states, if (has_win) win_score else "none", params)
+  # opt-in (with loh_label "z"): nested rows of the LOH family take the label of the larger called row they lie in
+  inherit_note = NULL
+  if (loh_label == "z") {
+    ih = inherit_loh_rows(calls, sc, q = LABEL_DECISIVE_Q, tpar = tpar, params = params, regions = regions)
+    calls = ih$calls
+    inherit_note = inherit_label_note(calls, LABEL_DECISIVE_Q, ih$n_kept)
+  }
   thr[, level := "cell"]
   # 6. pools
   pc = setdiff(unique(d$cell), multiplets)
@@ -2583,7 +2834,7 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
                                 sex %||% "unknown", resolve_gains,
                                 if (gain_gate == "z") sprintf("depth gate z: above the midpoint and the %g null quantile", gain_gate_q)
                                 else sprintf("min dl_gain %g", gain_min_dl), pool_standardize, pscore),
-                        gain_note, label_note,
+                        gain_note, label_note, inherit_note,
                         if (pool_events && any(vapply(pthr, function(x) any(!is.na(x$borrowed_from %||% NA)), logical(1))))
                           paste("pooled calls of named events (pool_events, experimental): standardised with the class-median",
                                 "scale of their sd_class and thresholded with its pooled threshold, not calibrated per event"),

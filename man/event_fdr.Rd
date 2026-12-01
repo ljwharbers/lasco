@@ -117,7 +117,8 @@ sd_class's null rows called as event rows (per sd_class x stratum; that call rat
 events carry the depth-consistent labels of \code{\link[=resolve_loh_label]{resolve_loh_label()}}. A relabelled row keeps its score and reportable
 flag, so its p- and q-value are those of the row under the default labels; the expected false calls / events are
 counted per state of the new labels (a relabelled null row counts under its new state), and the null rows that a
-named event borrows are labelled by the same rule.
+named event borrows are labelled by the same rule. The same holds for the labels that nested rows take from a larger
+LOH row of the cell (\code{\link[=inherit_loh_label]{inherit_loh_label()}}); a borrowed null row is a single row and inherits nothing.
 
 \strong{Window gain rule.} With the opt-in \code{caller_normal(gain_rule = "window")} (recorded as \code{null_fit$gain_rule}) the
 per-cell gains of chromosomes, arms, 50 Mb and 20 Mb tiles in the rule's scope are reportable only as window gains
@@ -128,7 +129,10 @@ condition, n_f the number of gain fractions, Wg its windowed gain LLR): under th
 with probability about \code{1 - q} and, independently, \verb{P(max_f W(f) >= Wg) <= n_f exp(-Wg)}. It is a model bound, not
 a calibration against the null cells (the exp(-t) bound assumes independent votes inside a window); the realised
 rate of the rule on the null rows is in \code{expected_false} (window gains of the null cells are reportable gain calls)
-and in \code{\link[=null_false_calls]{null_false_calls()}}. Window gains leave the conformal statistic of the other rows, also as null rows.
+and in \code{\link[=null_false_calls]{null_false_calls()}}. Window gains leave the conformal statistic of the other rows, also as null rows. A
+window gain keeps the model p-value when a larger LOH row of the cell gave it its label (\code{\link[=inherit_loh_label]{inherit_loh_label()}}); a
+chromosome window gain reported at an arm's extent (not reportable, \code{\link[=resolve_window_gain]{resolve_window_gain()}}) has \code{p = 1}, as every
+row that is not reportable, and its arm carries the event.
 Named events, chrX and depth-only rows keep the score rule and its gate. The chrX row of the chromosome gains in
 \code{expected_false} borrows the autosomal null rate of chromosome gains, which is now the window rule's, while chrX
 gains keep the score rule; arm / 50 Mb / 20 Mb gains have no chrX row. The null cells are selected on the score

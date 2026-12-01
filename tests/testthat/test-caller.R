@@ -487,8 +487,10 @@ test_that("gain gate 'z' on a named event: event rows use the depth null of thei
   ev_row = copy(rg0[region == "chr8"])[, `:=`(region = "chr8_event", class = "event", sd_class = "chrom", null_region = FALSE)]
   rg = rbind(rg0, ev_row)
   ff = fake_features(300, rg, events = data.table(cell = 1:15, region = "chr8_event", state = "gain"), seed = 21)
-  r0 = caller_normal(ff, regions = rg, null_cells = "features", n_draws = 500, resolve_gains = FALSE, pool_classes = character())
-  rz = caller_normal(ff, regions = rg, null_cells = "features", n_draws = 500, gain_gate = "z", pool_classes = character())
+  r0 = caller_normal(ff, regions = rg, null_cells = "features", n_draws = 500, resolve_gains = FALSE, pool_classes = character(),
+                     loh_label = "score", gain_rule = "score")
+  rz = caller_normal(ff, regions = rg, null_cells = "features", n_draws = 500, gain_gate = "z", pool_classes = character(),
+                     loh_label = "score", gain_rule = "score")
   eg = rz$calls[level == "cell" & region == "chr8_event" & state == "gain" & !is.na(gate_thr)]
   expect_gte(nrow(eg), 5)
   # the threshold is the one of the sd_class (chrom) fit of the row's stratum
@@ -510,7 +512,8 @@ test_that("gain gate 'z' on a named event: event rows use the depth null of thei
 
 test_that("gain gate 'z' on fake features: allele-only gains of noisy cells pass at ~1 - gate_q, true gains stay", {
   g = gate_fake()
-  r0 = caller_normal(g$ff, regions = g$rg, null_cells = "features", resolve_gains = FALSE, pool_classes = character())
+  r0 = caller_normal(g$ff, regions = g$rg, null_cells = "features", resolve_gains = FALSE, pool_classes = character(),
+                     loh_label = "score", gain_rule = "score")
   cl = merge(r0$calls[level == "cell" & class == "chrom" & state == "gain" & called & reportable, .(cell, region)], g$pl,
              by = c("cell", "region"))
   sdn = r0$scores[class == "chrom", .(cell, region, sd_null)]
@@ -533,7 +536,8 @@ test_that("gain gate 'z' on fake features: allele-only gains of noisy cells pass
   expect_gte(tz[noisy == FALSE, rate], td[noisy == FALSE, rate] - 0.1)
   expect_gte(tz[noisy == TRUE, rate], 0.4)
   # caller_normal passes the gate through and records it
-  r1 = caller_normal(g$ff, regions = g$rg, null_cells = "features", gain_gate = "z", gain_gate_q = 0.95, pool_classes = character())
+  r1 = caller_normal(g$ff, regions = g$rg, null_cells = "features", gain_gate = "z", gain_gate_q = 0.95, pool_classes = character(),
+                     loh_label = "score", gain_rule = "score")
   expect_identical(r1$calls, resolve_nested(r0$calls, r0$scores, gate = "z", tpar = r0$null_fit$tpar))
   expect_true(any(grepl("depth gate z: above the midpoint and the 0.95 null quantile", r1$notes, fixed = TRUE)))
   expect_error(caller_normal(g$ff, regions = g$rg, gain_gate = "zz"), "gain_gate")
@@ -1477,7 +1481,7 @@ test_that("normal_att calls attenuated losses as losses where the normal set lab
   ff = att_features(300, rg, ev, w = 0.3)                                # carriers' fraction about 0.69
   car = ev[, .(cell = sprintf("cell_%04d", cell), region, state)]
   run = function(set, ...) caller_normal(ff, regions = rg, null_cells = "features", n_draws = 500, pool_classes = character(),
-                                         params = modifyList(caller_defaults(), list(states_normal = set)), ...)
+                                         params = modifyList(caller_defaults(), list(states_normal = set)), loh_label = "score", ...)
   ok = function(r, reg) {
     x = r$calls[level == "cell" & region == reg & cell %in% car[region == reg, cell]]
     c(state = sum(x$called & x$reportable & x$state == car[region == reg, state][1]), gain = sum(x$called & x$state == "gain"))

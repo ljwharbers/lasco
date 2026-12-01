@@ -168,8 +168,10 @@ test_that("fake features: CN-LOH and loss carriers with noisy nested rows get on
   pl = rbind(CJ(cell = 1:150, region = rg[chrom == "chr2", region])[, state := "cnloh"],
              CJ(cell = 151:300, region = rg[chrom == "chr1", region])[, state := "loss"])
   ff = fake_features(1500, rg, events = pl, seed = 31, hap_frac = 0.1)
-  r0 = suppressWarnings(caller_normal(ff, regions = rg, n_draws = 500, pool_classes = character()))
-  rz = suppressWarnings(caller_normal(ff, regions = rg, n_draws = 500, pool_classes = character(), loh_label = "z"))
+  r0 = suppressWarnings(caller_normal(ff, regions = rg, n_draws = 500, pool_classes = character(), loh_label = "score",
+                                      gain_rule = "score"))
+  rz = suppressWarnings(caller_normal(ff, regions = rg, n_draws = 500, pool_classes = character(), loh_label = "z",
+                                      loh_label_q = 0.95, gain_rule = "score"))
   nz = label_config(resolve_loh_label(r0$calls, r0$scores, tpar = r0$null_fit$tpar, params = r0$params), r0$scores,
                     caller_states("normal"), "none", r0$params)
   per = function(calls, cells, ch) consolidate_calls(calls, rg)[level == "cell" & cell %in% cells & chrom == ch]

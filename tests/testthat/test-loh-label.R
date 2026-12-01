@@ -115,11 +115,13 @@ ll_carriers = function(sim, e) {
   nuc = as.integer(strsplit(sub("^nucleus:", "", ll_events$type[e]), ",", fixed = TRUE)[[1]])
   sim$scn$cells$cell[nuc]
 }
+# (the options of earlier versions unless given: loh_label "score", gain_rule "score", loh_label_q 0.95; wg_old_args())
 ll_run = function(...) {
   s = ll_sim()
-  suppressWarnings(caller_normal(s$sf, regions = s$rg, n_draws = 500, pool_classes = character(), ...))
+  suppressWarnings(do.call(caller_normal, c(list(s$sf, regions = s$rg, n_draws = 500, pool_classes = character()), wg_old_args(...))))
 }
-# the default and the "z" run, built once (handed out as they are: the tests do not modify them)
+# the score-label run (the default of earlier versions) and the "z" run, built once (handed out as they are: the tests
+# do not modify them)
 ll_default = function() { if (is.null(ll_cache$r0)) ll_cache$r0 = ll_run(); ll_cache$r0 }
 ll_z = function() { if (is.null(ll_cache$rz)) ll_cache$rz = ll_run(loh_label = "z"); ll_cache$rz }
 
@@ -268,8 +270,10 @@ test_that("event_fdr with loh_label 'z' and named events: borrowed null rows lab
   pl = CJ(cell = 1:150, region = c("chr2", "chr2p", "chr2q", "ev_1q"))[, state := "cnloh"]
   ff = fake_features(1500, rg, events = pl, seed = 23, hap_frac = 0.1)
   ff[cell %in% sprintf("cell_%04d", 1:50) & region %in% c("chr2", "chr2p", "chr2q", "ev_1q"), z := z + 4]   # 3:0-like depth
-  r0 = suppressWarnings(caller_normal(ff, regions = rg, n_draws = 500, pool_classes = character()))
-  rz = suppressWarnings(caller_normal(ff, regions = rg, n_draws = 500, pool_classes = character(), loh_label = "z"))
+  r0 = suppressWarnings(caller_normal(ff, regions = rg, n_draws = 500, pool_classes = character(), loh_label = "score",
+                                      gain_rule = "score"))
+  rz = suppressWarnings(caller_normal(ff, regions = rg, n_draws = 500, pool_classes = character(), loh_label = "z",
+                                      loh_label_q = 0.95, gain_rule = "score"))
   expect_true(any(rz$calls[class == "event" & called == TRUE, state] == "gain"))
   f0 = event_fdr(r0); fz = event_fdr(rz)
   expect_identical(fz$calls$p, f0$calls$p); expect_identical(fz$calls$q, f0$calls$q)
@@ -293,9 +297,9 @@ test_that("event_fdr with loh_label 'z' and named events: borrowed null rows lab
 
 test_that("the loh_label arguments of caller_normal() round-trip through caller.yaml and params.yaml", {
   pf = caller_params()
-  expect_identical(pf$normal$loh_label, "score")
-  expect_identical(pf$normal$loh_label_q, 0.95)
-  expect_identical(normal_arg_defaults()$loh_label, "score")
+  expect_identical(pf$normal$loh_label, "z")
+  expect_identical(pf$normal$loh_label_q, 0.8)
+  expect_identical(normal_arg_defaults()$loh_label, "z")
   tf = tempfile(fileext = ".yaml")
   writeLines(c("normal:", "  loh_label: \"z\"", "  loh_label_q: 0.99"), tf)
   p = caller_params(tf)

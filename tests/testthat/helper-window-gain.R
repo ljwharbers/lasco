@@ -58,9 +58,17 @@ wg_features = function(seed = 1, gain = TRUE) {
   }
   wg_cache[[key]]
 }
-wg_run = function(fe, ...) suppressWarnings(caller_normal(fe$long, params = fe$params, regions = fe$regions, n_draws = 500,
-                                                          pool_classes = character(), ...))
-# the default and the window run on the features with gain columns, built once
+# caller_normal() on the features; the options these tests compare against are those of earlier versions (loh_label
+# "score", gain_rule "score"; loh_label_q 0.95 with loh_label "z") unless an argument gives another value
+wg_old_args = function(...) {
+  a = list(...)
+  old = list(loh_label = "score", loh_label_q = 0.95, gain_rule = "score")
+  c(a, old[setdiff(names(old), names(a))])
+}
+wg_run = function(fe, ...) suppressWarnings(do.call(caller_normal, c(list(fe$long, params = fe$params, regions = fe$regions, n_draws = 500,
+                                                                          pool_classes = character()), wg_old_args(...))))
+# the score-rule run (wg_default(), the default of earlier versions) and the window run on the features with gain
+# columns, built once
 wg_default = function() { if (is.null(wg_cache$r0)) wg_cache$r0 = wg_run(wg_features()); wg_cache$r0 }
 wg_window = function() { if (is.null(wg_cache$rw)) wg_cache$rw = wg_run(wg_features(), gain_rule = "window"); wg_cache$rw }
 

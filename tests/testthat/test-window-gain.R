@@ -101,7 +101,7 @@ test_that("resolve_window_gain: each condition, added rows, previous states, res
 test_that("gain fractions: the grid snaps to a:b fractions, column names, configurations, checks", {
   g = win_gain_grid(modifyList(caller_defaults(), list(win_f_gain = c(0.8, 0.667, 0.75))))
   expect_identical(g, c(2 / 3, 0.75, 0.8))
-  expect_identical(win_gain_grid(), numeric())
+  expect_identical(win_gain_grid(), c(2 / 3, 0.75, 0.8))
   expect_identical(win_gain_grid(list(win_f_gain = c(0.7, 0.66666))), c(2 / 3, 0.7))
   expect_identical(win_gain_col(g), c("wag_f667", "wag_f750", "wag_f800"))
   expect_identical(gain_config(c(2 / 3, 0.75, 0.8, 0.98, NA)), c("2:1", "3:1", "4:1", "7:1", NA))
@@ -130,7 +130,7 @@ test_that("window_allelic_features: gain columns from the same units, rho and ma
     n = rpois(40, 10); a = rbinom(40, n, f)
     data.table(cell = i, atom = 1:40, ps = 1, nA = a, nB = n - a)
   }))[nA + nB > 0]
-  p = caller_defaults()
+  p = modifyList(caller_defaults(), list(win_f_gain = numeric()))
   w0 = window_allelic_features(votes, atoms, regions, params = p, rho = 0.01)
   wg = window_allelic_features(votes, atoms, regions, params = modifyList(p, list(win_f_gain = c(0.667, 0.75, 0.8))), rho = 0.01)
   wf = window_allelic_features(votes, atoms, regions, params = modifyList(p, list(win_f = c(2 / 3, 0.75, 0.8, 0.98))), rho = 0.01)
@@ -328,7 +328,8 @@ test_that("fallback: gain_rule 'window' without gain window columns keeps the sc
   skip_on_cran()
   fn = wg_features(gain = FALSE)
   rn = wg_run(fn)
-  expect_warning(rf <- caller_normal(fn$long, regions = fn$regions, n_draws = 500, pool_classes = character(), gain_rule = "window"),
+  expect_warning(rf <- caller_normal(fn$long, regions = fn$regions, n_draws = 500, pool_classes = character(), gain_rule = "window",
+                                     loh_label = "score"),
                  "gain_rule \"window\" not applied")
   for (k in c("calls", "events", "thresholds", "cells", "null_fit", "scores")) expect_identical(rf[[k]], rn[[k]])
   expect_true(any(grepl("^gain_rule \"window\" not applied", rf$notes)))
@@ -368,7 +369,8 @@ test_that("downstream of the window rule: event_fdr model p-values, false calls,
   expect_identical(fc$rates[stratum == "all", sum(n_window_gain)], nrow(nn))
   expect_identical(fc$rates[, .(class, stratum, n_null, n_called, per_1000)], null_false_calls(r0$scores)$rates)
   # call_scn on the extraction directory: the one switch sets the gain fractions, the features carry their columns
-  p = caller_defaults(); p$normal = utils::modifyList(normal_arg_defaults(), list(gain_rule = "window", n_draws = 500, pool_classes = character()))
+  p = caller_defaults(); p$win_f_gain = numeric()
+  p$normal = utils::modifyList(normal_arg_defaults(), list(gain_rule = "window", loh_label = "score", n_draws = 500, pool_classes = character()))
   res = suppressWarnings(call_scn(wg_dir(), "normal", cells = sim$scn$cells$cell, sex = "female", params = p, embedding = FALSE,
                                   verbose = FALSE, centromeres = wg_centromeres(sim$scn$bins), classes = c("arm", "chrom", "20Mb", "50Mb")))
   expect_true(any(grepl("win_f_gain set to 2/3, 3/4, 0.8", res$notes)))
@@ -408,12 +410,12 @@ test_that("downstream of the window rule: event_fdr model p-values, false calls,
 
 test_that("the window gain keys round-trip through caller.yaml and params.yaml", {
   pf = caller_params()
-  expect_identical(pf$win_f_gain, numeric())
-  expect_identical(pf$normal$gain_rule, "score")
+  expect_identical(pf$win_f_gain, c(0.667, 0.75, 0.8))
+  expect_identical(pf$normal$gain_rule, "auto")
   expect_identical(pf$normal$gain_window_q, 0.99)
   expect_identical(pf$normal$gain_window_min, 15)
   expect_identical(normal_arg_defaults()[c("gain_rule", "gain_window_q", "gain_window_min")],
-                   list(gain_rule = "score", gain_window_q = 0.99, gain_window_min = 15))
+                   list(gain_rule = "auto", gain_window_q = 0.99, gain_window_min = 15))
   tf = tempfile(fileext = ".yaml")
   writeLines(c("win_f_gain: [0.667, 0.75, 0.8]", "normal:", "  gain_rule: \"window\"", "  gain_window_q: 0.95", "  gain_window_min: 10"), tf)
   p = caller_params(tf)
@@ -421,7 +423,7 @@ test_that("the window gain keys round-trip through caller.yaml and params.yaml",
   expect_identical(win_gain_grid(p), c(2 / 3, 0.75, 0.8))              # 0.667 means 2/3
   expect_identical(p$normal$gain_rule, "window")
   expect_identical(c(p$normal$gain_window_q, p$normal$gain_window_min), c(0.95, 10))
-  expect_identical(p$normal$loh_label, "score")
+  expect_identical(p$normal$loh_label, "z")
   y = parse_simple_yaml(readLines(tf))                          # the fallback parser reads them the same way
   expect_equal(block_params(y$normal, normal_arg_defaults(), "normal"), p$normal)
   expect_equal(coerce_param(y$win_f_gain, numeric()), p$win_f_gain)
@@ -430,5 +432,5 @@ test_that("the window gain keys round-trip through caller.yaml and params.yaml",
   writeLines(yaml_lines(p), tf2)
   expect_equal(caller_params(tf2)[c("win_f_gain", "normal")], p[c("win_f_gain", "normal")])
   writeLines(yaml_lines(caller_defaults()), tf2)
-  expect_identical(caller_params(tf2)$win_f_gain, numeric())
+  expect_identical(caller_params(tf2)$win_f_gain, c(0.667, 0.75, 0.8))
 })

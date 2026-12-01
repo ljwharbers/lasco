@@ -162,7 +162,7 @@ test_that("simulation: 3:0 carriers are labelled gain with config 3:0, CN-LOH an
   # the run note counts the relabelled rows by direction
   nt = grep("^LOH labels by depth", rz$notes, value = TRUE)
   expect_length(nt, 1L)
-  nrel = rz$calls[grepl("label ", resolved), .N]
+  nrel = rz$calls[grepl("label [a-z]+ > [a-z]+($|;)", resolved), .N]
   expect_match(nt, sprintf("%d rows relabelled", nrel), fixed = TRUE)
   expect_match(nt, "cnloh > gain: ", fixed = TRUE)
   expect_identical(rz$null_fit$loh_label, list(rule = "z", q = 0.95))
@@ -191,15 +191,17 @@ test_that("loh_label: the default adds nothing; 'z' changes only labels and what
   # the cell calls of "z" are the default calls with the step applied (the step is all that differs)
   s = ll_sim()
   st = caller_states("normal")
-  ref = label_config(resolve_loh_label(r0$calls, r0$scores, q = 0.95, tpar = r0$null_fit$tpar, params = r0$params),
-                     r0$scores, st, "none", r0$params)
+  ref = inherit_loh_label(label_config(resolve_loh_label(r0$calls, r0$scores, q = 0.95, tpar = r0$null_fit$tpar, params = r0$params),
+                                       r0$scores, st, "none", r0$params), r0$scores, tpar = r0$null_fit$tpar, params = r0$params,
+                          regions = s$rg)
   expect_identical(rz$calls, ref)
   expect_identical(rz$events, consolidate_calls(ref, s$rg))
   # with the gain gate "z" as well (its gate columns and resolved texts come first)
   rg0 = ll_run(gain_gate = "z")
   rgz = ll_run(gain_gate = "z", loh_label = "z")
-  expect_identical(rgz$calls, label_config(resolve_loh_label(rg0$calls, rg0$scores, tpar = rg0$null_fit$tpar, params = rg0$params),
-                                           rg0$scores, st, "none", rg0$params))
+  expect_identical(rgz$calls, inherit_loh_label(label_config(resolve_loh_label(rg0$calls, rg0$scores, tpar = rg0$null_fit$tpar,
+                                                                                   params = rg0$params), rg0$scores, st, "none", rg0$params),
+                                                 rg0$scores, tpar = rg0$null_fit$tpar, params = rg0$params, regions = s$rg))
 })
 
 test_that("loh_label 'z' downstream: event_fdr, false events, call_scn cells counts, writers and plot tracks", {

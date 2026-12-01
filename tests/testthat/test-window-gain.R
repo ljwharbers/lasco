@@ -192,7 +192,8 @@ test_that("simulation: switch-error gains are reported with gain_rule 'window', 
   expect_true(all(rw$scores[is_null %in% TRUE & window_gain %in% TRUE, cell] %in% c(arm, sub)))
   # every window gain passes both conditions; every reportable gain in scope is a window gain
   wgr = rw$calls[level == "cell" & grepl("(^|; )window gain", resolved)]
-  expect_true(all(wgr$called & wgr$reportable & wgr$state == "gain" & wgr$gate_z > wgr$gate_thr & wgr$wg > 15))
+  expect_true(all(wgr$called & (wgr$reportable | grepl("; extent ", wgr$resolved)) & wgr$state == "gain" & wgr$gate_z > wgr$gate_thr &
+                    wgr$wg > 15))
   ins = rw$calls[level == "cell" & called & reportable & state == "gain" & !is.na(wg)]
   expect_true(all(grepl("(^|; )window gain", ins$resolved)))
   expect_true(all(rw$scores[window_gain %in% TRUE, paste(cell, region)] %in% paste(wgr$cell, wgr$region)))
@@ -219,10 +220,13 @@ test_that("the window run is the default run with the step applied; with loh_lab
   fe = wg_features(); r0 = wg_default(); rw = wg_window()
   st = caller_states("normal")
   c1 = resolve_window_gain(r0$calls, rw$scores, q = 0.99, w = 15, tpar = r0$null_fit$tpar, params = r0$params, regions = r0$regions)
-  expect_identical(rw$calls, label_config(c1, rw$scores, st, "max", r0$params))
+  expect_identical(rw$calls, label_config(window_gain_extent(c1, rw$scores, tpar = r0$null_fit$tpar, params = r0$params), rw$scores, st,
+                                          "max", r0$params))
   rb = wg_run(fe, gain_rule = "window", loh_label = "z")
   expect_identical(rb$scores, rw$scores)
-  ref = label_config(resolve_loh_label(c1, rw$scores, tpar = r0$null_fit$tpar, params = r0$params), rw$scores, st, "max", r0$params)
+  ref = inherit_loh_label(label_config(window_gain_extent(resolve_loh_label(c1, rw$scores, tpar = r0$null_fit$tpar, params = r0$params),
+                                                          rw$scores, tpar = r0$null_fit$tpar, params = r0$params), rw$scores, st, "max",
+                                       r0$params), rw$scores, tpar = r0$null_fit$tpar, params = r0$params, regions = r0$regions)
   expect_identical(rb$calls, ref)
   expect_identical(rb$events, consolidate_calls(ref, r0$regions))
   # the window gains are the same in both runs; the LOH labels act on the remaining loss / CN-LOH rows only
@@ -337,7 +341,7 @@ test_that("downstream of the window rule: event_fdr model p-values, false calls,
   f0 = event_fdr(r0); fw = event_fdr(rw)
   expect_identical(fw$info$gain_rule, rw$null_fit$gain_rule)
   expect_null(f0$info$gain_rule)
-  wr = fw$calls[level == "cell" & grepl("(^|; )window gain", resolved)]
+  wr = fw$calls[level == "cell" & grepl("(^|; )window gain", resolved) & reportable]
   expect_equal(wr$p, 0.01 * pmin(1, 3 * exp(-wr$wg)))
   expect_true(all(!is.na(wr$q)))
   # the tested rows now include the 20 Mb tiles (m grows)

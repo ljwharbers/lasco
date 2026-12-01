@@ -26,5 +26,7 @@ autosomal arm null rows per null cell), overall and per called state.
 With the opt-in window gain rule (\code{\link[=caller_normal]{caller_normal()}} \code{gain_rule = "window"}, the scores' \code{window_gain}
 column) the rates also give \code{n_window_gain} and \code{window_gain_per_1000}, the null rows that pass the rule
 (\code{\link[=resolve_window_gain]{resolve_window_gain()}}): its realised false rate per class x stratum and per 1,000 null rows (\code{n_called} and
-\code{per_1000} stay those of the combined score); a null row passing it counts as a gain call in \code{events}.
+\code{per_1000} stay those of the combined score); a null row passing it counts as a gain call in \code{events}. The null
+cells are selected on the score rule (\code{\link[=select_null_cells]{select_null_cells()}}), so a cell with a real gain that the scores do not
+call can be a null cell; its window gains then count here, and the rate is an upper bound.
 }

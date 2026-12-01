@@ -296,7 +296,9 @@ git_rev = function() {
 #' @details With the opt-in window gain rule ([caller_normal()] `gain_rule = "window"`, the scores' `window_gain`
 #'   column) the rates also give `n_window_gain` and `window_gain_per_1000`, the null rows that pass the rule
 #'   ([resolve_window_gain()]): its realised false rate per class x stratum and per 1,000 null rows (`n_called` and
-#'   `per_1000` stay those of the combined score); a null row passing it counts as a gain call in `events`.
+#'   `per_1000` stay those of the combined score); a null row passing it counts as a gain call in `events`. The null
+#'   cells are selected on the score rule ([select_null_cells()]), so a cell with a real gain that the scores do not
+#'   call can be a null cell; its window gains then count here, and the rate is an upper bound.
 #' @return list(rates = data.table class, stratum, n_null, n_called, per_1000 (+ n_window_gain, window_gain_per_1000);
 #'   events = data.table state, n_cells, arm_calls_per_cell, frac_cells)
 #' @export

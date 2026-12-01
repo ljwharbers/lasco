@@ -115,8 +115,11 @@ at most about `(1 - gain_window_q) x 3 x exp(-15)`; `event_fdr()` gives a window
 assumes independent votes inside a window, which mild allelic skews of normal cells at gain fractions can break,
 so the realised rate on the null rows is reported as well: `false_calls.tsv` `n_window_gain` and
 `window_gain_per_1000` per class and depth stratum, `summary.tsv` `false_calls | <class>|window_gain_per_1000`, and
-the gain rows of `expected_false.tsv`. The run notes count the window gains by class and the score-based gains the
-rule switched off.
+the gain rows of `expected_false.tsv`. The null cells are selected on the default scores, so a cell with a real gain
+that the scores do not call can be a null cell, and its window gains then count in these rates: on such data they are
+upper bounds that include real gains. The run notes count the window gains by class and the score-based gains the
+rule switched off. A window gain keeps its combined `score` and `thr`, so its `score` (and that of an event whose
+top region it is) can be below `thr`, even negative.
 
 Limits: the rule needs chromosome-scale phasing (without the windowed term there are no gain columns); its recall is
 limited by the per-cell depth noise (the depth condition) and, for 2:1 gains of a few tens of Mb, by the votes per

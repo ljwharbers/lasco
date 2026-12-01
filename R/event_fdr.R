@@ -208,7 +208,11 @@ borrowed_stat = function(sc, idx, cls, pol, gate) {
 #' a calibration against the null cells (the exp(-t) bound assumes independent votes inside a window); the realised
 #' rate of the rule on the null rows is in `expected_false` (window gains of the null cells are reportable gain calls)
 #' and in [null_false_calls()]. Window gains leave the conformal statistic of the other rows, also as null rows.
-#' Named events, chrX and depth-only rows keep the score rule and its gate.
+#' Named events, chrX and depth-only rows keep the score rule and its gate. The chrX row of the chromosome gains in
+#' `expected_false` borrows the autosomal null rate of chromosome gains, which is now the window rule's, while chrX
+#' gains keep the score rule; arm / 50 Mb / 20 Mb gains have no chrX row. The null cells are selected on the score
+#' rule ([select_null_cells()]), so a cell with a real gain that the scores do not call stays a null cell, and its
+#' window gains count in this null rate: on data with such cells the rate is an upper bound that includes real gains.
 #' @param obj normal-mode `scphasedcn` with `scores` ([caller_normal()]; [call_scn()] with `keep_scores`)
 #' @param tail "exponential" (tail model beyond the top `tail_n` null scores) or "none" (the conformal p-value only)
 #' @param tail_n null scores above the tail anchor (per calibration group)
@@ -385,6 +389,9 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
     b
   }))
   ef = expected_false_table(x, tested, ev, pol_t, bnull)
+  # window rule: arm / 50 Mb / 20 Mb gains are reportable only through it, i.e. only on autosomes (its scope); their
+  # chrX / chrY groups cannot have reportable calls
+  if (!is.null(gw) && nrow(ef)) ef = ef[!(class %in% setdiff(WINDOW_GAIN_CLASSES, "chrom") & state == "gain" & chrom_group != "A")]
   # calibration groups: class / stratum of each key, n_null, resolution
   groups = rbindlist(grp)
   if (nrow(groups)) {

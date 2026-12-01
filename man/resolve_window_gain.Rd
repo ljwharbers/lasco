@@ -68,7 +68,8 @@ gets \code{"window gain"} (\code{"window gain (was <state>)"} when it was called
 with raised depth called CN-LOH), appended with \code{"; "} to an existing text. A passing row that is not in the
 calls table (its best state was neutral) is added with the row's columns from \code{scores}. \code{score} and \code{thr} stay
 the combined score and its threshold (\code{s_comb}, \code{thr_s_comb}), so for these rows \code{called} means "passed the
-window rule", not \code{score > max(thr, 0)};
+window rule", not \code{score > max(thr, 0)} (and an event whose top region is such a row carries its score, which
+can be negative);
 \item a called gain in scope that does not pass is not reportable (\code{reportable = FALSE}, \code{resolved} gets
 \code{"no window gain"}); it stays called, so the tables show it. This replaces the reportable chromosome gains of
 the default rule and the depth gate of \code{\link[=resolve_nested]{resolve_nested()}} for them;

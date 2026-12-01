@@ -170,7 +170,8 @@ test_that("simulation: switch-error gains are reported with gain_rule 'window', 
   expect_true(all(r0$calls[level == "cell" & called & cell %in% c30 & region == "chr3", state] == "cnloh"))
   # the oriented allele fraction of the arm gain is pulled towards 0.5 by the switch errors
   expect_lt(max(abs(fe$long[cell %in% arm & region == "chr2q", f] - 0.5)), 0.2)
-  # window rule: arm 3:1 (8 of 8 at seed 1), 3:0 chromosome (8 of 8), sub-arm 2:1 of 40 Mb (3 of 8)
+  # window rule: arm 3:1 (8 of 8 at seed 1, 40 of 40 over seeds 1-5), 3:0 chromosome (8 of 8; 40 of 40), sub-arm 2:1 of
+  # 40 Mb (2 of 8; 10 of 40: its windowed LLR is weak at this depth)
   ga = rep_gain(rw, arm, "chr2q")
   expect_gte(uniqueN(ga$cell), 6L)
   expect_true(all(ga$config %in% c("2:1", "3:1", "4:1")))
@@ -187,6 +188,8 @@ test_that("simulation: switch-error gains are reported with gain_rule 'window', 
   # cells without a planted event: at most one window gain
   clean = setdiff(sim$scn$cells$cell, unlist(lapply(wg_events$label, function(l) wg_carriers(sim, l))))
   expect_lte(nrow(rw$calls[level == "cell" & cell %in% clean & grepl("(^|; )window gain", resolved)]), 1L)
+  # the null rows that pass are real gains the score-based null-cell selection kept (2:1 / 3:1 carriers)
+  expect_true(all(rw$scores[is_null %in% TRUE & window_gain %in% TRUE, cell] %in% c(arm, sub)))
   # every window gain passes both conditions; every reportable gain in scope is a window gain
   wgr = rw$calls[level == "cell" & grepl("(^|; )window gain", resolved)]
   expect_true(all(wgr$called & wgr$reportable & wgr$state == "gain" & wgr$gate_z > wgr$gate_thr & wgr$wg > 15))
@@ -226,6 +229,29 @@ test_that("the window run is the default run with the step applied; with loh_lab
   w_ = grepl("(^|; )window gain", rw$calls$resolved)
   expect_identical(rb$calls[grepl("(^|; )window gain", resolved), .(cell, region, state, config)],
                    rw$calls[w_, .(cell, region, state, config)])
+  # with the gain gate "z": the same window gains; gate_z / gate_thr hold the rule's bound on the rows in its scope
+  rz = wg_run(fe, gain_rule = "window", gain_gate = "z")
+  expect_identical(rz$calls[grepl("(^|; )window gain", resolved), .(cell, region, config)], rw$calls[w_, .(cell, region, config)])
+  wz = rz$calls[!is.na(wg)]
+  expect_equal(wz$gate_thr, depth_null_bounds(wz, rz$scores, 0.99, rz$null_fit$tpar, rz$params)$up)
+  expect_identical(rz$null_fit$gain_rule$gain_gate, "z")
+  expect_identical(event_fdr(rz)$info$gain_gate, "z")
+})
+
+test_that("update_allelic_features recomputes the gain columns without the masked atoms", {
+  skip_on_cran()
+  fe = wg_features(); sim = wg_sim()
+  ex = fe$atoms[chrom == "chr2" & start >= 40e6, atom]
+  fm = update_allelic_features(fe, ex)                     # win_f_gain unset: the features' own gain fractions
+  expect_true(all(c("wag_f667", "wag_f750", "wag_f800") %in% names(fm$long)))
+  expect_identical(fm$win_allelic$f_gain, fe$win_allelic$f_gain)
+  expect_match(fm$win_allelic$note, "gain fractions 0.667/0.75/0.8")
+  arm = wg_carriers(sim, "arm31")
+  expect_lt(mean(fm$long[cell %in% arm & region == "chr2q", wag_f750]), mean(fe$long[cell %in% arm & region == "chr2q", wag_f750]))
+  expect_gt(stats::cor(fm$long[region == "chr3", wag_f800], fe$long[region == "chr3", wag_f800]), 0.999)
+  expect_identical(fm$long[region == "chr3", n_win], fe$long[region == "chr3", n_win])
+  fx = update_allelic_features(wg_features(gain = FALSE), ex)
+  expect_false(any(grepl("^wag_f", names(fx$long))))
 })
 
 # ---- null behaviour ------------------------------------------------------------------------------------------------
@@ -257,10 +283,9 @@ test_that("null: no event, the window rule passes far below 1 per 1,000 null row
   expect_lt(1000 * sum(sf$window_gain) / nrow(sf), 1)
   expect_lt(max(sf$wg), 15)
   # planted: every row's Wg at 30 with null depth; the depth condition alone passes about 1 - q of the rows
-  ff2 = copy(ff)[, wag_f750 := 30]
-  r2 = suppressWarnings(caller_normal(ff2, params = p, regions = rg, n_draws = 500, pool_classes = character(), gain_rule = "window"))
-  s2 = r2$scores[!is.na(window_gain)]
-  lvl = mean(s2$window_gain)
+  s2 = copy(rf$scores)[, wag_f750 := 30]
+  w2 = window_gain_rows(s2, 0.99, 15, rf$null_fit$tpar, rf$params)
+  lvl = mean(w2$pass[w2$scope])
   expect_gt(lvl, 0.002); expect_lt(lvl, 0.02)
 })
 
@@ -327,6 +352,9 @@ test_that("downstream of the window rule: event_fdr model p-values, false calls,
     n_cl = rw$calls[level == "cell" & called & reportable & state == "gain" & class == cl & chrom != "chrX", .N]
     expect_identical(ef[class == cl & state == "gain" & chrom_group == "A", n_called], n_cl)
   }
+  # sub-chromosomal gains are reportable only through the rule (autosomes): no chrX rows for them
+  expect_identical(nrow(ef[class %in% c("arm", "50Mb", "20Mb") & state == "gain" & chrom_group != "A"]), 0L)
+  expect_identical(nrow(f0$expected_false[class %in% c("arm", "50Mb", "20Mb") & state == "gain"]), 0L)
   # null false calls: the rule's realised rate per class x stratum
   fc = null_false_calls(rw$scores, rw$calls)
   expect_true(all(c("n_window_gain", "window_gain_per_1000") %in% names(fc$rates)))

@@ -1520,7 +1520,8 @@ utils::globalVariables(c("label_z_dn", "label_z_up", "config"))
 #'     with raised depth called CN-LOH), appended with `"; "` to an existing text. A passing row that is not in the
 #'     calls table (its best state was neutral) is added with the row's columns from `scores`. `score` and `thr` stay
 #'     the combined score and its threshold (`s_comb`, `thr_s_comb`), so for these rows `called` means "passed the
-#'     window rule", not `score > max(thr, 0)`;
+#'     window rule", not `score > max(thr, 0)` (and an event whose top region is such a row carries its score, which
+#'     can be negative);
 #'   * a called gain in scope that does not pass is not reportable (`reportable = FALSE`, `resolved` gets
 #'     `"no window gain"`); it stays called, so the tables show it. This replaces the reportable chromosome gains of
 #'     the default rule and the depth gate of [resolve_nested()] for them;

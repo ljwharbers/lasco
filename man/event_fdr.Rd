@@ -129,5 +129,9 @@ with probability about \code{1 - q} and, independently, \verb{P(max_f W(f) >= Wg
 a calibration against the null cells (the exp(-t) bound assumes independent votes inside a window); the realised
 rate of the rule on the null rows is in \code{expected_false} (window gains of the null cells are reportable gain calls)
 and in \code{\link[=null_false_calls]{null_false_calls()}}. Window gains leave the conformal statistic of the other rows, also as null rows.
-Named events, chrX and depth-only rows keep the score rule and its gate.
+Named events, chrX and depth-only rows keep the score rule and its gate. The chrX row of the chromosome gains in
+\code{expected_false} borrows the autosomal null rate of chromosome gains, which is now the window rule's, while chrX
+gains keep the score rule; arm / 50 Mb / 20 Mb gains have no chrX row. The null cells are selected on the score
+rule (\code{\link[=select_null_cells]{select_null_cells()}}), so a cell with a real gain that the scores do not call stays a null cell, and its
+window gains count in this null rate: on data with such cells the rate is an upper bound that includes real gains.
 }

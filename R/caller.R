@@ -1009,7 +1009,9 @@ select_null_cells = function(feat_long, states = caller_states("normal", params)
 #' sub-chromosome gains are pooled (`level = "pool"`, every class x state
 #' reportable). Named `event` regions are reportable per cell. Tumour:
 #' per-cell rows (detection / clone assignment) are not reportable; the state
-#' is reported at clone level.
+#' is reported at clone level. A called per-cell loss / CN-LOH row that the opt-in
+#' `caller_normal(loh_label = "z")` relabels (e.g. to an allele-specific gain, [resolve_loh_label()]) keeps its
+#' reportable flag.
 #'
 #' Column `chrx` says whether rows on chrX are reportable at that level. In
 #' normal tissue of a female (or unknown sex) chrX pools are not reportable:
@@ -1154,13 +1156,16 @@ call_table = function(d_scored, thr_applied = NULL, regions = NULL, policy = cal
 #' @param calls calls table ([call_table()], [call_pools()])
 #' @param regions optional regions table to fill missing coordinates
 #' @param reportable_only only reportable calls
-#' @return data.table cell, chrom, start, end, state, top_region, score, level, top_class, n_regions
+#' @return data.table cell, chrom, start, end, state, top_region, score, level, top_class, n_regions; plus `config`
+#'   (that of the top region) when the calls have a `config` column ([caller_normal()] with `loh_label = "z"`)
 #' @export
 consolidate_calls = function(calls, regions = NULL, reportable_only = TRUE) {
   x = as.data.table(calls)[called == TRUE]
   if (reportable_only) x = x[reportable == TRUE]
   empty = data.table(cell = character(), chrom = character(), start = numeric(), end = numeric(), state = character(),
                      top_region = character(), score = numeric(), level = character(), top_class = character(), n_regions = integer())
+  has_cf = "config" %in% names(x)
+  if (has_cf) empty[, config := character()]
   if (nrow(x) == 0) return(empty)
   if (!is.null(regions)) {
     rg = as.data.table(regions); k = match(x$region, rg$region)
@@ -1188,6 +1193,7 @@ consolidate_calls = function(calls, regions = NULL, reportable_only = TRUE) {
   x[, ev := nest(start_, end_, open_, chr_), by = .(level, cell, chrom, state)]
   out = x[, .(start = start[1], end = end[1], top_region = region[1], score = score[1], top_class = class[1], n_regions = .N),
           by = .(level, cell, chrom, state, ev)]
+  if (has_cf) out[, config := x[, config[1], by = .(level, cell, chrom, state, ev)]$V1]   # of the top region
   out[, ev := NULL]
   setcolorder(out, c("cell", "chrom", "start", "end", "state", "top_region", "score", "level", "top_class", "n_regions"))
   out[]
@@ -1303,28 +1309,37 @@ resolve_nested = function(calls, scores = NULL, min_dl_gain = 0, classes = c("ch
 }
 utils::globalVariables(c("resolved", "row_", "gate_z", "gate_thr"))
 
-# the "z" gain gate of resolve_nested(): per gain row its z and the z threshold max(t_m + mu / 2, t_m + t_s * q) with
-# mu = shift_gain / pmax(sd_null, sd_floor) (sd_null NA -> 1, as in score_cells) and q the gate_q quantile of the row's
-# null (Student-t of its class x stratum, or N(0, 1) without tpar). NA z, or NA class / stratum with tpar, gives NA (no
-# depth support); NA sd_null counts as 1. A class x stratum that tpar has no fit for (a named event: no null rows) takes
-# the fit of the row's sd_class in that stratum, as complete_tpar() does for score_cells; without one it stops
-# (match_depth_null)
+# the "z" gain gate of resolve_nested(): per gain row its z and the z threshold `up` of depth_null_bounds()
 gain_gate_z = function(rows, scores, gate_q, tpar, params) {
+  b = depth_null_bounds(rows, scores, gate_q, tpar, params)
+  list(z = b$z, thr = b$up)
+}
+
+# Per row (cell x region, looked up in `scores`, else the rows' own columns) its depth z and two z bounds at the null
+# quantile q: up = max(t_m + mu_g / 2, t_m + t_s * qt(q, t_df)) and dn = min(t_m + mu_l / 2, t_m - t_s * qt(q, t_df)),
+# mu_<s> = shifts[s] / pmax(sd_null, sd_floor) (sd_null NA -> 1, as in score_cells; mu_l is negative), with the Student-t
+# null of the row's class x stratum (or N(0, 1) without tpar). `up` is the "z" gain gate of resolve_nested(); `up` and
+# `dn` together the depth rule of resolve_loh_label(). NA z, or NA class / stratum with tpar, gives NA. A class x
+# stratum that tpar has no fit for (a named event: no null rows) takes the fit of the row's sd_class in that stratum,
+# as complete_tpar() does for score_cells; without one it stops (match_depth_null)
+depth_null_bounds = function(rows, scores, gate_q, tpar, params, what = "resolve_nested: gate 'z'") {
   rows = as.data.table(rows)
   need = c("z", "sd_null", if (!is.null(tpar)) c("class", "stratum"))
   src = if (!is.null(scores)) {
     sc = as.data.table(scores)
     miss = setdiff(need, names(sc))
-    if (length(miss)) stop("resolve_nested: gate 'z' needs `scores` column(s) ", paste(miss, collapse = ", "))
+    if (length(miss)) stop(what, " needs `scores` column(s) ", paste(miss, collapse = ", "))
     k = match(paste(rows$cell, rows$region, sep = "|"), paste(sc$cell, sc$region, sep = "|"))
     sc[k, intersect(c(need, "sd_class"), names(sc)), with = FALSE]
   } else {
     miss = setdiff(need, names(rows))
-    if (length(miss)) stop("resolve_nested: gate 'z' needs `scores` or calls column(s) ", paste(miss, collapse = ", "))
+    if (length(miss)) stop(what, " needs `scores` or calls column(s) ", paste(miss, collapse = ", "))
     rows[, intersect(c(need, "sd_class"), names(rows)), with = FALSE]
   }
   z = as.numeric(src$z)
-  mu = params$shifts[["gain"]] / pmax(fifelse(is.na(src$sd_null), 1, as.numeric(src$sd_null)), params$sd_floor)
+  sdp = pmax(fifelse(is.na(src$sd_null), 1, as.numeric(src$sd_null)), params$sd_floor)
+  mu = params$shifts[["gain"]] / sdp
+  mu_l = params$shifts[["loss"]] / sdp
   m = rep(0, nrow(rows)); s = rep(1, nrow(rows)); q = rep(stats::qnorm(gate_q), nrow(rows))
   if (!is.null(tpar)) {
     m[] = NA_real_; s[] = NA_real_; q[] = NA_real_
@@ -1342,8 +1357,117 @@ gain_gate_z = function(rows, scores, gate_q, tpar, params) {
       m[ok] = tp$t_m; s[ok] = tp$t_s; q[ok] = stats::qt(gate_q, tp$t_df)
     }
   }
-  list(z = z, thr = pmax(m + mu / 2, m + s * q))
+  list(z = z, up = pmax(m + mu / 2, m + s * q), dn = pmin(m + mu_l / 2, m - s * q))
 }
+
+#' Depth-consistent labels of called LOH rows (normal mode, opt-in)
+#'
+#' The normal state set ([caller_states()]) scores loss (1:0) and CN-LOH (2:0) on the same near-complete-LOH
+#' allelic row, so the label of an LOH row is decided by the depth term alone (`dl_loss > 0`: loss; else CN-LOH,
+#' whose depth term is 0), and the set has no allele-specific gain: a region with complete LOH and clearly raised
+#' depth (three or more copies of one haplotype) fits the gain rows (f 2/3, 3/4) badly and is labelled CN-LOH.
+#' This step relabels each called per-cell `loss` / `cnloh` row by its depth z against the depth null of its class x
+#' stratum (the Student-t of [fit_depth_null()], [match_depth_null()]; `tpar = NULL`: N(0, 1)), with the bounds of
+#' the `"z"` gain gate of [resolve_nested()] on both sides:
+#'   * `z_up = max(t_m + mu_g / 2, t_m + t_s * qt(q, t_df))`, `mu_g = shifts["gain"] / pmax(sd_null, sd_floor)`;
+#'   * `z_dn = min(t_m + mu_l / 2, t_m - t_s * qt(q, t_df))`, `mu_l = shifts["loss"] / pmax(sd_null, sd_floor)`;
+#'   * `z > z_up`: `gain` (nominal 3:0, complete LOH with raised depth); `z < z_dn`: `loss`; otherwise `cnloh`.
+#'
+#' Under the depth null about `1 - q` of true CN-LOH rows pass `z_up` (the null quantile is the floor of the bound,
+#' the midpoint to the gain shift can only raise it). Only the label changes: the row keeps its `score`, `thr`,
+#' `called` and `reportable` flag (a relabelled arm / 50 Mb gain stays reportable: it was called and reportable as an
+#' LOH event, whereas the calling policy lists sub-chromosome gains as not reportable per cell). The step adds no
+#' call and removes none. Rows it does not look at: other levels (pools keep their labels: the step is per cell),
+#' uncalled rows, other states, depth-only rows (`allelic_ok` FALSE: male chrX / chrY) and rows without allele votes
+#' (`n_hap` 0 or NA: no allelic evidence of LOH). A row with NA z, or NA class / stratum with `tpar`, keeps its label.
+#' A class x stratum without a fit takes the fit of its `sd_class` ([resolve_nested()]); without one it stops.
+#' @param calls cell-level calls table ([call_table()], after [resolve_nested()])
+#' @param scores scored rows (`cell`, `region`, `z`, `sd_null`; with `tpar` also `class`, `stratum`; `n_hap` and
+#'   `allelic_ok` when present); NULL when `calls` has these columns
+#' @param q null quantile of the depth bounds (0.95)
+#' @param tpar Student-t fits per class x stratum ([fit_depth_null()], completed as in [caller_normal()]); NULL = N(0, 1)
+#' @param params [caller_defaults()] (`shifts`, `sd_floor`)
+#' @return `calls` with the new label in `state`, `resolved` (`"label <old> > <new>"` on a changed row, appended with
+#'   `"; "` to an existing text; NA = unchanged) and the bounds used, `label_z_dn` and `label_z_up` (NA on rows the
+#'   step did not look at)
+#' @keywords internal
+resolve_loh_label = function(calls, scores = NULL, q = 0.95, tpar = NULL, params = caller_defaults()) {
+  if (!is.numeric(q) || length(q) != 1 || is.na(q) || q <= 0 || q >= 1) stop("resolve_loh_label: q must be one number in (0, 1)")
+  x = copy(as.data.table(calls))
+  if (!"resolved" %in% names(x)) x[, resolved := NA_character_]
+  x[, `:=`(label_z_dn = NA_real_, label_z_up = NA_real_)]
+  lv = if ("level" %in% names(x)) x$level else rep("cell", nrow(x))
+  i = which(lv == "cell" & x$called %in% TRUE & x$state %in% c("loss", "cnloh"))
+  if (!length(i)) return(x[])
+  lb = loh_label_rows(x[i], scores, q, tpar, params)
+  i = i[lb$use]
+  if (!length(i)) return(x[])
+  set(x, i = i, j = "label_z_dn", value = lb$dn)
+  set(x, i = i, j = "label_z_up", value = lb$up)
+  old = x$state[i]
+  ch = which(lb$state != old)
+  if (length(ch)) {
+    r = i[ch]
+    lab = paste("label", old[ch], ">", lb$state[ch])
+    set(x, i = r, j = "resolved", value = fifelse(is.na(x$resolved[r]), lab, paste(x$resolved[r], lab, sep = "; ")))
+    set(x, i = r, j = "state", value = lb$state[ch])
+  }
+  x[]
+}
+
+# The label rule of resolve_loh_label() on rows (cell, region, state loss / cnloh) that are called: `use` = the rows it
+# looks at (allele channel: allelic_ok not FALSE and n_hap > 0, from `scores` when given, else the rows' own columns;
+# without these columns a row counts as allelic), and for the rows in use the bounds `dn`, `up` (depth_null_bounds())
+# and the label `state` (`gain` above up, `loss` below dn, else `cnloh`; NA z or bounds: the row's own state)
+loh_label_rows = function(rows, scores, q, tpar, params) {
+  rows = as.data.table(rows)
+  src = if (is.null(scores)) rows else {
+    sc = as.data.table(scores)
+    sc[match(paste(rows$cell, rows$region, sep = "|"), paste(sc$cell, sc$region, sep = "|")),
+       intersect(c("allelic_ok", "n_hap"), names(sc)), with = FALSE]
+  }
+  use = rep(TRUE, nrow(rows))
+  if ("allelic_ok" %in% names(src)) use = use & !(src$allelic_ok %in% FALSE)
+  if ("n_hap" %in% names(src)) use = use & !is.na(src$n_hap) & src$n_hap > 0
+  b = depth_null_bounds(rows[use], scores, q, tpar, params, "resolve_loh_label")
+  st = fifelse(b$z > b$up, "gain", fifelse(b$z < b$dn, "loss", "cnloh"))
+  old = as.character(rows$state[use])
+  list(use = use, dn = b$dn, up = b$up, state = fifelse(is.na(st), old, st))
+}
+
+# Nominal copy-number configuration (`config`) of the called cell-level rows after resolve_loh_label(): `1:0` loss,
+# `2:0` cnloh, `3:0` a gain relabelled from an LOH row (label_z_up set), and for any other gain the allelic row of the
+# gain state with the best fit (`2:1` or `3:1`: the per-row allelic LLRs `ar_<row_id>` of score_cells(keep_rows = TRUE),
+# with the windowed term as scored, state_f(); `2:1` without votes or without those columns). NA on uncalled rows,
+# other levels (pools) and depth-only rows (allelic_ok FALSE: a haploid chromosome has other nominal states)
+label_config = function(calls, scores, states, window = "none", params = caller_defaults()) {
+  x = copy(as.data.table(calls))
+  x[, config := NA_character_]
+  lv = if ("level" %in% names(x)) x$level else rep("cell", nrow(x))
+  sc = as.data.table(scores)
+  k = match(paste(x$cell, x$region, sep = "|"), paste(sc$cell, sc$region, sep = "|"))
+  ao = if ("allelic_ok" %in% names(sc)) !(sc$allelic_ok[k] %in% FALSE) else rep(TRUE, nrow(x))
+  i = which(lv == "cell" & x$called %in% TRUE & ao & !is.na(k))
+  if (!length(i)) return(x[])
+  st = x$state[i]
+  lz = if ("label_z_up" %in% names(x)) !is.na(x$label_z_up[i]) else rep(FALSE, length(i))
+  cf = fifelse(st == "loss", "1:0", fifelse(st == "cnloh", "2:0", fifelse(st == "gain" & lz, "3:0", NA_character_)))
+  g = which(st == "gain" & !lz)
+  if (length(g)) {
+    ns = as.data.table(states)[state == "gain"]
+    cg = rep("2:1", length(g))
+    if (nrow(ns) && all(paste0("ar_", ns$row_id) %in% names(sc))) {
+      s2 = sc[k[i[g]]]
+      s2[, state_comb := "gain"]
+      kk = match(state_f(s2, states, window, params), ns$f)
+      cg = fifelse(is.na(kk), "2:1", paste0(ns$nA[kk], ":", ns$nB[kk]))
+    }
+    cf[g] = cg
+  }
+  set(x, i = i, j = "config", value = cf)
+  x[]
+}
+utils::globalVariables(c("label_z_dn", "label_z_up", "config"))
 
 # ---- pools -----------------------------------------------------------------------------------------
 
@@ -1883,6 +2007,19 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #' The windowed allele term (`params$win_score`) applies to the allelic rows whose fraction has a window column
 #' (`1 - eps`, always in the `normal_att` grid), so under `normal_att` the 0.98 loss / CN-LOH rows take the better of
 #' the oriented and the windowed LLR and the attenuated rows stay oriented; `f_state` is taken after that substitution.
+#'
+#' Labels of LOH rows (`loh_label`): by default (`"score"`) a called LOH row takes the label of its best-scoring state.
+#' Loss (1:0) and CN-LOH (2:0) share their allelic rows, so loss vs CN-LOH is decided by the sign of the loss depth
+#' term, and the normal state set has no allele-specific gain: complete LOH with clearly raised depth (3:0 and more)
+#' is labelled CN-LOH. With the opt-in `"z"` the called per-cell loss / CN-LOH rows that carry allele votes are
+#' relabelled after [resolve_nested()] by their depth z against the depth null of their class x stratum
+#' ([resolve_loh_label()]: `gain` above the larger of the gain midpoint and the `loh_label_q` null quantile, `loss`
+#' below the smaller of the loss midpoint and the lower null quantile, else `cnloh`). No call is added or removed and
+#' scores, thresholds, `called` and `reportable` stay as they are; pools keep their labels (the step is per cell).
+#' The calls then carry `label_z_dn`, `label_z_up` (the bounds used) and `config`, the nominal copy-number
+#' configuration of the label of each called per-cell row: `1:0` loss, `2:0` cnloh, `3:0` a gain relabelled from an
+#' LOH row (complete LOH with raised depth: three or more copies of one haplotype), and for other gains the gain row
+#' with the better allelic fit (`2:1` or `3:1`). The events carry the `config` of their top region.
 #' @param feat features long table (`vignette("scphasedcn-outputs", package = "scphasedcn")`)
 #' @param params [caller_defaults()]; a partial list is completed with the defaults (keys it lacks take their default)
 #' @param cell_meta optional table `cell` (+ `cell_type`) overriding the features' cell types; cells it gives no type
@@ -1912,18 +2049,26 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #'   [select_null_cells()] checks); NULL = every `null_region`
 #' @param phasing the features' phasing record (`features$phasing` of [cell_features()], named `detected`,
 #'   `orientation`; [call_scn()] passes it) or NULL; used by `params$states_normal = "auto"` only
+#' @param loh_label labels of the called per-cell LOH rows: `"score"` (default: the best-scoring state) or `"z"`
+#'   (opt-in: relabelled by depth z, [resolve_loh_label()]; see Details)
+#' @param loh_label_q null quantile of the depth bounds of `loh_label = "z"` (0.95: about 5 % of true CN-LOH rows
+#'   with null depth are labelled gain)
 #' @return `scphasedcn` (mode normal) with `scores`, `thresholds` (column `level`:
 #'   cell (folds 0 to `n_folds`), pool_type, pool_knn (fold 0 only)), `calls` (cell and pool level; `resolved`
-#'   for gains changed by [resolve_nested()]; with `gain_gate = "z"` also its `gate_z`, `gate_thr`), `events`,
+#'   for gains changed by [resolve_nested()]; with `gain_gate = "z"` also its `gate_z`, `gate_thr`; with
+#'   `loh_label = "z"` also `label_z_dn`, `label_z_up`, `config`, and `resolved` of the relabelled rows), `events`
+#'   (with `loh_label = "z"` also `config`),
 #'   `pools`, `null_fit = list(tpar, rho, null_cells, selection, state_set, pool_scale, sex,
 #'   vote_bins, rho_chrom)` (`vote_bins`: the [vote_bins()] table with `params$calib = "votes"`; `rho_chrom`: the
-#'   [rho_by_chrom()] table with `params$calib_rho = "chrom"`)
+#'   [rho_by_chrom()] table with `params$calib_rho = "chrom"`; with `loh_label = "z"` also
+#'   `loh_label = list(rule, q)`)
 #' @export
 caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, multiplets = NULL, regions = NULL, embedding = NULL,
                          null_cells = c("auto", "features", "select"), depth_model = c("t", "gauss"), n_draws = 20000,
                          pool_classes = c("chrom", "arm", "50Mb", "20Mb", "10Mb", "5Mb", "event"), select_args = list(),
                          sex = NULL, resolve_gains = TRUE, gain_min_dl = 0, gain_gate = "dl", gain_gate_q = 0.95,
-                         pool_loo = TRUE, pool_standardize = TRUE, null_chroms = paste0("chr", 1:22), phasing = NULL) {
+                         pool_loo = TRUE, pool_standardize = TRUE, null_chroms = paste0("chr", 1:22), phasing = NULL,
+                         loh_label = "score", loh_label_q = 0.95) {
   rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   params = fill_params(params)                                 # a partial list means the defaults for the rest
   check_params(params, "caller_normal")
@@ -1933,6 +2078,10 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
     stop("caller_normal: gain_gate must be 'dl' or 'z', not '", paste(gain_gate, collapse = ", "), "'", call. = FALSE)
   if (gain_gate == "z" && (!is.numeric(gain_gate_q) || length(gain_gate_q) != 1 || is.na(gain_gate_q) || gain_gate_q <= 0 || gain_gate_q >= 1))
     stop("caller_normal: gain_gate_q must be one number in (0, 1)", call. = FALSE)
+  if (!identical(length(loh_label), 1L) || !loh_label %in% c("score", "z"))
+    stop("caller_normal: loh_label must be 'score' or 'z', not '", paste(loh_label, collapse = ", "), "'", call. = FALSE)
+  if (loh_label == "z" && (!is.numeric(loh_label_q) || length(loh_label_q) != 1 || is.na(loh_label_q) || loh_label_q <= 0 || loh_label_q >= 1))
+    stop("caller_normal: loh_label_q must be one number in (0, 1)", call. = FALSE)
   # state set (params$states_normal): validated before any work; "auto" needs to know whether there are votes
   ss = normal_state_set(params, phasing, votes = any(as.data.table(feat)$n_hap > 0, na.rm = TRUE))
   states = caller_states(ss$set, params)
@@ -2061,6 +2210,14 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
   calls = call_table(sc, NULL, regions, policy, keep_cols = c("z", "f", "n_hap", if (ss$set != "normal") "f_state"))
   if (resolve_gains) calls = resolve_nested(calls, sc, min_dl_gain = gain_min_dl, gate = gain_gate, gate_q = gain_gate_q,
                                             tpar = tpar, params = params)
+  # opt-in: labels of the called per-cell LOH rows by their depth z (no call added or removed), and the nominal
+  # configuration of every called per-cell row
+  label_note = NULL
+  if (loh_label == "z") {
+    calls = resolve_loh_label(calls, sc, q = loh_label_q, tpar = tpar, params = params)
+    calls = label_config(calls, sc, states, if (has_win) win_score else "none", params)
+    label_note = loh_label_note(calls, loh_label_q)
+  }
   thr[, level := "cell"]
   # 6. pools
   pc = setdiff(unique(d$cell), multiplets)
@@ -2163,9 +2320,11 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
   new_scphasedcn("normal", cells = cells, regions = regions, scores = sc,
               thresholds = rbindlist(c(list(thr), pthr), fill = TRUE), calls = all_calls, events = events,
               pools = rbindlist(lapply(names(pools), function(k) pools[[k]][, kind := k]), fill = TRUE),
-              null_fit = list(tpar = tpar, rho = rho, null_cells = cells[null_cell == TRUE, cell], selection = sel, state_set = ss$set,
-                              pool_scale = if (length(pscale)) rbindlist(lapply(names(pscale), function(k) copy(pscale[[k]])[, kind := k])) else NULL, sex = sex,
-                              vote_bins = vbins, rho_chrom = rho_tab),
+              null_fit = c(list(tpar = tpar, rho = rho, null_cells = cells[null_cell == TRUE, cell], selection = sel, state_set = ss$set,
+                                pool_scale = if (length(pscale)) rbindlist(lapply(names(pscale), function(k) copy(pscale[[k]])[, kind := k])) else NULL, sex = sex,
+                                vote_bins = vbins, rho_chrom = rho_tab),
+                           # the opt-in LOH label rule (event_fdr() reads it); no element at the default
+                           if (loh_label == "z") list(loh_label = list(rule = "z", q = loh_label_q))),
               params = params,
               notes = c(sprintf("null cells: %s (%d)%s", if (use_sel) "select_null_cells" else "features", sum(cells$null_cell),
                                 if (!is.null(sel) && "win_guard" %in% names(sel$calls))
@@ -2182,10 +2341,22 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
                                 sex %||% "unknown", resolve_gains,
                                 if (gain_gate == "z") sprintf("depth gate z: above the midpoint and the %g null quantile", gain_gate_q)
                                 else sprintf("min dl_gain %g", gain_min_dl), pool_standardize, pscore),
+                        label_note,
                         if (pool_events && any(vapply(pthr, function(x) any(!is.na(x$borrowed_from %||% NA)), logical(1))))
                           paste("pooled calls of named events (pool_events, experimental): standardised with the class-median",
                                 "scale of their sd_class and thresholded with its pooled threshold, not calibrated per event"),
                         nothr_note, few_note, ptype_note, knn_note))
+}
+
+# run note of resolve_loh_label() in caller_normal(): the rule and the relabelled called per-cell rows by direction
+loh_label_note = function(calls, q) {
+  x = as.data.table(calls)
+  r = if ("resolved" %in% names(x)) x$resolved else rep(NA_character_, nrow(x))
+  m = regmatches(r, regexpr("label [a-z]+ > [a-z]+", r))
+  tab = table(sub("^label ", "", m))
+  sprintf(paste("LOH labels by depth (loh_label \"z\", per cell): called loss / CN-LOH rows relabelled by z against the %g",
+                "null quantile and the midpoints of the depth null: %d rows relabelled%s"), q, length(m),
+          if (length(tab)) paste0(" (", paste(sprintf("%s: %d", names(tab), as.integer(tab)), collapse = ", "), ")") else "")
 }
 
 # The run note (and warning) of per-cell thresholds taken from few null rows: the type-7 `q` quantile of fewer than

@@ -191,6 +191,12 @@ borrowed_stat = function(sc, idx, cls, pol, gate) {
 #' X-inactivation driven allelic imbalance. A class without null rows (named events) takes the rate of its
 #' sd_class's null rows called as event rows (per sd_class x stratum; that call rate also stands for its events).
 #' [null_selection_check()] measures how much the selection lowers the rate.
+#'
+#' **LOH labels.** With the opt-in `caller_normal(loh_label = "z")` (recorded as `null_fit$loh_label`) the calls and
+#' events carry the depth-consistent labels of [resolve_loh_label()]. A relabelled row keeps its score and reportable
+#' flag, so its p- and q-value are those of the row under the default labels; the expected false calls / events are
+#' counted per state of the new labels (a relabelled null row counts under its new state), and the null rows that a
+#' named event borrows are labelled by the same rule.
 #' @param obj normal-mode `scphasedcn` with `scores` ([caller_normal()]; [call_scn()] with `keep_scores`)
 #' @param tail "exponential" (tail model beyond the top `tail_n` null scores) or "none" (the conformal p-value only)
 #' @param tail_n null scores above the tail anchor (per calibration group)
@@ -221,6 +227,9 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
   gain_gate = gain_gate %||% na$gain_gate %||% (if ("gate_thr" %in% names(obj$calls)) "z" else "dl")
   if (!identical(length(gain_gate), 1L) || !gain_gate %in% c("dl", "z")) stop("event_fdr: gain_gate must be 'dl' or 'z'")
   gain_gate_q = gain_gate_q %||% na$gain_gate_q %||% 0.95
+  # the opt-in LOH labels of the run (caller_normal(loh_label = "z") records its rule in null_fit): the calls carry
+  # the new labels; the null rows that named events borrow are labelled alike below
+  loh = obj$null_fit$loh_label
   params = obj$params %||% caller_defaults()
   gate = list(resolve = resolve_gains, type = gain_gate, min_dl = gain_min_dl, q = gain_gate_q, tpar = obj$null_fit$tpar,
               params = utils::modifyList(caller_defaults(), params[intersect(names(params), c("shifts", "sd_floor"))]))
@@ -308,9 +317,15 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
     ke[!isc] = NA_integer_
     ev[, null_cell := fifelse(isc, cell %in% nullc, NA)]
     ev[, `:=`(p = x$p[ke], q = x$q[ke], null_borrowed = x$null_borrowed[ke])]
-  } else ev = data.table(cell = character(), chrom = character(), start = numeric(), end = numeric(), state = character(),
-                         top_region = character(), score = numeric(), level = character(), top_class = character(),
-                         n_regions = integer(), null_cell = logical(), p = numeric(), q = numeric(), null_borrowed = logical())
+  } else {
+    ev = data.table(cell = character(), chrom = character(), start = numeric(), end = numeric(), state = character(),
+                    top_region = character(), score = numeric(), level = character(), top_class = character(),
+                    n_regions = integer(), null_cell = logical(), p = numeric(), q = numeric(), null_borrowed = logical())
+    if ("config" %in% names(calls)) {                          # as consolidate_calls() orders it
+      ev[, config := character()]
+      setcolorder(ev, c(setdiff(names(ev), c("config", "null_cell", "p", "q", "null_borrowed")), "config"))
+    }
+  }
   # expected false calls / events per class x state x chromosome group
   # (a class that borrows: its sd_class's null rows called as rows of the class, at their own (= the borrowed) thresholds)
   bnull = NULL
@@ -318,8 +333,18 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
   if (nrow(bc) && "thr_s_comb" %in% names(sc)) bnull = rbindlist(lapply(seq_len(nrow(bc)), function(i) {
     idx = which(sc$is_null %in% TRUE & sc$class == bc$sd_class[i])
     s = borrowed_stat(sc, idx, bc$class[i], pol, gate)
-    data.table(class = bc$class[i], sd_class = bc$sd_class[i], stratum = as.character(sc$stratum[idx]),
-               state = as.character(sc$state_comb[idx]), called = is.finite(s) & !is.na(sc$thr_s_comb[idx]) & above_thr(s, sc$thr_s_comb[idx]))
+    b = data.table(class = bc$class[i], sd_class = bc$sd_class[i], stratum = as.character(sc$stratum[idx]),
+                   state = as.character(sc$state_comb[idx]), called = is.finite(s) & !is.na(sc$thr_s_comb[idx]) & above_thr(s, sc$thr_s_comb[idx]))
+    # the opt-in LOH labels of the run (caller_normal(loh_label = "z")): a null row called as an event row takes the
+    # label the event row would get (its score and reportable flag, hence s, do not depend on the label)
+    if (!is.null(loh)) {
+      j = which(b$called & b$state %in% c("loss", "cnloh"))
+      if (length(j)) {
+        lb = loh_label_rows(sc[idx[j], .(cell, region, state = state_comb)], sc, loh$q, obj$null_fit$tpar, gate$params)
+        set(b, i = j[lb$use], j = "state", value = lb$state)
+      }
+    }
+    b
   }))
   ef = expected_false_table(x, tested, ev, pol, bnull)
   # calibration groups: class / stratum of each key, n_null, resolution

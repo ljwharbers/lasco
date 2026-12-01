@@ -111,4 +111,10 @@ lower bounds of the false load. chrX rows borrow the autosomal rate (\code{null_
 X-inactivation driven allelic imbalance. A class without null rows (named events) takes the rate of its
 sd_class's null rows called as event rows (per sd_class x stratum; that call rate also stands for its events).
 \code{\link[=null_selection_check]{null_selection_check()}} measures how much the selection lowers the rate.
+
+\strong{LOH labels.} With the opt-in \code{caller_normal(loh_label = "z")} (recorded as \code{null_fit$loh_label}) the calls and
+events carry the depth-consistent labels of \code{\link[=resolve_loh_label]{resolve_loh_label()}}. A relabelled row keeps its score and reportable
+flag, so its p- and q-value are those of the row under the default labels; the expected false calls / events are
+counted per state of the new labels (a relabelled null row counts under its new state), and the null rows that a
+named event borrows are labelled by the same rule.
 }

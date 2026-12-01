@@ -22,7 +22,9 @@ sub-chromosome gains are computed per cell but not reportable
 sub-chromosome gains are pooled (\code{level = "pool"}, every class x state
 reportable). Named \code{event} regions are reportable per cell. Tumour:
 per-cell rows (detection / clone assignment) are not reportable; the state
-is reported at clone level.
+is reported at clone level. A called per-cell loss / CN-LOH row that the opt-in
+\code{caller_normal(loh_label = "z")} relabels (e.g. to an allele-specific gain, \code{\link[=resolve_loh_label]{resolve_loh_label()}}) keeps its
+reportable flag.
 }
 \details{
 Column \code{chrx} says whether rows on chrX are reportable at that level. In

@@ -47,12 +47,37 @@ both). `read_scphasedcn(out)` reads a written run back.
 | `level` | `cell`, `pool` or `clone` |
 | `source` | `cell` (the cell's own evidence), `inherited` (from its clone or pool) or `confirmed` (a clone call the cell's own evidence confirms) |
 | `reportable` | the call survives the nesting rules (e.g. a chromosome gain is not reported inside a stronger nested arm loss) |
-| `resolved` | normal mode, per cell: why `resolve_nested()` changed the row (NA = unchanged): `no_depth` (a chromosome / event gain without depth support), `nested <region> <state>` (a gain explained by a stronger nested loss / CN-LOH), `replaces <region> gain` (the nested call made reportable in its place) |
+| `resolved` | normal mode, per cell: why `resolve_nested()` changed the row (NA = unchanged): `no_depth` (a chromosome / event gain without depth support), `nested <region> <state>` (a gain explained by a stronger nested loss / CN-LOH), `replaces <region> gain` (the nested call made reportable in its place); with `loh_label: "z"` also `label <old> > <new>` (an LOH row relabelled by depth, appended with `; ` to an earlier text) |
 | `gate_z`, `gate_thr` | normal mode with `gain_gate: "z"`: on the gated chromosome / event gains, the depth z and its threshold (the larger of the midpoint between neutral and the gain shift and the `gain_gate_q` quantile of the depth null); a gain has depth support when `gate_z > gate_thr`. With the default `gain_gate: "dl"` the gate is the sign of the gain depth log-likelihood ratio (z above the midpoint) and these columns are absent |
+| `label_z_dn`, `label_z_up` | normal mode with `loh_label: "z"` (opt-in): on the called per-cell loss / CN-LOH rows with allele votes, the depth bounds of their label (see [LOH labels](#loh-labels-normal-mode-opt-in)); NA on other rows, absent by default |
+| `config` | normal mode with `loh_label: "z"`: the nominal copy-number configuration of the label of a called per-cell row: `1:0` loss, `2:0` cnloh, `3:0` a gain relabelled from an LOH row, `2:1` / `3:1` (the gain row with the better allelic fit) another gain; NA on uncalled rows, pools and depth-only regions (male chrX / chrY). Events carry the `config` of their top region. Absent by default |
 | `z`, `f`, `n_hap` | normal mode, cell rows: depth z, major-haplotype fraction and molecule votes of the cell in the region (not in tumour mode) |
 | `stratum` | normal mode, cell rows: the cell's depth stratum (clean fragments; `<20k`, `20-50k`, `>=50k`; not in tumour mode) |
 | `p`, `q`, `null_borrowed` | normal mode, tested per-cell rows: the empirical p-value against the null rows, the row-level Benjamini-Hochberg q-value (descriptive: not a false discovery rate, not a filter) and whether the row's chromosome (chrX) or class has no null rows of its own (see below); NA on other rows |
 | `confident` | tumour mode: the cell's clone assignment is confident |
+
+## LOH labels (normal mode, opt-in)
+
+In the normal state set, loss (1:0) and CN-LOH (2:0) are scored on the same near-complete-LOH allelic row, so by
+default (`loh_label: "score"`) the label of an LOH call is the sign of the loss depth term, and there is no
+allele-specific gain state: a region with complete LOH and clearly raised depth (3:0 or more) is reported as CN-LOH.
+With `loh_label: "z"` (a `normal:` key of the caller config, or `caller_normal(loh_label = "z")`), each called
+per-cell loss / CN-LOH row with allele votes is relabelled by its depth z against the depth null of its class and
+depth stratum (`resolve_loh_label()`):
+
+- `gain` when z is above `label_z_up`, the larger of the midpoint between neutral and the gain shift and the
+  `loh_label_q` (0.95) quantile of the depth null; its `config` is `3:0`, complete LOH with raised depth: three or
+  more copies of one haplotype;
+- `loss` when z is below `label_z_dn`, the smaller of the midpoint between neutral and the loss shift and the
+  `1 - loh_label_q` quantile;
+- `cnloh` otherwise.
+
+The step adds and removes no call: scores, thresholds, `called`, `reportable`, `p` and `q` stay as they are (a
+relabelled arm or 50 Mb gain stays reportable). Labels, events (grouped by label), the per-state false events and the
+expected false calls / events follow the new labels. It works per cell: pooled calls keep their labels, and
+depth-only regions (male chrX / chrY) and rows without votes are not relabelled. About `1 - loh_label_q` of true CN-LOH
+rows are labelled gain by chance. Nested rows of one event are labelled separately, so a chromosome and its arm can
+end up with different labels (two events). The run notes count the relabelled rows per direction.
 
 ## Windowed allele term (normal mode)
 

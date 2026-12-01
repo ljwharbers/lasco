@@ -4,10 +4,13 @@
 \alias{null_false_calls}
 \title{Realised false calls on the null rows of a scored table}
 \usage{
-null_false_calls(scores)
+null_false_calls(scores, calls = NULL)
 }
 \arguments{
 \item{scores}{scored table with \code{call_s_comb} (\code{\link[=caller_normal]{caller_normal()}}'s \code{scores})}
+
+\item{calls}{optional calls table: the state of a null row is then the \code{state} of its cell-level call row where it
+has one (the labels of \code{\link[=caller_normal]{caller_normal()}} with \code{loh_label = "z"}), else its best-scoring state \code{state_comb}}
 }
 \value{
 list(rates = data.table class, stratum, n_null, n_called, per_1000; events = data.table state,

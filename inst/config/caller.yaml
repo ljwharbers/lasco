@@ -62,6 +62,8 @@ normal:                     # normal mode: caller_normal() arguments (CLI --n-dr
   resolve_gains: true       # per-cell chromosome gains need depth support and lose to a stronger nested loss / CN-LOH
   gain_gate: "dl"           # depth support of a gain: "dl" (gain depth LLR > 0) or "z" (opt-in: z above the midpoint and the gain_gate_q null quantile)
   gain_gate_q: 0.95         # null quantile of the "z" gain gate
+  loh_label: "score"        # labels of called per-cell loss / CN-LOH rows: "score" (best-scoring state) or "z" (opt-in: relabelled by depth z: gain (nominal 3:0) above, loss below the loh_label_q null bounds, else CN-LOH; adds config columns; pools keep their labels)
+  loh_label_q: 0.95         # null quantile of the "z" LOH label bounds
   pool_loo: true            # pools are called on the leave-one-out robust score s_rob
   pool_standardize: true    # pooled best LLR standardised per region by the null pools of the same construction
 tumour:                     # tumour mode: clone_defaults() options (CLI --confirm-null / --split-pass override)

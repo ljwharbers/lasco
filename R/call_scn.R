@@ -290,15 +290,23 @@ git_rev = function() {
 #' (`is_null`, else `null_cell & null_region & eligible`), and the per-null-cell false arm events (called
 #' autosomal arm null rows per null cell), overall and per called state.
 #' @param scores scored table with `call_s_comb` ([caller_normal()]'s `scores`)
+#' @param calls optional calls table: the state of a null row is then the `state` of its cell-level call row where it
+#'   has one (the labels of [caller_normal()] with `loh_label = "z"`), else its best-scoring state `state_comb`
 #' @return list(rates = data.table class, stratum, n_null, n_called, per_1000; events = data.table state,
 #'   n_cells, arm_calls_per_cell, frac_cells)
 #' @export
-null_false_calls = function(scores) {
+null_false_calls = function(scores, calls = NULL) {
   d = as.data.table(scores)
   if (!"call_s_comb" %in% names(d)) stop("null_false_calls: no call_s_comb column (apply_thresholds first)")
   isn = null_flag(d)
   x = d[isn, .(cell, class, stratum, chrom = if ("chrom" %in% names(d)) chrom else region_chrom(region, class),
                st = state_comb, k = !is.na(call_s_comb) & call_s_comb)]
+  if (!is.null(calls)) {
+    cc = as.data.table(calls)
+    if ("level" %in% names(cc)) cc = cc[level == "cell"]
+    kc = match(paste(d$cell[isn], d$region[isn], sep = "\r"), paste(cc$cell, cc$region, sep = "\r"))
+    set(x, i = which(!is.na(kc)), j = "st", value = as.character(cc$state[kc[!is.na(kc)]]))
+  }
   r1 = x[, .(n_null = .N, n_called = sum(k)), by = .(class, stratum)]
   r2 = x[, .(stratum = "all", n_null = .N, n_called = sum(k)), by = class]
   rates = rbind(r1, r2)
@@ -591,7 +599,8 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
       res$null_fit$win_allelic = features$win_allelic[c("rho", "f_grid")]
       res$notes = c(res$notes, features$win_allelic$note)
     }
-    fc = null_false_calls(res$scores)
+    # with the opt-in LOH labels (loh_label = "z") the false events per state follow the calls' labels
+    fc = null_false_calls(res$scores, if (!is.null(res$null_fit$loh_label)) res$calls)
     res$false_calls = fc$rates
     res$false_events = fc$events
     # false-event accounting (output only): the gain gate and null options of the run

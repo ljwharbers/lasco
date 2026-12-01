@@ -24,7 +24,9 @@ caller_normal(
   pool_loo = TRUE,
   pool_standardize = TRUE,
   null_chroms = paste0("chr", 1:22),
-  phasing = NULL
+  phasing = NULL,
+  loh_label = "score",
+  loh_label_q = 0.95
 )
 }
 \arguments{
@@ -76,13 +78,22 @@ same construction) before the per-class pooled thresholds}
 
 \item{phasing}{the features' phasing record (\code{features$phasing} of \code{\link[=cell_features]{cell_features()}}, named \code{detected},
 \code{orientation}; \code{\link[=call_scn]{call_scn()}} passes it) or NULL; used by \code{params$states_normal = "auto"} only}
+
+\item{loh_label}{labels of the called per-cell LOH rows: \code{"score"} (default: the best-scoring state) or \code{"z"}
+(opt-in: relabelled by depth z, \code{\link[=resolve_loh_label]{resolve_loh_label()}}; see Details)}
+
+\item{loh_label_q}{null quantile of the depth bounds of \code{loh_label = "z"} (0.95: about 5 \% of true CN-LOH rows
+with null depth are labelled gain)}
 }
 \value{
 \code{scphasedcn} (mode normal) with \code{scores}, \code{thresholds} (column \code{level}:
 cell (folds 0 to \code{n_folds}), pool_type, pool_knn (fold 0 only)), \code{calls} (cell and pool level; \code{resolved}
-for gains changed by \code{\link[=resolve_nested]{resolve_nested()}}; with \code{gain_gate = "z"} also its \code{gate_z}, \code{gate_thr}), \code{events},
+for gains changed by \code{\link[=resolve_nested]{resolve_nested()}}; with \code{gain_gate = "z"} also its \code{gate_z}, \code{gate_thr}; with
+\code{loh_label = "z"} also \code{label_z_dn}, \code{label_z_up}, \code{config}, and \code{resolved} of the relabelled rows), \code{events}
+(with \code{loh_label = "z"} also \code{config}),
 \code{pools}, \code{null_fit = list(tpar, rho, null_cells, selection, state_set, pool_scale, sex, vote_bins, rho_chrom)} (\code{vote_bins}: the \code{\link[=vote_bins]{vote_bins()}} table with \code{params$calib = "votes"}; \code{rho_chrom}: the
-\code{\link[=rho_by_chrom]{rho_by_chrom()}} table with \code{params$calib_rho = "chrom"})
+\code{\link[=rho_by_chrom]{rho_by_chrom()}} table with \code{params$calib_rho = "chrom"}; with \code{loh_label = "z"} also
+\code{loh_label = list(rule, q)})
 }
 \description{
 \enumerate{
@@ -128,4 +139,17 @@ thresholds computed under the same set). With a set other than \code{normal} the
 The windowed allele term (\code{params$win_score}) applies to the allelic rows whose fraction has a window column
 (\code{1 - eps}, always in the \code{normal_att} grid), so under \code{normal_att} the 0.98 loss / CN-LOH rows take the better of
 the oriented and the windowed LLR and the attenuated rows stay oriented; \code{f_state} is taken after that substitution.
+
+Labels of LOH rows (\code{loh_label}): by default (\code{"score"}) a called LOH row takes the label of its best-scoring state.
+Loss (1:0) and CN-LOH (2:0) share their allelic rows, so loss vs CN-LOH is decided by the sign of the loss depth
+term, and the normal state set has no allele-specific gain: complete LOH with clearly raised depth (3:0 and more)
+is labelled CN-LOH. With the opt-in \code{"z"} the called per-cell loss / CN-LOH rows that carry allele votes are
+relabelled after \code{\link[=resolve_nested]{resolve_nested()}} by their depth z against the depth null of their class x stratum
+(\code{\link[=resolve_loh_label]{resolve_loh_label()}}: \code{gain} above the larger of the gain midpoint and the \code{loh_label_q} null quantile, \code{loss}
+below the smaller of the loss midpoint and the lower null quantile, else \code{cnloh}). No call is added or removed and
+scores, thresholds, \code{called} and \code{reportable} stay as they are; pools keep their labels (the step is per cell).
+The calls then carry \code{label_z_dn}, \code{label_z_up} (the bounds used) and \code{config}, the nominal copy-number
+configuration of the label of each called per-cell row: \code{1:0} loss, \code{2:0} cnloh, \code{3:0} a gain relabelled from an
+LOH row (complete LOH with raised depth: three or more copies of one haplotype), and for other gains the gain row
+with the better allelic fit (\code{2:1} or \code{3:1}). The events carry the \code{config} of their top region.
 }

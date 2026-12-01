@@ -172,7 +172,8 @@ versions: in a copy of `caller.yaml` (`--caller-config`) `win_f_gain: []` and, i
 `caller_args = list(loh_label = "score", gain_rule = "score")` for `call_scn()` (or the two arguments of
 `caller_normal()`). The calls, events, thresholds, null cells and scores are then those of the earlier version, without
 the `config`, `label_z_*`, `wg` / `wg_f` columns and the `wag_f*` feature columns. With precomputed features that carry
-the gain window columns, `gain_rule: "score"` alone gives the earlier calls (the columns are then not used).
+the gain window columns, `loh_label: "score"` and `gain_rule: "score"` give the earlier calls (the columns are then not
+used; the scores keep them as extra columns).
 
 ## Windowed allele term (normal mode)
 

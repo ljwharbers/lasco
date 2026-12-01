@@ -129,7 +129,7 @@ and 0.8). `cell_features()` computes their columns with the windowed allele term
 (tumour mode does not compute them). Without them (block phasing, `win_allelic: false`, `win_f_gain: []`, or
 precomputed features built by an earlier version) `gain_rule: "auto"` uses the score rule, without a warning. The run
 notes say which rule ran and why (`per-cell gain rule "window" (gain_rule "auto": ...)`), the result records it in
-`null_fit$gain_rule_resolved` (requested, resolved rule, reason), and `params.yaml` keeps the requested `"auto"` with
+`null_fit$resolved_gain_rule` (requested, resolved rule, reason), and `params.yaml` keeps the requested `"auto"` with
 the resolved rule as a comment on that line. `gain_rule: "window"` asked for explicitly falls back the same way, with a
 warning; with `win_f_gain: []` `call_scn()` then sets `[2/3, 0.75, 0.8]` itself when it builds the features.
 
@@ -342,7 +342,7 @@ The components of the object:
 | `calls`, `events` | see above | see above |
 | `pools` | pool membership (`kind` = `type` or `knn`) | NULL |
 | `clones`, `assignments`, `segments`, `profiles` | NULL | see above |
-| `null_fit` | depth t parameters, rho, the null cells and how they were selected, the LOH label and gain rules as applied (`loh_label`, `gain_rule`, `gain_rule_resolved`) | depth t parameters, rho, reference pool, clone discovery details |
+| `null_fit` | depth t parameters, rho, the null cells and how they were selected, the LOH label and gain rules as applied (`loh_label`, `gain_rule`, `resolved_gain_rule`) | depth t parameters, rho, reference pool, clone discovery details |
 | `false_calls`, `false_events`, `expected_false`, `fdr_info`, `null_check` | null false-call rates, expected false calls / events, the q-value settings (tests, tail, calibration groups), the selection check (with `null_check = TRUE`) | NULL |
 | `params` | all parameters, including the `normal:` caller arguments | all parameters, including the `tumour:` options |
 | `features`, `feature_info`, `embedding`, `notes` | the per-cell region features and the run notes | the same |

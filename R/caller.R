@@ -2494,7 +2494,7 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #' gains it switched off. The rule needs chromosome-scale phasing, and its recall is limited by the per-cell depth
 #' noise. `gain_rule = "auto"` (the default) applies the window rule when the features carry gain window columns and
 #' the score rule otherwise (block phasing, `win_allelic = FALSE`, features built with `win_f_gain` empty or by an
-#' earlier version), without a warning; a run note says which rule ran and why, and `null_fit$gain_rule_resolved`
+#' earlier version), without a warning; a run note says which rule ran and why, and `null_fit$resolved_gain_rule`
 #' records `requested` ("auto"), the resolved `rule` and the `reason` (`null_fit$gain_rule` is there only when the
 #' window rule ran). `"window"` asked for explicitly falls back to the score rule with a run note and a warning.
 #'
@@ -2551,7 +2551,7 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #'   vote_bins, rho_chrom)` (`vote_bins`: the [vote_bins()] table with `params$calib = "votes"`; `rho_chrom`: the
 #'   [rho_by_chrom()] table with `params$calib_rho = "chrom"`; with `loh_label = "z"` also
 #'   `loh_label = list(rule, q)`; with the window gain rule applied also `gain_rule = list(rule, q, w, f, gain_gate)`;
-#'   with `gain_rule = "auto"` also `gain_rule_resolved = list(requested, rule, reason)`)
+#'   with `gain_rule = "auto"` also `resolved_gain_rule = list(requested, rule, reason)`)
 #' @export
 caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, multiplets = NULL, regions = NULL, embedding = NULL,
                          null_cells = c("auto", "features", "select"), depth_model = c("t", "gauss"), n_draws = 20000,
@@ -2874,7 +2874,7 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
                            if (!is.null(gain_fit)) list(gain_rule = gain_fit),
                            # gain_rule "auto": the rule it resolved to and why (null_fit$gain_rule is set only when the
                            # window rule ran)
-                           if (!is.null(gain_resolved)) list(gain_rule_resolved = gain_resolved)),
+                           if (!is.null(gain_resolved)) list(resolved_gain_rule = gain_resolved)),
               params = params,
               notes = c(sprintf("null cells: %s (%d)%s", if (use_sel) "select_null_cells" else "features", sum(cells$null_cell),
                                 if (!is.null(sel) && "win_guard" %in% names(sel$calls))

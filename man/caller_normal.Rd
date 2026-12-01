@@ -108,7 +108,7 @@ the window gain rule ran also \code{wg}, \code{wg_f}, \code{gate_z}, \code{gate_
 \code{pools}, \code{null_fit = list(tpar, rho, null_cells, selection, state_set, pool_scale, sex, vote_bins, rho_chrom)} (\code{vote_bins}: the \code{\link[=vote_bins]{vote_bins()}} table with \code{params$calib = "votes"}; \code{rho_chrom}: the
 \code{\link[=rho_by_chrom]{rho_by_chrom()}} table with \code{params$calib_rho = "chrom"}; with \code{loh_label = "z"} also
 \code{loh_label = list(rule, q)}; with the window gain rule applied also \code{gain_rule = list(rule, q, w, f, gain_gate)};
-with \code{gain_rule = "auto"} also \code{gain_rule_resolved = list(requested, rule, reason)})
+with \code{gain_rule = "auto"} also \code{resolved_gain_rule = list(requested, rule, reason)})
 }
 \description{
 \enumerate{
@@ -207,7 +207,7 @@ scope), \code{null_fit$gain_rule} records the rule and a run note counts the win
 gains it switched off. The rule needs chromosome-scale phasing, and its recall is limited by the per-cell depth
 noise. \code{gain_rule = "auto"} (the default) applies the window rule when the features carry gain window columns and
 the score rule otherwise (block phasing, \code{win_allelic = FALSE}, features built with \code{win_f_gain} empty or by an
-earlier version), without a warning; a run note says which rule ran and why, and \code{null_fit$gain_rule_resolved}
+earlier version), without a warning; a run note says which rule ran and why, and \code{null_fit$resolved_gain_rule}
 records \code{requested} ("auto"), the resolved \code{rule} and the \code{reason} (\code{null_fit$gain_rule} is there only when the
 window rule ran). \code{"window"} asked for explicitly falls back to the score rule with a run note and a warning.
 

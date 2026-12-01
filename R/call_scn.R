@@ -887,7 +887,7 @@ utils::globalVariables("part")
 #' (normal mode; [event_fdr()]), `null_selection_check.tsv` (normal mode with `call_scn(null_check = TRUE)`),
 #' tumour mode: `clones.tsv`, `assignments.tsv`, `clone_segments.tsv`, `clone_profiles.tsv.gz`,
 #' `reference_pool.txt`; `regions.tsv`; `result.rds` (the object without scores and features), `params.yaml` (normal
-#' mode with `gain_rule: "auto"`: a comment on that line names the rule it resolved to, `null_fit$gain_rule_resolved`),
+#' mode with `gain_rule: "auto"`: a comment on that line names the rule it resolved to, `null_fit$resolved_gain_rule`),
 #' `summary.tsv` ([scphasedcn_summary()]) and `NOTES.md`. Optional: `scores.tsv.gz`, `features.tsv.gz`,
 #' `session_info.txt`.
 #' The new files are first written into a temporary directory inside `out`; when all of them are written, the files
@@ -1004,7 +1004,7 @@ write_scphasedcn = function(obj, out, write_scores = FALSE, write_features = FAL
 # on the gain_rule line of the normal: block (the file reads back with the requested value, "auto")
 params_yaml_lines = function(obj) {
   y = yaml_lines(obj$params)
-  gr = obj$null_fit$gain_rule_resolved
+  gr = obj$null_fit$resolved_gain_rule
   i = which(y == "  gain_rule: \"auto\"")
   if (!is.null(gr) && length(i) == 1 && identical(obj$params$normal$gain_rule, "auto"))
     y[i] = sprintf("%s  # resolved: \"%s\" (%s)", y[i], gr$rule, gsub("[\"#]", "", gr$reason))

@@ -39,8 +39,8 @@ NA for pool events), \code{expected_false} (class, state, chrom_group, null_borr
 n_events, n_null, n_null_called, n_null_events, null_per_1000, expected_false_calls (+ \verb{_lo}, \verb{_hi}),
 expected_false_events (+ \verb{_lo}, \verb{_hi}), false_frac_calls, false_frac_events), \code{groups} (per calibration group:
 class, stratum, n_null, p_floor = 1 / (n + 1), borrowed) and \code{info} (m, tail, tail_n, alpha, the gain gate;
-\code{gain_rule}, the run's \code{null_fit$gain_rule}, when the window gain rule was applied; \code{gain_rule_resolved}, the
-run's \code{null_fit$gain_rule_resolved}, when it ran with \code{gain_rule = "auto"})
+\code{gain_rule}, the run's \code{null_fit$gain_rule}, when the window gain rule was applied; \code{resolved_gain_rule}, the
+run's \code{null_fit$resolved_gain_rule}, when it ran with \code{gain_rule = "auto"})
 }
 \description{
 Output only: no call, threshold, score or existing column changes. The \code{q} column is descriptive: it is not a

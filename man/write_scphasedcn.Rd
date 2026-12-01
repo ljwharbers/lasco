@@ -35,7 +35,7 @@ always the input depth t, and \code{allelic_rho_confirm}, refitted on the refere
 (normal mode; \code{\link[=event_fdr]{event_fdr()}}), \code{null_selection_check.tsv} (normal mode with \code{call_scn(null_check = TRUE)}),
 tumour mode: \code{clones.tsv}, \code{assignments.tsv}, \code{clone_segments.tsv}, \code{clone_profiles.tsv.gz},
 \code{reference_pool.txt}; \code{regions.tsv}; \code{result.rds} (the object without scores and features), \code{params.yaml} (normal
-mode with \code{gain_rule: "auto"}: a comment on that line names the rule it resolved to, \code{null_fit$gain_rule_resolved}),
+mode with \code{gain_rule: "auto"}: a comment on that line names the rule it resolved to, \code{null_fit$resolved_gain_rule}),
 \code{summary.tsv} (\code{\link[=scphasedcn_summary]{scphasedcn_summary()}}) and \code{NOTES.md}. Optional: \code{scores.tsv.gz}, \code{features.tsv.gz},
 \code{session_info.txt}.
 The new files are first written into a temporary directory inside \code{out}; when all of them are written, the files

@@ -235,8 +235,8 @@ borrowed_stat = function(sc, idx, cls, pol, gate) {
 #'   n_events, n_null, n_null_called, n_null_events, null_per_1000, expected_false_calls (+ `_lo`, `_hi`),
 #'   expected_false_events (+ `_lo`, `_hi`), false_frac_calls, false_frac_events), `groups` (per calibration group:
 #'   class, stratum, n_null, p_floor = 1 / (n + 1), borrowed) and `info` (m, tail, tail_n, alpha, the gain gate;
-#'   `gain_rule`, the run's `null_fit$gain_rule`, when the window gain rule was applied; `gain_rule_resolved`, the
-#'   run's `null_fit$gain_rule_resolved`, when it ran with `gain_rule = "auto"`)
+#'   `gain_rule`, the run's `null_fit$gain_rule`, when the window gain rule was applied; `resolved_gain_rule`, the
+#'   run's `null_fit$resolved_gain_rule`, when it ran with `gain_rule = "auto"`)
 #' @export
 event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_gains = NULL, gain_min_dl = NULL,
                      gain_gate = NULL, gain_gate_q = NULL, alpha = 0.05) {
@@ -425,7 +425,7 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
               n_q_below = sum(ce$q < alpha, na.rm = TRUE), n_cell_events = nrow(ce), n_cell_events_null_cells = sum(ce$null_cell %in% TRUE),
               n_null_cells = length(nullc), p_floor_max = if (nrow(groups)) max(groups$p_floor) else NA_real_)
   if (!is.null(gw)) info$gain_rule = gw
-  if (!is.null(obj$null_fit$gain_rule_resolved)) info$gain_rule_resolved = obj$null_fit$gain_rule_resolved
+  if (!is.null(obj$null_fit$resolved_gain_rule)) info$resolved_gain_rule = obj$null_fit$resolved_gain_rule
   list(calls = out_calls[], events = ev[], expected_false = ef, groups = groups, info = info)
 }
 

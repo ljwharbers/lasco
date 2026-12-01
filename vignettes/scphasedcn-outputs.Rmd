@@ -47,7 +47,7 @@ both). `read_scphasedcn(out)` reads a written run back.
 | `level` | `cell`, `pool` or `clone` |
 | `source` | `cell` (the cell's own evidence), `inherited` (from its clone or pool) or `confirmed` (a clone call the cell's own evidence confirms) |
 | `reportable` | the call survives the nesting rules (e.g. a chromosome gain is not reported inside a stronger nested arm loss) |
-| `resolved` | normal mode, per cell: why `resolve_nested()` changed the row (NA = unchanged): `no_depth` (a chromosome / event gain without depth support), `nested <region> <state>` (a gain explained by a stronger nested loss / CN-LOH), `replaces <region> gain` (the nested call made reportable in its place); with `loh_label: "z"` (the default) also `label <old> > <new>` (an LOH row relabelled by depth, appended with `; ` to an earlier text); with the window gain rule also `window gain` (`window gain (was <state>)` when the row was called as another state), `no window gain` (a called gain that the rule does not confirm: not reportable) and `extent <arm>` (a chromosome window gain, or a tile across the arm boundary, reported at an arm's extent: not reportable); with `loh_label: "z"` also `label <old> > <new> (nested in <region>)` (a label taken from a larger LOH row of the cell, see [LOH labels](#loh-labels-normal-mode)) |
+| `resolved` | normal mode, per cell: why `resolve_nested()` changed the row (NA = unchanged): `no_depth` (a chromosome / event gain without depth support), `nested <region> <state>` (a gain explained by a stronger nested loss / CN-LOH), `replaces <region> gain` (the nested call made reportable in its place); with `loh_label: "z"` (the default) also `label <old> > <new>` (an LOH row relabelled by depth, appended with `; ` to an earlier text); with the window gain rule also `window gain` (`window gain (was <state>)` when the row was called as another state), `score gain, window support` (a chromosome gain of the combined score confirmed by the rule's second tier), `no window gain` (a called gain that neither tier confirms: not reportable) and `extent <arm>` (a chromosome window gain, or a tile across the arm boundary, reported at an arm's extent: not reportable); with `loh_label: "z"` also `label <old> > <new> (nested in <region>)` (a label taken from a larger LOH row of the cell, see [LOH labels](#loh-labels-normal-mode)) |
 | `gate_z`, `gate_thr` | normal mode with `gain_gate: "z"`: on the gated chromosome / event gains, the depth z and its threshold (the larger of the midpoint between neutral and the gain shift and the `gain_gate_q` quantile of the depth null); a gain has depth support when `gate_z > gate_thr`. With the default `gain_gate: "dl"` the gate is the sign of the gain depth log-likelihood ratio (z above the midpoint) and these columns are absent. With the window gain rule they hold the depth condition of that rule (at `gain_window_q`) on every row in its scope |
 | `wg`, `wg_f` | normal mode with the window gain rule (`gain_rule: "auto"`, the default, on features with the gain window columns, or `"window"`): on the rows in the rule's scope, the windowed gain LLR (the largest over the gain fractions) and the fraction that gives it; NA on other rows, absent under the score rule |
 | `label_z_dn`, `label_z_up` | normal mode with `loh_label: "z"` (the default): on the called per-cell loss / CN-LOH rows with allele votes, the depth bounds of their label (see [LOH labels](#loh-labels-normal-mode)); NA on other rows, absent with `loh_label: "score"` |
@@ -117,7 +117,25 @@ per-cell row of a chromosome, arm, 50 Mb or 20 Mb tile (autosomal, with allele v
 
 No empirical threshold is involved. Such a row becomes a called, reportable gain whatever its best state was
 (neutral rows are added to the calls; complete LOH with raised depth, called CN-LOH, becomes a gain with `config`
-`3:0`); a called gain in the rule's scope that does not pass is no longer reportable (`resolved` `no window gain`).
+`3:0`).
+
+A second tier confirms whole-chromosome gains that the combined score calls. The windowed LLR sums one mirrored LLR
+per window; at f 2/3 each window carries little information, so a 2:1 gain of a small chromosome (20-30 Mb, a few
+hundred votes) reaches a `wg` of only a few units even when the oriented allele term, with a correct population
+phase, calls it clearly. Score-called chromosome gains on real data, on the other hand, are mostly artefacts of the
+oriented term: on a normal control few of those that pass the depth bound had any windowed support. A chromosome row
+is therefore also a reportable gain (`resolved` `score gain, window support`) when all of
+
+- the combined score calls it a gain (best state gain, score above `max(thr, 0)`: the oriented allele term),
+- its depth z is above the same `gate_thr`, and
+- its `wg` is above `gain_window_min2` (5): weak orientation-free support, which an artefact of the oriented term does
+  not have.
+
+Two allelic witnesses (oriented and windowed) and the depth bound are needed; arms and tiles have no second tier (on
+real controls it would let many unsupported score calls through). `gain_window_min2: 15` (the value of
+`gain_window_min`) or `Inf` switches the tier off. A second-tier gain has the `config` of a window gain (the fraction
+of its `wg`, or `3:0` by its LOH window term).
+A called gain in the rule's scope that passes neither tier is no longer reportable (`resolved` `no window gain`).
 This replaces the reportable chromosome gains of the score rule and the depth gate of the nesting rule
 (`resolve_gains`, `gain_gate`) for them; with the window rule, arm, 50 Mb and 20 Mb gains are reportable per cell,
 through this rule only. chrX, depth-only rows and named events keep the score rule. Scores, thresholds, null cells and
@@ -127,7 +145,11 @@ The gain fractions are a parameter of the features, `win_f_gain` (default `[0.66
 of the fraction `a / (a + b)` of a copy-number configuration is taken as that exact fraction, so these are 2/3, 3/4
 and 0.8). `cell_features()` computes their columns with the windowed allele term, i.e. on chromosome-scale phasing
 (tumour mode does not compute them). Without them (block phasing, `win_allelic: false`, `win_f_gain: []`, or
-precomputed features built by an earlier version) `gain_rule: "auto"` uses the score rule, without a warning. The run
+precomputed features built by an earlier version) `gain_rule: "auto"` uses the score rule, without a warning; so it
+does when the features carry the columns but their orientation is not the chromosome-scale one (`win_allelic: true`
+forced on block phasing, where a 1 Mb x phase-set unit holds one or two molecules and the windowed term has almost
+no power). The orientation is the features' phasing record (`orientation` `chromosome`, the condition under which
+`win_allelic: "auto"` computes the windowed term), else their `orient` labels (`anchored`). The run
 notes say which rule ran and why (`per-cell gain rule "window" (gain_rule "auto": ...)`), the result records it in
 `null_fit$resolved_gain_rule` (requested, resolved rule, reason), and `params.yaml` keeps the requested `"auto"` with
 the resolved rule as a comment on that line. `gain_rule: "window"` asked for explicitly falls back the same way, with a
@@ -135,18 +157,19 @@ warning; with `win_f_gain: []` `call_scn()` then sets `[2/3, 0.75, 0.8]` itself 
 
 Under the null model of the windowed LLR, `P(W > t) <= exp(-t)` per fraction, so a null row passes with probability
 at most about `(1 - gain_window_q) x 3 x exp(-15)`; `event_fdr()` gives a window gain the p-value
-`(1 - gain_window_q) x min(1, 3 exp(-wg))`, and the 20 Mb rows then count among the tested rows. The model bound
+`(1 - gain_window_q) x min(1, 3 exp(-wg))`, and the 20 Mb rows then count among the tested rows. A second-tier gain
+is a call of the combined score: it keeps the conformal p-value of its score. The model bound
 assumes independent votes inside a window, which mild allelic skews of normal cells at gain fractions can break,
-so the realised rate on the null rows is reported as well: `false_calls.tsv` `n_window_gain` and
-`window_gain_per_1000` per class and depth stratum, `summary.tsv` `false_calls | <class>|window_gain_per_1000`, and
+so the realised rate on the null rows is reported as well: `false_calls.tsv` `n_window_gain` (either tier; of them
+`n_window_gain2` of the second tier) and `window_gain_per_1000` per class and depth stratum, `summary.tsv` `false_calls | <class>|window_gain_per_1000`, and
 the gain rows of `expected_false.tsv`. The null cells are selected on the combined scores, so a cell with a real gain
 that the scores do not call can be a null cell, and its window gains then count in these rates: on such data they are
-upper bounds that include real gains. The run notes count the window gains by class, the score-based gains the
-rule switched off and the chromosome gains reported at arm level (below). A window gain keeps its combined `score` and
+upper bounds that include real gains. The run notes count the window gains by class, the second-tier chromosome
+gains, the score-based gains the rule switched off and the chromosome gains reported at arm level (below). A window gain keeps its combined `score` and
 `thr`, so its `score` (and that of an event whose top region it is) can be below `thr`, even negative.
 
 Extent: a gain of one arm also passes on the whole chromosome row, and the event (the largest called region) would
-extend over the chromosome. A chromosome window gain is therefore not reportable (it stays called; `resolved` gets
+extend over the chromosome. A chromosome window gain (of either tier) is therefore not reportable (it stays called; `resolved` gets
 `extent <arm>`, e.g. `window gain; extent chr2q`) when exactly one of its two arm rows passes the rule and the other
 arm shows no gain: its z is not above its own bound of the depth condition, (with `loh_label: "z"`) it was not
 labelled gain by its z as an LOH row, and no passing 50 Mb / 20 Mb window gain lies within it. The passing arm then reports the gain, and passing 50 Mb / 20 Mb tiles

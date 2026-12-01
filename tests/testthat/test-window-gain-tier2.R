@@ -265,3 +265,31 @@ test_that("gain_window_min2: default 5 in the code and caller.yaml; Inf round-tr
   expect_error(caller_normal(data.table(), gain_window_min2 = -1), "gain_window_min2")
   expect_error(caller_normal(data.table(), gain_window_min2 = NA_real_), "gain_window_min2")
 })
+
+# ---- allelic mask: the gain columns keep the unmasked window rho ---------------------------------------------------
+
+test_that("update_allelic_features: wag columns of unmasked chromosomes are unchanged by a mask, masked rows change", {
+  skip_on_cran()
+  fe = wg_features()
+  ex = fe$atoms[chrom == "chr2" & start >= 40e6, atom]
+  fm = update_allelic_features(fe, ex)
+  gc = c("wag_f667", "wag_f750", "wag_f800")
+  expect_identical(fm$long[chrom != "chr2", gc, with = FALSE], fe$long[chrom != "chr2", gc, with = FALSE])
+  ch = fm$long[region == "chr2q", gc, with = FALSE] != fe$long[region == "chr2q", gc, with = FALSE]
+  expect_gt(mean(ch), 0.5)
+  # the gain columns use the first fit, the LOH columns the refitted rho (as before)
+  expect_identical(fm$win_allelic$rho_gain, fe$win_allelic$rho)
+  expect_false(identical(fm$win_allelic$rho, fe$win_allelic$rho))
+  expect_true(any(grepl("gain window columns at the unmasked window rho", fm$notes, fixed = TRUE)))
+  # a second re-aggregation keeps the first fit
+  fm2 = update_allelic_features(fm, ex)
+  expect_identical(fm2$win_allelic$rho_gain, fe$win_allelic$rho)
+  expect_identical(fm2$long[, gc, with = FALSE], fm$long[, gc, with = FALSE])
+  # features without a window rho record: the refitted rho, noted
+  fo = fe; fo$win_allelic = NULL
+  fx = update_allelic_features(fo, ex)
+  expect_null(fx$win_allelic$rho_gain)
+  expect_true(any(grepl("gain window columns at the refitted window rho", fx$notes, fixed = TRUE)))
+  expect_identical(fx$long$wal_f980, fm$long$wal_f980)
+  expect_error(window_allelic_features(fe$votes, fe$atoms, fe$regions, rho_gain = -1), "rho_gain")
+})

@@ -377,6 +377,12 @@ With `mask_allelic = TRUE` (overdispersion rule) and / or `mask_f0 = TRUE` (shar
 `call_scn()` selects null cells once, assesses every autosomal 5 Mb tile on their votes (`allelic_noisy_tiles()`), and
 leaves the votes of the masked tiles out of the allele features before calling (depth is untouched). The two rules can
 be used alone or together (the union is masked); the run notes give the number of tiles each rule masked.
+The windowed allele term is recomputed without the masked votes: its LOH columns (`wal_f*`) with the window
+overdispersion refitted on the remaining votes, its gain columns (`wag_f*`) with the overdispersion of the unmasked
+fit. `gain_window_min` and `gain_window_min2` are absolute LLR cuts on the scale of that unmasked fit, and the mask
+must not rescale them: the gain columns, and so the window gain verdicts, of chromosomes without a masked tile are
+those of the run without the mask. (Features without a record of their window overdispersion fall back to the refitted
+one, with a note.)
 `null_fit$allelic_mask` holds the per-tile table:
 
 | column | meaning |

@@ -187,14 +187,18 @@ window_units = function(votes, atoms, regions, size = 1e6) {
 #' @param rho NULL (fitted: [fit_bb_rho()] on the units with n >= 2 of the null regions, at most 2e6 seeded units) or
 #'   a value
 #' @param exclude_atoms NULL or atom ids whose votes are dropped (allelic mask)
+#' @param rho_gain NULL (the gain columns use `rho`, fitted or given) or the overdispersion of the gain columns
+#'   `wag_f<fff>` only ([update_allelic_features()] passes the unmasked fit, so that the absolute thresholds of the
+#'   window gain rule keep their scale under an allelic mask); the `wal_f<fff>` columns always use `rho`
 #' @return data.table `cell` (index), `region`, `n_win` (units with n >= 2), one `wal_f<fff>` column per fraction of
 #'   [win_f_grid()] ([win_col()]), then one `wag_f<fff>` column per fraction of [win_gain_grid()] (none with
 #'   `win_f_gain` empty);
 #'   regions without a unit of the cell are absent. Attributes: `rho`, `windows` (the
 #'   subwindows with their pooled `nA`, `n`, `f` and `masked`), `f_grid`, `regions` (the regions in scope), and
-#'   `f_gain` (the gain fractions) when they are set
+#'   `f_gain` (the gain fractions) when they are set (with `rho_gain` given also `rho_gain`)
 #' @export
-window_allelic_features = function(votes, atoms, regions, params = caller_defaults(), rho = NULL, exclude_atoms = NULL) {
+window_allelic_features = function(votes, atoms, regions, params = caller_defaults(), rho = NULL, exclude_atoms = NULL,
+                                   rho_gain = NULL) {
   regions = as.data.table(regions)
   if ("allelic_ok" %in% names(regions)) regions = regions[allelic_ok %in% TRUE]
   chroms = c(AUTOSOMES_CALLER, if (isTRUE(params$win_chrx)) "chrX")
@@ -203,9 +207,12 @@ window_allelic_features = function(votes, atoms, regions, params = caller_defaul
   cols = win_col(fg)
   gg = win_gain_grid(params)                      # opt-in gain fractions: own columns (wag_f<fff>), same units / rho / mask
   gcols = win_gain_col(gg)
+  if (!is.null(rho_gain) && (!is.numeric(rho_gain) || length(rho_gain) != 1 || is.na(rho_gain) || rho_gain < 0))
+    stop("window_allelic_features: rho_gain must be NULL or one number >= 0")
   finish = function(o, rho, w = NULL) {
     setattr(o, "rho", rho); setattr(o, "windows", w); setattr(o, "f_grid", fg); setattr(o, "regions", regions$region)
     if (length(gg)) setattr(o, "f_gain", gg)
+    if (length(gg) && !is.null(rho_gain)) setattr(o, "rho_gain", rho_gain)
     o[]
   }
   empty = function() {
@@ -238,7 +245,10 @@ window_allelic_features = function(votes, atoms, regions, params = caller_defaul
   }
   if (!nrow(u) || is.na(rho)) return(finish(empty(), rho, w))
   eps = params$eps
-  L = vapply(c(fg, gg), function(f) mirrored_llr(u$nA, u$n, f, rho, eps), numeric(nrow(u)))
+  # the gain fractions at rho_gain when given (the allelic mask keeps the unmasked rho for them), else at rho
+  rg = rho_gain %||% rho
+  fr = c(fg, gg); rr = c(rep(rho, length(fg)), rep(rg, length(gg)))
+  L = vapply(seq_along(fr), function(i) mirrored_llr(u$nA, u$n, fr[i], rr[i], eps), numeric(nrow(u)))
   if (!is.matrix(L)) L = matrix(L, nrow = nrow(u))
   colnames(L) = c(cols, gcols)
   out = lapply(sort(unique(map$layer)), function(l) {

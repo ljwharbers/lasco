@@ -30,5 +30,11 @@ the features' own orientation (\code{features$phasing["orientation"]}). The dept
 allele columns (\code{\link[=window_allelic_features]{window_allelic_features()}}), when the features have them, are recomputed without the same atoms,
 with the gain columns \verb{wag_f<fff>} the features already carry (none when they carry none, e.g. features built by an
 earlier version or with \code{win_f_gain} empty: \code{params$win_f_gain} is not used, so a re-aggregation never adds or
-drops columns, and the gain rule \code{"auto"} of \code{\link[=caller_normal]{caller_normal()}} resolves as it would without it).
+drops columns, and the gain rule \code{"auto"} of \code{\link[=caller_normal]{caller_normal()}} resolves as it would without it). The \verb{wal_f<fff>}
+columns use the window rho refitted without the masked atoms; the gain columns keep the window rho of the
+features' own unmasked fit (\code{features$win_allelic$rho}, or \code{rho_gain} of an object re-aggregated before), because
+\code{gain_window_min} / \code{gain_window_min2} of \code{\link[=caller_normal]{caller_normal()}} are absolute LLR cuts on that scale and the mask must not
+rescale them: the gain columns of rows without a masked atom are then those of the unmasked features. Features
+without a window rho record fall back to the refitted rho (noted). The object's \code{win_allelic} then also holds
+\code{rho_gain}.
 }

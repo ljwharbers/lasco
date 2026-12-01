@@ -1121,7 +1121,13 @@ cell_features = function(dir, cells = NULL, cell_meta = NULL, method = c("cellty
 #' allele columns ([window_allelic_features()]), when the features have them, are recomputed without the same atoms,
 #' with the gain columns `wag_f<fff>` the features already carry (none when they carry none, e.g. features built by an
 #' earlier version or with `win_f_gain` empty: `params$win_f_gain` is not used, so a re-aggregation never adds or
-#' drops columns, and the gain rule `"auto"` of [caller_normal()] resolves as it would without it).
+#' drops columns, and the gain rule `"auto"` of [caller_normal()] resolves as it would without it). The `wal_f<fff>`
+#' columns use the window rho refitted without the masked atoms; the gain columns keep the window rho of the
+#' features' own unmasked fit (`features$win_allelic$rho`, or `rho_gain` of an object re-aggregated before), because
+#' `gain_window_min` / `gain_window_min2` of [caller_normal()] are absolute LLR cuts on that scale and the mask must not
+#' rescale them: the gain columns of rows without a masked atom are then those of the unmasked features. Features
+#' without a window rho record fall back to the refitted rho (noted). The object's `win_allelic` then also holds
+#' `rho_gain`.
 #' @param features `scn_features` ([cell_features()]) with `votes` and `atoms`
 #' @param exclude_atoms atom ids to leave out
 #' @param groups pseudobulk groups of the block orientation (as in [cell_features()]; NULL in normal mode)
@@ -1151,16 +1157,26 @@ update_allelic_features = function(features, exclude_atoms, groups = NULL, param
     pw = params
     gc_ = grep("^wag_f[0-9]+$", names(long), value = TRUE)
     pw$win_f_gain = if (length(gc_)) features$win_allelic$f_gain %||% gain_col_fraction(gc_) else numeric()
-    wa = window_allelic_features(features$votes, features$atoms, ra, params = pw, exclude_atoms = exclude_atoms)
+    # the gain columns keep the window rho of the unmasked (first) fit: the thresholds of the window gain rule are
+    # absolute LLR cuts on its scale, which the mask must not rescale (a re-aggregated object carries it as rho_gain;
+    # features without a window rho record fall back to the refitted rho)
+    rg = if (length(gc_)) features$win_allelic$rho_gain %||% features$win_allelic$rho else NULL
+    if (!is.null(rg) && (length(rg) != 1 || !is.numeric(rg) || is.na(rg))) rg = NULL
+    wa = window_allelic_features(features$votes, features$atoms, ra, params = pw, exclude_atoms = exclude_atoms, rho_gain = rg)
     drop_window_columns(long)
     add_window_columns(long, wa, cells)
     features$win_allelic = list(rho = attr(wa, "rho"), f_grid = attr(wa, "f_grid"), windows = attr(wa, "windows"),
                                 note = win_allelic_note(wa, pw))
     if (length(attr(wa, "f_gain"))) features$win_allelic$f_gain = attr(wa, "f_gain")
-  }
+    if (!is.null(rg)) features$win_allelic$rho_gain = rg
+    gain_note = if (!length(gc_)) NULL else if (!is.null(rg))
+      sprintf("gain window columns at the unmasked window rho %.4g (the refitted %.4g is used for the other window columns)", rg, attr(wa, "rho")) else
+      "gain window columns at the refitted window rho (the features hold no window rho of their own fit)"
+  } else gain_note = NULL
   setkeyv(long, c("cell", "region"))
   features$long = long
-  features$notes = c(features$notes, sprintf("allele features re-aggregated without %d masked atoms", length(exclude_atoms)))
+  features$notes = c(features$notes, sprintf("allele features re-aggregated without %d masked atoms%s", length(exclude_atoms),
+                                             if (is.null(gain_note)) "" else paste0("; ", gain_note)))
   features
 }
 

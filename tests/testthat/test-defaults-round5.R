@@ -15,6 +15,7 @@ test_that("the defaults: depth LOH labels at 0.80, gain rule auto, gain fraction
   expect_identical(f$gain_rule, "auto")
   expect_identical(f$gain_window_q, 0.99)
   expect_identical(f$gain_window_min, 15)
+  expect_identical(f$gain_window_min2, 5)
   expect_identical(f$gain_gate, "dl")
   expect_identical(caller_defaults()$win_f_gain, c(0.667, 0.75, 0.8))
   expect_identical(win_gain_grid(caller_defaults()), c(2 / 3, 0.75, 0.8))

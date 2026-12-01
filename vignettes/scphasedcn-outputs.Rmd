@@ -47,7 +47,7 @@ both). `read_scphasedcn(out)` reads a written run back.
 | `level` | `cell`, `pool` or `clone` |
 | `source` | `cell` (the cell's own evidence), `inherited` (from its clone or pool) or `confirmed` (a clone call the cell's own evidence confirms) |
 | `reportable` | the call survives the nesting rules (e.g. a chromosome gain is not reported inside a stronger nested arm loss) |
-| `resolved` | normal mode, per cell: why `resolve_nested()` changed the row (NA = unchanged): `no_depth` (a chromosome / event gain without depth support), `nested <region> <state>` (a gain explained by a stronger nested loss / CN-LOH), `replaces <region> gain` (the nested call made reportable in its place); with `loh_label: "z"` also `label <old> > <new>` (an LOH row relabelled by depth, appended with `; ` to an earlier text); with `gain_rule: "window"` also `window gain` (`window gain (was <state>)` when the row was called as another state) and `no window gain` (a called gain that the rule does not confirm: not reportable) |
+| `resolved` | normal mode, per cell: why `resolve_nested()` changed the row (NA = unchanged): `no_depth` (a chromosome / event gain without depth support), `nested <region> <state>` (a gain explained by a stronger nested loss / CN-LOH), `replaces <region> gain` (the nested call made reportable in its place); with `loh_label: "z"` also `label <old> > <new>` (an LOH row relabelled by depth, appended with `; ` to an earlier text); with `gain_rule: "window"` also `window gain` (`window gain (was <state>)` when the row was called as another state), `no window gain` (a called gain that the rule does not confirm: not reportable) and `extent <arm>` (a chromosome window gain, or a tile across the arm boundary, reported at an arm's extent: not reportable); with `loh_label: "z"` also `label <old> > <new> (nested in <region>)` (a label taken from a larger LOH row of the cell, see [LOH labels](#loh-labels-normal-mode-opt-in)) |
 | `gate_z`, `gate_thr` | normal mode with `gain_gate: "z"`: on the gated chromosome / event gains, the depth z and its threshold (the larger of the midpoint between neutral and the gain shift and the `gain_gate_q` quantile of the depth null); a gain has depth support when `gate_z > gate_thr`. With the default `gain_gate: "dl"` the gate is the sign of the gain depth log-likelihood ratio (z above the midpoint) and these columns are absent. With `gain_rule: "window"` they hold the depth condition of that rule (at `gain_window_q`) on every row in its scope |
 | `wg`, `wg_f` | normal mode with `gain_rule: "window"` (opt-in): on the rows in the rule's scope, the windowed gain LLR (the largest over the gain fractions) and the fraction that gives it; NA on other rows, absent by default |
 | `label_z_dn`, `label_z_up` | normal mode with `loh_label: "z"` (opt-in): on the called per-cell loss / CN-LOH rows with allele votes, the depth bounds of their label (see [LOH labels](#loh-labels-normal-mode-opt-in)); NA on other rows, absent by default |
@@ -78,8 +78,24 @@ relabelled arm or 50 Mb gain stays reportable). Labels, events (grouped by label
 expected false calls / events follow the new labels. It works per cell: pooled calls keep their labels, and
 depth-only regions (male chrX / chrY) and rows without votes are not relabelled. About `1 - loh_label_q` of true CN-LOH
 rows are labelled gain by chance; on the other side, a true loss whose z is not below `label_z_dn` (a cell with a large
-null spread, e.g. a highly aneuploid cell, or a weak depth contrast) is labelled CN-LOH. Nested rows of one event are labelled separately, so a chromosome and its arm can
-end up with different labels (two events). The run notes count the relabelled rows per direction.
+null spread, e.g. a highly aneuploid cell, or a weak depth contrast) is labelled CN-LOH. The run notes count the
+relabelled rows per direction.
+
+Each row is labelled on its own z, so the nested rows of one event could disagree: the z of a small region is noisier
+and, for regions picked for their allelic signal, biased upwards, so under a chromosome-wide CN-LOH some 20 Mb tiles
+would be labelled gain and one event reported as several. The last label step therefore lets nested rows inherit
+(`inherit_loh_label()`). The LOH family is the called per-cell rows of chromosomes, arms, 50 Mb and 20 Mb tiles whose
+label and `config` are `loss` 1:0, `cnloh` 2:0 or `gain` 3:0 (a relabelled LOH row, or a window gain with complete
+LOH). Per cell and chromosome, from the largest row down, a family row that lies within a larger called, reportable
+family row (nested as for the events: coordinates contained, a row without coordinates only in its chromosome) takes
+the label and `config` of the smallest such row, which was decided before it. The exception is a decisive
+sub-event: an arm or 50 Mb row whose own label is loss or gain and whose z passes the bound of that label at the
+stricter null quantile 0.99 (an arm loss within a chromosome-wide CN-LOH) keeps its label, and the tiles within it
+follow it. A 20 Mb row always inherits. `resolved` gets `label <old> > <new> (nested in <region>)`; a row relabelled
+by its own z and changed back carries both texts. Scores, `called` and `reportable` stay as they are, so the events
+then carry one label per event. A run note counts the inherited labels and the decisive rows kept. Because the
+larger row decides, a chromosome labelled gain by chance (about `1 - loh_label_q` of null-depth CN-LOH chromosomes)
+passes that label to its arms and tiles: the event is one gain instead of a CN-LOH with some gain tiles.
 
 ## Per-cell gains by depth and the windowed allele term (normal mode, opt-in)
 
@@ -117,14 +133,26 @@ so the realised rate on the null rows is reported as well: `false_calls.tsv` `n_
 `window_gain_per_1000` per class and depth stratum, `summary.tsv` `false_calls | <class>|window_gain_per_1000`, and
 the gain rows of `expected_false.tsv`. The null cells are selected on the default scores, so a cell with a real gain
 that the scores do not call can be a null cell, and its window gains then count in these rates: on such data they are
-upper bounds that include real gains. The run notes count the window gains by class and the score-based gains the
-rule switched off. A window gain keeps its combined `score` and `thr`, so its `score` (and that of an event whose
-top region it is) can be below `thr`, even negative.
+upper bounds that include real gains. The run notes count the window gains by class, the score-based gains the
+rule switched off and the chromosome gains reported at arm level (below). A window gain keeps its combined `score` and
+`thr`, so its `score` (and that of an event whose top region it is) can be below `thr`, even negative.
+
+Extent: a gain of one arm also passes on the whole chromosome row, and the event (the largest called region) would
+extend over the chromosome. A chromosome window gain is therefore not reportable (it stays called; `resolved` gets
+`extent <arm>`, e.g. `window gain; extent chr2q`) when exactly one of its two arm rows passes the rule and the other
+arm carries no depth gain: its z is not above its own bound of the depth condition, and (with `loh_label: "z"`) it
+was not labelled gain by its z as an LOH row. The passing arm then reports the gain, and passing 50 Mb / 20 Mb tiles
+across the arm boundary (overlapping the arm, not within it) are switched off with the chromosome, so the gain is one
+event. When the other arm carries a depth gain but fails only the allele condition (e.g. few votes), or has no usable
+row (an acrocentric or ineligible p arm), the chromosome stays reportable. The step (`window_gain_extent()`) runs
+after the LOH labels and before the label inheritance, which takes labels only from reportable rows and changes no
+`reportable` flag, so neither undoes the other. A chromosome reported at arm level has `p = 1` in `event_fdr()`, as
+any row that is not reportable. The rule is not applied between an arm and its 50 Mb tiles, which are not aligned
+with the arms.
 
 Limits: the rule needs chromosome-scale phasing (without the windowed term there are no gain columns); its recall is
 limited by the per-cell depth noise (the depth condition) and, for 2:1 gains of a few tens of Mb, by the votes per
-window; and a gain of one arm can also pass on the whole chromosome row, so the event (the largest called region) can
-extend over the chromosome.
+window.
 
 ## Windowed allele term (normal mode)
 

@@ -178,8 +178,8 @@ Order of the per-cell steps (each opt-in step only with its option): \code{\link
 (\code{\link[=window_gain_extent]{window_gain_extent()}}: after the LOH labels, so that an arm labelled gain by its z counts as carrying the gain),
 the configurations (\code{label_config()}) and the label inheritance (\code{\link[=inherit_loh_label]{inherit_loh_label()}}). The inheritance changes
 no \code{reportable} flag and its parents must be reportable, so a chromosome gain reported at arm level passes no label
-on and the inheritance cannot undo the extent rule; the extent rule changes no label. Every step decides per cell
-x chromosome on sorted rows, so the result does not depend on the row order.
+on and the inheritance cannot undo the extent rule; the extent rule changes no label. The extent rule and the
+inheritance decide per cell x chromosome on sorted rows, so their result does not depend on the row order.
 
 Per-cell gains (\code{gain_rule}): by default (\code{"score"}) a per-cell gain is a row whose best-scoring state is gain and
 whose combined score passes its threshold; on chromosome-scale phasing the oriented allele term of a large gain is
@@ -191,7 +191,7 @@ decided after \code{\link[=resolve_nested]{resolve_nested()}} by \code{\link[=re
 and the \code{gain_window_q} quantile of the depth null and the windowed gain LLR exceeds \code{gain_window_min}. Passing
 rows are called, reportable gains (also rows whose best state was neutral, loss or CN-LOH); called gains in scope
 that do not pass are no longer reportable. A chromosome window gain with exactly one passing arm, whose other arm
-carries no depth gain, is reported at the arm's extent (\code{\link[=window_gain_extent]{window_gain_extent()}}: the chromosome row stays called,
+shows no gain, is reported at the arm's extent (\code{\link[=window_gain_extent]{window_gain_extent()}}: the chromosome row stays called,
 not reportable; the run note counts them). Scores, thresholds, null cells and pools are not changed; chrX,
 depth-only rows and named events keep the score rule. The calls then carry \code{wg}, \code{wg_f}, \code{gate_z}, \code{gate_thr} and
 \code{config} (as with \code{loh_label = "z"}; a window gain is \code{3:0} when its LOH window term is above \code{win_min}, else the

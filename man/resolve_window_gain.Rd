@@ -74,7 +74,7 @@ can be negative);
 \code{"no window gain"}); it stays called, so the tables show it. This replaces the reportable chromosome gains of
 the default rule and the depth gate of \code{\link[=resolve_nested]{resolve_nested()}} for them;
 \item (in \code{\link[=caller_normal]{caller_normal()}}, a later step) a chromosome window gain with exactly one passing arm whose other arm
-carries no depth gain is reported at the arm's extent (\code{\link[=window_gain_extent]{window_gain_extent()}});
+shows no gain is reported at the arm's extent (\code{\link[=window_gain_extent]{window_gain_extent()}});
 \item every row in scope gets \code{wg} (Wg), \code{wg_f} (the fraction that gives it), \code{gate_z} and \code{gate_thr} (the z and the
 bound of condition 1); a window gain gets \code{config}: \code{"3:0"} when the row's LOH window term at \code{1 - eps}
 (\code{wal_f980}) is above \code{params$win_min} or it was called loss / CN-LOH, else the configuration of \code{wg_f}

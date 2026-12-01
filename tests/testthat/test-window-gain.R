@@ -220,12 +220,14 @@ test_that("the window run is the default run with the step applied; with loh_lab
   fe = wg_features(); r0 = wg_default(); rw = wg_window()
   st = caller_states("normal")
   c1 = resolve_window_gain(r0$calls, rw$scores, q = 0.99, w = 15, tpar = r0$null_fit$tpar, params = r0$params, regions = r0$regions)
-  expect_identical(rw$calls, label_config(window_gain_extent(c1, rw$scores, tpar = r0$null_fit$tpar, params = r0$params), rw$scores, st,
+  expect_identical(rw$calls, label_config(window_gain_extent(c1, rw$scores, tpar = r0$null_fit$tpar, params = r0$params,
+                                                             regions = r0$regions), rw$scores, st,
                                           "max", r0$params))
   rb = wg_run(fe, gain_rule = "window", loh_label = "z")
   expect_identical(rb$scores, rw$scores)
   ref = inherit_loh_label(label_config(window_gain_extent(resolve_loh_label(c1, rw$scores, tpar = r0$null_fit$tpar, params = r0$params),
-                                                          rw$scores, tpar = r0$null_fit$tpar, params = r0$params), rw$scores, st, "max",
+                                                          rw$scores, tpar = r0$null_fit$tpar, params = r0$params, regions = r0$regions),
+                                       rw$scores, st, "max",
                                        r0$params), rw$scores, tpar = r0$null_fit$tpar, params = r0$params, regions = r0$regions)
   expect_identical(rb$calls, ref)
   expect_identical(rb$events, consolidate_calls(ref, r0$regions))

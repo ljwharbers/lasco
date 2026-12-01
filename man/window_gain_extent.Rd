@@ -10,7 +10,8 @@ window_gain_extent(
   q = 0.99,
   w = 15,
   tpar = NULL,
-  params = caller_defaults()
+  params = caller_defaults(),
+  regions = NULL
 )
 }
 \arguments{
@@ -24,6 +25,8 @@ window_gain_extent(
 \item{tpar}{Student-t fits per class x stratum (\code{\link[=fit_depth_null]{fit_depth_null()}}, completed as in \code{\link[=caller_normal]{caller_normal()}}); NULL = N(0, 1)}
 
 \item{params}{\code{\link[=caller_defaults]{caller_defaults()}} (\code{shifts}, \code{sd_floor})}
+
+\item{regions}{optional regions table for the coordinates of an arm that is not in the calls}
 }
 \value{
 \code{calls} with \code{reportable} and \code{resolved} updated on the rows reported at an arm's extent
@@ -39,8 +42,9 @@ depth gain, the chromosome row is not reportable (it stays called; \code{resolve
 gain when its z is above its own bound of the depth condition at \code{q} (\code{up} of \code{depth_null_bounds()}, as the window
 rule) or when its called LOH row was labelled gain by its z (\code{\link[=resolve_loh_label]{resolve_loh_label()}}, \code{label_z_up} set: complete LOH
 with raised depth, e.g. both arms of a 3:0 chromosome). When the other arm carries a depth gain (it fails only the
-allele condition, e.g. few votes) or has no usable row (an acrocentric or ineligible p arm, NA z), the chromosome
-row stays reportable.
+allele condition, e.g. few votes), has no usable row (an acrocentric or ineligible p arm, NA z) or holds a passing
+50 Mb / 20 Mb window gain within it (the gain extends into it; rows with coordinates), the chromosome row stays
+reportable.
 }
 \details{
 With the chromosome row, the passing window gains of the chromosome that overlap the passing arm without lying

@@ -1667,7 +1667,7 @@ inherit_label_note = function(calls, q, n_kept) {
 #'     `"no window gain"`); it stays called, so the tables show it. This replaces the reportable chromosome gains of
 #'     the default rule and the depth gate of [resolve_nested()] for them;
 #'   * (in [caller_normal()], a later step) a chromosome window gain with exactly one passing arm whose other arm
-#'     carries no depth gain is reported at the arm's extent ([window_gain_extent()]);
+#'     shows no gain is reported at the arm's extent ([window_gain_extent()]);
 #'   * every row in scope gets `wg` (Wg), `wg_f` (the fraction that gives it), `gate_z` and `gate_thr` (the z and the
 #'     bound of condition 1); a window gain gets `config`: `"3:0"` when the row's LOH window term at `1 - eps`
 #'     (`wal_f980`) is above `params$win_min` or it was called loss / CN-LOH, else the configuration of `wg_f`
@@ -1757,8 +1757,9 @@ resolve_window_gain = function(calls, scores, q = 0.99, w = 15, tpar = NULL, par
 #' gain when its z is above its own bound of the depth condition at `q` (`up` of `depth_null_bounds()`, as the window
 #' rule) or when its called LOH row was labelled gain by its z ([resolve_loh_label()], `label_z_up` set: complete LOH
 #' with raised depth, e.g. both arms of a 3:0 chromosome). When the other arm carries a depth gain (it fails only the
-#' allele condition, e.g. few votes) or has no usable row (an acrocentric or ineligible p arm, NA z), the chromosome
-#' row stays reportable.
+#' allele condition, e.g. few votes), has no usable row (an acrocentric or ineligible p arm, NA z) or holds a passing
+#' 50 Mb / 20 Mb window gain within it (the gain extends into it; rows with coordinates), the chromosome row stays
+#' reportable.
 #'
 #' With the chromosome row, the passing window gains of the chromosome that overlap the passing arm without lying
 #' within it (50 Mb / 20 Mb tiles across the arm boundary; rows with coordinates) are switched off the same way, so
@@ -1770,9 +1771,10 @@ resolve_window_gain = function(calls, scores, q = 0.99, w = 15, tpar = NULL, par
 #' @param q,w the window rule's null quantile and windowed LLR threshold ([resolve_window_gain()])
 #' @param tpar Student-t fits per class x stratum ([fit_depth_null()], completed as in [caller_normal()]); NULL = N(0, 1)
 #' @param params [caller_defaults()] (`shifts`, `sd_floor`)
+#' @param regions optional regions table for the coordinates of an arm that is not in the calls
 #' @return `calls` with `reportable` and `resolved` updated on the rows reported at an arm's extent
 #' @keywords internal
-window_gain_extent = function(calls, scores, q = 0.99, w = 15, tpar = NULL, params = caller_defaults()) {
+window_gain_extent = function(calls, scores, q = 0.99, w = 15, tpar = NULL, params = caller_defaults(), regions = NULL) {
   x = copy(as.data.table(calls))
   if (!nrow(x)) return(x[])
   if (!"resolved" %in% names(x)) x[, resolved := NA_character_]
@@ -1798,9 +1800,25 @@ window_gain_extent = function(calls, scores, q = 0.99, w = 15, tpar = NULL, para
   a = data.table(g = key(sc$cell[ar], sch[ar]), region = sc$region[ar], pass = wpass[ar],
                  depth = (b$z > b$up) %in% TRUE | zlab, usable = !is.na(b$z) & !is.na(b$up))
   # one passing arm, and the other arm usable and without a depth gain
-  s = a[, .(n = .N, n_pass = sum(pass), arm = region[pass][1], other_ok = all(usable[!pass]) & !any(depth[!pass])), by = g]
+  s = a[, .(n = .N, n_pass = sum(pass), arm = region[pass][1], other = region[!pass][1],
+            other_ok = all(usable[!pass]) & !any(depth[!pass])), by = g]
   s = s[n == 2L & n_pass == 1L & other_ok == TRUE]
   if (!nrow(s)) return(x[])
+  # a passing window gain (50 Mb / 20 Mb tile) lying within the other arm is evidence that the gain extends into it:
+  # the chromosome stays reportable (rows with coordinates; the arm's from the calls, else from `regions`)
+  pt = which(pass & x$class %in% c("50Mb", "20Mb") & key(x$cell, x$chrom) %in% s$g & !is.na(x$start) & !is.na(x$end))
+  if (length(pt)) {
+    oth = s$other[match(key(x$cell[pt], x$chrom[pt]), s$g)]
+    ko = match(key(x$cell[pt], oth), xk)
+    os = as.numeric(x$start[ko]); oe = as.numeric(x$end[ko])
+    if (!is.null(regions)) {
+      rg = as.data.table(regions); kr = match(oth, rg$region)
+      os = fifelse(is.na(os), as.numeric(rg$start[kr]), os); oe = fifelse(is.na(oe), as.numeric(rg$end[kr]), oe)
+    }
+    inside = !is.na(os) & !is.na(oe) & x$start[pt] >= os & x$end[pt] <= oe
+    s = s[!g %in% key(x$cell[pt], x$chrom[pt])[inside]]
+    if (!nrow(s)) return(x[])
+  }
   red = cp[key(x$cell[cp], x$chrom[cp]) %in% s$g]
   arm = s$arm[match(key(x$cell[red], x$chrom[red]), s$g)]
   # passing tiles of the chromosome across the passing arm's boundary (overlapping it, not within it)
@@ -1818,6 +1836,7 @@ window_gain_extent = function(calls, scores, q = 0.99, w = 15, tpar = NULL, para
   set(x, i = red, j = "resolved", value = fifelse(is.na(x$resolved[red]), txt, paste(x$resolved[red], txt, sep = "; ")))
   x[]
 }
+utils::globalVariables(c("g", "n_pass", "other_ok", "usable", "depth", "other"))
 utils::globalVariables(c("wg", "wg_f", "window_gain", "s_comb", "thr_s_comb"))
 
 # The two conditions of resolve_window_gain() per row of the scored table `sc`: scope (eligible, class chrom / arm /
@@ -1870,7 +1889,7 @@ window_gain_note = function(before, after, q, w, fr) {
   sprintf(paste("per-cell gains by the window rule (gain_rule \"window\": z above the larger of the gain midpoint and the %g",
                 "null quantile, and the windowed gain LLR over f %s above %g): %d window gains%s; %d reportable",
                 "score-based gains switched off; %d chromosome window gains reported at arm level (one arm passes, the",
-                "other arm carries no depth gain; with them %d tiles across the arm boundary)"),
+                "other arm shows no gain; with them %d tiles across the arm boundary)"),
           q, paste(round(fr, 3), collapse = "/"), w, nrow(wgain),
           if (nrow(bys)) paste0(" (", paste(sprintf("%s %d", bys$class, bys$N), collapse = ", "), ")") else "",
           sum(!kk(rb) %in% kk(ra)), nt("chrom"), sum(ne$N) - nt("chrom"))
@@ -2440,8 +2459,8 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #' ([window_gain_extent()]: after the LOH labels, so that an arm labelled gain by its z counts as carrying the gain),
 #' the configurations (`label_config()`) and the label inheritance ([inherit_loh_label()]). The inheritance changes
 #' no `reportable` flag and its parents must be reportable, so a chromosome gain reported at arm level passes no label
-#' on and the inheritance cannot undo the extent rule; the extent rule changes no label. Every step decides per cell
-#' x chromosome on sorted rows, so the result does not depend on the row order.
+#' on and the inheritance cannot undo the extent rule; the extent rule changes no label. The extent rule and the
+#' inheritance decide per cell x chromosome on sorted rows, so their result does not depend on the row order.
 #'
 #' Per-cell gains (`gain_rule`): by default (`"score"`) a per-cell gain is a row whose best-scoring state is gain and
 #' whose combined score passes its threshold; on chromosome-scale phasing the oriented allele term of a large gain is
@@ -2453,7 +2472,7 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #' and the `gain_window_q` quantile of the depth null and the windowed gain LLR exceeds `gain_window_min`. Passing
 #' rows are called, reportable gains (also rows whose best state was neutral, loss or CN-LOH); called gains in scope
 #' that do not pass are no longer reportable. A chromosome window gain with exactly one passing arm, whose other arm
-#' carries no depth gain, is reported at the arm's extent ([window_gain_extent()]: the chromosome row stays called,
+#' shows no gain, is reported at the arm's extent ([window_gain_extent()]: the chromosome row stays called,
 #' not reportable; the run note counts them). Scores, thresholds, null cells and pools are not changed; chrX,
 #' depth-only rows and named events keep the score rule. The calls then carry `wg`, `wg_f`, `gate_z`, `gate_thr` and
 #' `config` (as with `loh_label = "z"`; a window gain is `3:0` when its LOH window term is above `win_min`, else the
@@ -2698,7 +2717,8 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
   # window gain rule: chromosome gains with one passing arm reported at the arm's extent (after the LOH labels, which
   # can show a depth gain of the other arm)
   if (gain_win) {
-    calls = window_gain_extent(calls, sc, q = gain_window_q, w = gain_window_min, tpar = tpar, params = params)
+    calls = window_gain_extent(calls, sc, q = gain_window_q, w = gain_window_min, tpar = tpar, params = params,
+                               regions = regions)
     gain_note = window_gain_note(pre, calls, gain_window_q, gain_window_min, gf)
   }
   if (loh_label == "z" || gain_win) calls = label_config(calls, sc, states, if (has_win) win_score else "none", params)

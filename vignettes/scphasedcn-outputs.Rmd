@@ -140,8 +140,8 @@ rule switched off and the chromosome gains reported at arm level (below). A wind
 Extent: a gain of one arm also passes on the whole chromosome row, and the event (the largest called region) would
 extend over the chromosome. A chromosome window gain is therefore not reportable (it stays called; `resolved` gets
 `extent <arm>`, e.g. `window gain; extent chr2q`) when exactly one of its two arm rows passes the rule and the other
-arm carries no depth gain: its z is not above its own bound of the depth condition, and (with `loh_label: "z"`) it
-was not labelled gain by its z as an LOH row. The passing arm then reports the gain, and passing 50 Mb / 20 Mb tiles
+arm shows no gain: its z is not above its own bound of the depth condition, (with `loh_label: "z"`) it was not
+labelled gain by its z as an LOH row, and no passing 50 Mb / 20 Mb window gain lies within it. The passing arm then reports the gain, and passing 50 Mb / 20 Mb tiles
 across the arm boundary (overlapping the arm, not within it) are switched off with the chromosome, so the gain is one
 event. When the other arm carries a depth gain but fails only the allele condition (e.g. few votes), or has no usable
 row (an acrocentric or ineligible p arm), the chromosome stays reportable. The step (`window_gain_extent()`) runs

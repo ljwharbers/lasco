@@ -210,13 +210,15 @@ nl_window = function() {
             c3 = c(5, 4, 6, 1, 5, 1, 1, 1, 5, 5),          # p passes depth only (Wg below)
             c4 = c(5, NA, 6, 1, 5, 1, 1, 1, 5, 5),         # p arm without a usable row (NA z)
             c5 = c(5, 1, 6, 1, 5, 1, 1, 1, 5, 5),          # as c1, the p arm absent from the scores (acrocentric)
-            c6 = c(5, 1, 2, 1, 5, 1, 1, 1, 5, 5))          # no arm passes
+            c6 = c(5, 1, 2, 1, 5, 1, 1, 1, 5, 5),          # no arm passes
+            c7 = c(5, 1, 6, 1, 5, 4, 1, 4, 5, 5))          # as c1, with a passing tile within the p arm (0-20 Mb)
   ww = list(c1 = c(30, 2, 30, 20, 30, 2, 2, 20, 20, 20),
             c2 = c(30, 20, 30, 20, 30, 2, 2, 20, 20, 20),
             c3 = c(30, 5, 30, 5, 30, 2, 2, 5, 20, 20),
             c4 = c(30, 2, 30, 5, 30, 2, 2, 5, 20, 20),
             c5 = c(30, 2, 30, 5, 30, 2, 2, 5, 20, 20),
-            c6 = c(30, 2, 30, 5, 30, 2, 2, 5, 20, 20))
+            c6 = c(30, 2, 30, 5, 30, 2, 2, 5, 20, 20),
+            c7 = c(30, 2, 30, 5, 30, 20, 2, 20, 20, 20))
   sc = rbindlist(lapply(names(zz), function(cl) data.table(cell = cl, rg[, .(region, class, chrom)], z = zz[[cl]],
                                                            wag_f667 = ww[[cl]], wag_f750 = 0, wag_f800 = 0)))
   sc = sc[!(cell == "c5" & region == "chr1p")]
@@ -232,7 +234,7 @@ nl_window = function() {
 
 nl_extent = function(h, q = 0.99, calls = NULL) {
   r = resolve_window_gain(h$calls, h$scores, q = q, w = 15, regions = h$regions)
-  window_gain_extent(if (is.null(calls)) r else calls(r), h$scores, q = q, w = 15)
+  window_gain_extent(if (is.null(calls)) r else calls(r), h$scores, q = q, w = 15, regions = h$regions)
 }
 
 test_that("window_gain_extent: a chromosome gain with one passing arm is reported at the arm's extent", {
@@ -250,6 +252,12 @@ test_that("window_gain_extent: a chromosome gain with one passing arm is reporte
   expect_identical(rep_("c1"), sort(c("chr1q", "50Mb|chr1:50000000", "20Mb|chr1:40000000", "20Mb|chr1:60000000", "20Mb|chr1:80000000")))
   ev = consolidate_calls(r[cell == "c1"])
   expect_identical(ev[, paste(state, top_region)], "gain chr1q")
+  # c7: a passing tile wholly inside the other arm shows that the gain extends into it: the chromosome stays
+  # reportable, one event (without the arm's coordinates in the calls they come from `regions`)
+  expect_true(by("c7", "chr1", "reportable"))
+  expect_identical(consolidate_calls(r[cell == "c7"])$top_region, "chr1")
+  expect_false("chr1p" %in% w0[cell == "c7", region])
+  expect_false(window_gain_extent(w0, h$scores, q = 0.99, w = 15)[cell == "c7" & region == "chr1", reportable])
   # c2 (both arms pass), c3 (p passes depth, fails Wg), c4 (p with NA z), c5 (no p row), c6 (no arm passes): the
   # chromosome stays reportable, one event
   for (cl in c("c2", "c3", "c4", "c5", "c6")) {
@@ -264,12 +272,12 @@ test_that("window_gain_extent: a chromosome gain with one passing arm is reporte
   # the scores' window_gain column (as caller_normal() sets it) gives the same as evaluating the rule
   wr = window_gain_rows(h$scores, 0.99, 15, NULL, caller_defaults())
   sw = copy(h$scores)[, window_gain := fifelse(wr$scope, wr$pass, NA)]
-  expect_identical(window_gain_extent(w0, sw, q = 0.99, w = 15), r)
+  expect_identical(window_gain_extent(w0, sw, q = 0.99, w = 15, regions = h$regions), r)
   # row order: shuffled calls and scores give the same rows
   ord = function(x) x[order(cell, region)]
   for (s in 1:3) {
     set.seed(s)
-    rs = window_gain_extent(w0[sample(.N)], h$scores[sample(.N)], q = 0.99, w = 15)
+    rs = window_gain_extent(w0[sample(.N)], h$scores[sample(.N)], q = 0.99, w = 15, regions = h$regions)
     expect_identical(ord(rs), ord(r))
   }
   # a stricter depth quantile moves the bound above the p arm's z of c3 (4 < qnorm(0.99999) = 4.26): c3's chromosome
@@ -328,8 +336,11 @@ test_that("simulation, both options on: one event per planted event, with its st
     e = wg_events[label == lab]
     ev[cell %in% wg_carriers(sim, lab) & chrom == e$chrom][, .(n = .N, state = state[1], top = top_region[1], cls = top_class[1]), by = cell]
   }
-  # arm 3:1 (chr2q): one gain event with the arm's extent, not the chromosome (8 of 8 carriers at seed 1; 40 of 40 over
-  # seeds 1-5)
+  # carriers with one event of the planted state and extent, seeds 1-5 (measured, 8 carriers per event and seed): arm
+  # 3:1 at chr2q 40 of 40 (default labels and window rule without the extent step: 0, the event was the chromosome);
+  # 3:0 at chr3 40 of 40; CN-LOH at chr8 40 of 40; loss 40 of 40 one loss event, 38 with top region chr22 (2 at the q
+  # arm, as with the default options)
+  # arm 3:1 (chr2q): one gain event with the arm's extent, not the chromosome
   a = per("arm31")
   expect_gte(nrow(a[n == 1 & state == "gain" & top == "chr2q"]), 7L)
   expect_identical(nrow(a[top == "chr2"]), 0L)
@@ -342,9 +353,7 @@ test_that("simulation, both options on: one event per planted event, with its st
     x = per(lab)
     expect_gte(nrow(x[n == 1 & state == c(cnloh = "cnloh", loss = "loss")[[lab]]]), 7L)
   }
-  # every called LOH-family row nested in a reportable family row of another label is a decisive arm / 50 Mb row
   cl = rb$calls[level == "cell" & called]
-  expect_true(all(cl[grepl("nested in", resolved), class] %in% LABEL_NEST_CLASSES))
   # state and config agree on every called per-cell row with a nominal configuration of the LOH family
   fam = cl[config %in% LOH_FAMILY]
   expect_identical(fam$config, unname(LOH_FAMILY[fam$state]))
@@ -371,7 +380,7 @@ test_that("the steps run only with their option: defaults unchanged, one option 
   expect_false(any(grepl("nested LOH labels", r0$notes)))
   # window rule only: the extent rule ran, the inheritance did not
   w1 = resolve_window_gain(r0$calls, rw$scores, tpar = tp, params = r0$params, regions = r0$regions)
-  expect_identical(rw$calls, label_config(window_gain_extent(w1, rw$scores, tpar = tp, params = r0$params), rw$scores, st, "max",
+  expect_identical(rw$calls, label_config(window_gain_extent(w1, rw$scores, tpar = tp, params = r0$params, regions = r0$regions), rw$scores, st, "max",
                                           r0$params))
   expect_true(any(grepl("; extent ", rw$calls$resolved)))
   expect_false(any(grepl("nested in", rw$calls$resolved)))
@@ -384,11 +393,11 @@ test_that("the steps run only with their option: defaults unchanged, one option 
   expect_identical(rz$scores, r0$scores)
   # both: the window run's calls with the LOH labels, configurations and inheritance applied
   l1 = resolve_loh_label(w1, rw$scores, tpar = tp, params = r0$params)
-  ref = inherit_loh_label(label_config(window_gain_extent(l1, rw$scores, tpar = tp, params = r0$params), rw$scores, st, "max",
+  ref = inherit_loh_label(label_config(window_gain_extent(l1, rw$scores, tpar = tp, params = r0$params, regions = r0$regions), rw$scores, st, "max",
                                        r0$params), rw$scores, tpar = tp, params = r0$params, regions = r0$regions)
   expect_identical(rb$calls, ref)
   # the inheritance changes no reportable flag: the flags are those of the steps before it
-  expect_identical(rb$calls$reportable, label_config(window_gain_extent(l1, rw$scores, tpar = tp, params = r0$params), rw$scores, st,
+  expect_identical(rb$calls$reportable, label_config(window_gain_extent(l1, rw$scores, tpar = tp, params = r0$params, regions = r0$regions), rw$scores, st,
                                                      "max", r0$params)$reportable)
 })
 

@@ -19,11 +19,13 @@
     `no window gain`). A chromosome gain with one passing arm whose other arm shows no gain is reported at arm level.
     On block phasing, or with features computed by an earlier version, the score rule applies and a run note says so.
   * **How it was judged.** On a COLO829BL (lymphoblastoid) sample with hybrid phasing, against 293 events of an
-    independent caller that are supported by raw depth and a phase-switch-tolerant allelic test: 160 are matched in
-    state and extent (135 before; gains 24 of 61, before 2), and of the reportable autosomal cell events 43 of 321
-    have no raw support (76 of 345 before). On a normal thyroid sample (4,105 cells) the reportable cell events fall
-    from 131 to 40 (gains per null cell 0.0158 -> 0.0033) at unchanged loss / CN-LOH rates and null false-call rates.
-    Samples without the windowed term keep their gains and change only in labels.
+    independent caller that are supported by raw depth and a phase-switch-tolerant allelic test: 160 are matched (same
+    state, at least half of the event covered; 135 before; gains 24 of 61, before 2), and of the reportable autosomal
+    cell events 43 of 321 have no raw support (76 of 345 before). On a normal thyroid sample (4,105 cells) the
+    reportable cell events fall from 131 to 40 (gains per null cell 0.0158 -> 0.0033) at unchanged loss / CN-LOH
+    rates and null false-call rates. Samples without the windowed term keep their gains and change only in labels.
+    The thresholds of both rules were chosen on this one sample and this one windowed control, so these numbers are
+    in-sample; they have not been confirmed on a second data set.
   * **Limits.** The depth bound uses the per-cell depth noise, so gains in noisy or heavily rearranged cells are
     missed (about half of the supported gains of the benchmark); a 2:1 gain of a small chromosome with few votes can
     miss both tiers; nothing below 20 Mb is reported per cell.

@@ -1,4 +1,4 @@
-# test-window-gain-tier2.R: the second tier of the per-cell window gain rule (caller_normal(gain_window_min2 = 5):
+# test-window-gain-tier2.R: the second tier of the per-cell window gain rule (caller_normal(gain_window_min2 = 3):
 # chromosome gains called by the combined score, with the depth condition and a weak windowed gain LLR;
 # resolve_window_gain(), window_gain_extent(), window_gain_note(), event_fdr(), null_false_calls()) and the condition of
 # gain_rule "auto" (the window rule only when the windowed term is the chromosome-scale one).
@@ -145,28 +145,28 @@ t2_run = function(...) {
 
 test_that("caller_normal: the default tier 2 reports the planted gains; Inf or gain_window_min switch it off", {
   skip_on_cran()
-  r5 = t2_run(gain_rule = "window")
+  rd = t2_run(gain_rule = "window")
   rI = t2_run(gain_rule = "window", gain_window_min2 = Inf)
   r15 = t2_run(gain_rule = "window", gain_window_min2 = 15)
   car = sprintf("cell_%04d", 1:12)
-  t2 = r5$calls[level == "cell" & grepl("(^|; )score gain, window support", resolved)]
+  t2 = rd$calls[level == "cell" & grepl("(^|; )score gain, window support", resolved)]
   expect_gte(nrow(t2[cell %in% car & region == "chr8" & called & reportable & state == "gain"]), 8L)     # 9 of 12 at this seed
-  expect_true(all(t2$class == "chrom" & t2$wg > 5 & t2$wg <= 15 & t2$gate_z > t2$gate_thr & t2$score > pmax(t2$thr, 0)))
+  expect_true(all(t2$class == "chrom" & t2$wg > 3 & t2$wg <= 15 & t2$gate_z > t2$gate_thr & t2$score > pmax(t2$thr, 0)))
   expect_true(all(t2$config %in% c("2:1", "3:1", "4:1", "3:0")))
   # off: the planted gains are not reportable; Inf and gain_window_min give the same result
   expect_identical(nrow(rI$calls[level == "cell" & cell %in% car & region == "chr8" & reportable & state == "gain"]), 0L)
   for (k in c("calls", "events", "scores", "thresholds", "cells", "notes")) expect_identical(r15[[k]], rI[[k]])
-  expect_identical(rI$null_fit$gain_rule$w2, Inf); expect_identical(r5$null_fit$gain_rule$w2, 5)
+  expect_identical(rI$null_fit$gain_rule$w2, Inf); expect_identical(rd$null_fit$gain_rule$w2, 3)
   # the tier changes the calls of the cell x chromosome pairs of its rows only; scores (verdicts aside), thresholds
   # and null cells are those of the run without it
   kk = function(x) paste(x$cell, x$chrom)
   oth = function(r) { cc = r$calls[level == "cell"]; cc[!kk(cc) %in% kk(t2)] }
-  expect_identical(oth(r5), oth(rI))
-  expect_identical(t2_noidx(r5$scores)[, window_gain := NULL][], t2_noidx(rI$scores)[, window_gain := NULL][])
-  expect_identical(r5$thresholds, rI$thresholds); expect_identical(r5$cells, rI$cells)
-  expect_setequal(r5$scores[window_gain %in% TRUE & wg <= 15, paste(cell, region)], paste(t2$cell, t2$region))
+  expect_identical(oth(rd), oth(rI))
+  expect_identical(t2_noidx(rd$scores)[, window_gain := NULL][], t2_noidx(rI$scores)[, window_gain := NULL][])
+  expect_identical(rd$thresholds, rI$thresholds); expect_identical(rd$cells, rI$cells)
+  expect_setequal(rd$scores[window_gain %in% TRUE & wg <= 15, paste(cell, region)], paste(t2$cell, t2$region))
   # the run note
-  nt = grep("^per-cell gains by the window rule", r5$notes, value = TRUE)
+  nt = grep("^per-cell gains by the window rule", rd$notes, value = TRUE)
   expect_match(nt, sprintf("%d chromosome gains of the second tier", nrow(t2)), fixed = TRUE)
   expect_match(grep("^per-cell gains by the window rule", rI$notes, value = TRUE), "second tier off", fixed = TRUE)
   # argument checks
@@ -176,20 +176,20 @@ test_that("caller_normal: the default tier 2 reports the planted gains; Inf or g
 
 test_that("event_fdr: a second-tier gain is tested as a score call, a first-tier gain by the model p-value", {
   skip_on_cran()
-  r5 = t2_run(gain_rule = "window")
-  f = event_fdr(r5)
-  expect_identical(f$info$gain_rule$w2, 5)
+  rd = t2_run(gain_rule = "window")
+  f = event_fdr(rd)
+  expect_identical(f$info$gain_rule$w2, 3)
   t2 = f$calls[level == "cell" & grepl("(^|; )score gain, window support", resolved) & reportable]
   expect_gt(nrow(t2), 0L)
   expect_false(anyNA(t2$p))
   # the same p-values as when these rows are not window gains at all (plain reportable score calls)
-  o = r5
-  o$scores = copy(r5$scores)[window_gain %in% TRUE & wg <= 15, window_gain := FALSE]
+  o = rd
+  o$scores = copy(rd$scores)[window_gain %in% TRUE & wg <= 15, window_gain := FALSE]
   expect_identical(event_fdr(o)$calls$p, f$calls$p)
   # a first-tier gain keeps the model p-value (planted: wg 30 on one row with a depth gain)
-  t1 = r5$calls[level == "cell" & grepl("(^|; )score gain, window support", resolved) & reportable][1]
-  o1 = r5
-  o1$scores = copy(r5$scores)[cell == t1$cell & region == t1$region, wg := 30]
+  t1 = rd$calls[level == "cell" & grepl("(^|; )score gain, window support", resolved) & reportable][1]
+  o1 = rd
+  o1$scores = copy(rd$scores)[cell == t1$cell & region == t1$region, wg := 30]
   f1 = event_fdr(o1)
   expect_equal(f1$calls[level == "cell" & cell == t1$cell & region == t1$region, p], 0.01 * min(1, 3 * exp(-30)))
 })
@@ -246,11 +246,11 @@ test_that("gain_rule 'auto': window rule on chromosome orientation, score rule o
 
 # ---- parameters ----------------------------------------------------------------------------------------------------
 
-test_that("gain_window_min2: default 5 in the code and caller.yaml; Inf round-trips through the yaml readers and params.yaml", {
-  expect_identical(formals(caller_normal)$gain_window_min2, 5)
+test_that("gain_window_min2: default 3 in the code and caller.yaml; Inf round-trips through the yaml readers and params.yaml", {
+  expect_identical(formals(caller_normal)$gain_window_min2, 3)
   expect_identical(utils::tail(names(formals(caller_normal)), 1), "gain_window_min2")
-  expect_identical(caller_params()$normal$gain_window_min2, 5)
-  expect_identical(normal_arg_defaults()$gain_window_min2, 5)
+  expect_identical(caller_params()$normal$gain_window_min2, 3)
+  expect_identical(normal_arg_defaults()$gain_window_min2, 3)
   tf = tempfile(fileext = ".yaml")
   writeLines(c("normal:", "  gain_window_min2: Inf"), tf)
   p = caller_params(tf)

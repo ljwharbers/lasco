@@ -128,12 +128,14 @@ is therefore also a reportable gain (`resolved` `score gain, window support`) wh
 
 - the combined score calls it a gain (best state gain, score above `max(thr, 0)`: the oriented allele term),
 - its depth z is above the same `gate_thr`, and
-- its `wg` is above `gain_window_min2` (5): weak orientation-free support, which an artefact of the oriented term does
-  not have.
+- its `wg` is above `gain_window_min2` (3): weak orientation-free support, which an artefact of the oriented term
+  mostly does not have.
 
 Two allelic witnesses (oriented and windowed) and the depth bound are needed; arms and tiles have no second tier (on
 real controls it would let many unsupported score calls through). `gain_window_min2: 15` (the value of
-`gain_window_min`) or `Inf` switches the tier off. A second-tier gain has the `config` of a window gain (the fraction
+`gain_window_min`) or `Inf` switches the tier off. A lower `gain_window_min2` recovers more small 2:1 chromosome
+gains when the population phase is right and admits more score-called gains without orientation-free support (the
+null windowed LLR of such rows exceeds 3 about four times as often as 5); 5 is the stricter setting. A second-tier gain has the `config` of a window gain (the fraction
 of its `wg`, or `3:0` by its LOH window term).
 A called gain in the rule's scope that passes neither tier is no longer reportable (`resolved` `no window gain`).
 This replaces the reportable chromosome gains of the score rule and the depth gate of the nesting rule

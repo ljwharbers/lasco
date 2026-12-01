@@ -58,7 +58,7 @@ windows do not cancel it).
 }
 }
 \details{
-Second tier (chromosome rows, \code{w2} finite: \code{\link[=caller_normal]{caller_normal()}} \code{gain_window_min2}, default 5): a row of class \code{chrom}
+Second tier (chromosome rows, \code{w2} finite: \code{\link[=caller_normal]{caller_normal()}} \code{gain_window_min2}, default 3): a row of class \code{chrom}
 in the scope that fails the conditions above is also a gain when
 (a) the combined score calls it a gain (best state \code{gain}, \code{s_comb > max(thr_s_comb, 0)}: the oriented allele
 term with the population phase; scores without \code{state_comb} have no tier 2),

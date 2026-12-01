@@ -1655,7 +1655,7 @@ inherit_label_note = function(calls, q, n_kept) {
 #'      one LLR per 1 Mb window x phase set, summed over the region; orientation-free, so phase switches between
 #'      windows do not cancel it).
 #'
-#' Second tier (chromosome rows, `w2` finite: [caller_normal()] `gain_window_min2`, default 5): a row of class `chrom`
+#' Second tier (chromosome rows, `w2` finite: [caller_normal()] `gain_window_min2`, default 3): a row of class `chrom`
 #' in the scope that fails the conditions above is also a gain when
 #'   (a) the combined score calls it a gain (best state `gain`, `s_comb > max(thr_s_comb, 0)`: the oriented allele
 #'       term with the population phase; scores without `state_comb` have no tier 2),
@@ -2539,7 +2539,7 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #' and the `gain_window_q` quantile of the depth null and the windowed gain LLR exceeds `gain_window_min`. A second
 #' tier confirms whole-chromosome gains that the combined score calls: a chromosome row called as a gain by the score
 #' rule (the oriented allele term) whose z passes the same depth condition and whose windowed gain LLR exceeds
-#' `gain_window_min2` (default 5) is also a reportable gain (`resolved` `"score gain, window support"`). On small
+#' `gain_window_min2` (default 3) is also a reportable gain (`resolved` `"score gain, window support"`). On small
 #' chromosomes with a correct population phase the windowed LLR of a 2:1 gain stays below `gain_window_min` while the
 #' oriented term calls it clearly; score-called chromosome gains that are artefacts of the oriented term rarely have
 #' even this weak orientation-free support. Arms and tiles have no second tier. Passing
@@ -2604,10 +2604,12 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #'   columns) or `"score"` (the combined score, chromosome gains reportable: the rule of earlier versions); see Details
 #' @param gain_window_q null quantile of the depth condition of `gain_rule = "window"` (0.99)
 #' @param gain_window_min threshold of the windowed gain LLR of `gain_rule = "window"` (15)
-#' @param gain_window_min2 threshold of the windowed gain LLR of the second tier of the window rule (5): chromosome
+#' @param gain_window_min2 threshold of the windowed gain LLR of the second tier of the window rule (3): chromosome
 #'   gains called by the combined score that pass the depth condition need only this weak orientation-free support,
-#'   which artefacts of the oriented allele term lack ([resolve_window_gain()]). `gain_window_min` or more, or `Inf`,
-#'   switches the tier off
+#'   which artefacts of the oriented allele term mostly lack ([resolve_window_gain()]). A lower value recovers more
+#'   small 2:1 chromosome gains when the population phase is right and admits more score-called gains without
+#'   orientation-free support (the null windowed LLR of such rows exceeds 3 about four times as often as 5); 5 is the
+#'   stricter setting. `gain_window_min` or more, or `Inf`, switches the tier off
 #' @return `scphasedcn` (mode normal) with `scores`, `thresholds` (column `level`:
 #'   cell (folds 0 to `n_folds`), pool_type, pool_knn (fold 0 only)), `calls` (cell and pool level; `resolved`
 #'   for gains changed by [resolve_nested()]; with `gain_gate = "z"` also its `gate_z`, `gate_thr`; with
@@ -2626,7 +2628,7 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
                          sex = NULL, resolve_gains = TRUE, gain_min_dl = 0, gain_gate = "dl", gain_gate_q = 0.95,
                          pool_loo = TRUE, pool_standardize = TRUE, null_chroms = paste0("chr", 1:22), phasing = NULL,
                          loh_label = "z", loh_label_q = 0.80, gain_rule = "auto", gain_window_q = 0.99,
-                         gain_window_min = 15, gain_window_min2 = 5) {
+                         gain_window_min = 15, gain_window_min2 = 3) {
   rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   params = fill_params(params)                                 # a partial list means the defaults for the rest
   check_params(params, "caller_normal")

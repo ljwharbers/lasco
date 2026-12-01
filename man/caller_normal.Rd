@@ -30,7 +30,7 @@ caller_normal(
   gain_rule = "auto",
   gain_window_q = 0.99,
   gain_window_min = 15,
-  gain_window_min2 = 5
+  gain_window_min2 = 3
 )
 }
 \arguments{
@@ -99,10 +99,12 @@ columns) or \code{"score"} (the combined score, chromosome gains reportable: the
 
 \item{gain_window_min}{threshold of the windowed gain LLR of \code{gain_rule = "window"} (15)}
 
-\item{gain_window_min2}{threshold of the windowed gain LLR of the second tier of the window rule (5): chromosome
+\item{gain_window_min2}{threshold of the windowed gain LLR of the second tier of the window rule (3): chromosome
 gains called by the combined score that pass the depth condition need only this weak orientation-free support,
-which artefacts of the oriented allele term lack (\code{\link[=resolve_window_gain]{resolve_window_gain()}}). \code{gain_window_min} or more, or \code{Inf},
-switches the tier off}
+which artefacts of the oriented allele term mostly lack (\code{\link[=resolve_window_gain]{resolve_window_gain()}}). A lower value recovers more
+small 2:1 chromosome gains when the population phase is right and admits more score-called gains without
+orientation-free support (the null windowed LLR of such rows exceeds 3 about four times as often as 5); 5 is the
+stricter setting. \code{gain_window_min} or more, or \code{Inf}, switches the tier off}
 }
 \value{
 \code{scphasedcn} (mode normal) with \code{scores}, \code{thresholds} (column \code{level}:
@@ -204,7 +206,7 @@ decided after \code{\link[=resolve_nested]{resolve_nested()}} by \code{\link[=re
 and the \code{gain_window_q} quantile of the depth null and the windowed gain LLR exceeds \code{gain_window_min}. A second
 tier confirms whole-chromosome gains that the combined score calls: a chromosome row called as a gain by the score
 rule (the oriented allele term) whose z passes the same depth condition and whose windowed gain LLR exceeds
-\code{gain_window_min2} (default 5) is also a reportable gain (\code{resolved} \code{"score gain, window support"}). On small
+\code{gain_window_min2} (default 3) is also a reportable gain (\code{resolved} \code{"score gain, window support"}). On small
 chromosomes with a correct population phase the windowed LLR of a 2:1 gain stays below \code{gain_window_min} while the
 oriented term calls it clearly; score-called chromosome gains that are artefacts of the oriented term rarely have
 even this weak orientation-free support. Arms and tiles have no second tier. Passing

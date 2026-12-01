@@ -205,7 +205,7 @@ test_that("simulation: switch-error gains are reported with gain_rule 'window', 
   expect_gte(uniqueN(ev$cell), 6L)
   expect_true(all(!is.na(ev$config)))
   expect_identical(rw$events, consolidate_calls(rw$calls, rw$regions))
-  expect_identical(rw$null_fit$gain_rule, list(rule = "window", q = 0.99, w = 15, f = c(2 / 3, 0.75, 0.8), gain_gate = "dl", w2 = 5))
+  expect_identical(rw$null_fit$gain_rule, list(rule = "window", q = 0.99, w = 15, f = c(2 / 3, 0.75, 0.8), gain_gate = "dl", w2 = 3))
   nt = grep("^per-cell gains by the window rule", rw$notes, value = TRUE)
   expect_length(nt, 1L)
   expect_match(nt, sprintf("%d window gains", nrow(wgr)), fixed = TRUE)

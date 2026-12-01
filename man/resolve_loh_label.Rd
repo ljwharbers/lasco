@@ -45,7 +45,10 @@ the \code{"z"} gain gate of \code{\link[=resolve_nested]{resolve_nested()}} on b
 }
 \details{
 Under the depth null about \code{1 - q} of true CN-LOH rows pass \code{z_up} (the null quantile is the floor of the bound,
-the midpoint to the gain shift can only raise it). Only the label changes: the row keeps its \code{score}, \code{thr},
+the midpoint to the gain shift can only raise it). On the other side, a true loss whose z is not below \code{z_dn} is
+labelled CN-LOH: where the depth cannot tell the two apart (a cell with a large \code{sd_null}, e.g. a highly aneuploid
+cell whose null spread is inflated by its own events, or a depth contrast weaker than the loss shift), the label
+is CN-LOH, not loss. Only the label changes: the row keeps its \code{score}, \code{thr},
 \code{called} and \code{reportable} flag (a relabelled arm / 50 Mb gain stays reportable: it was called and reportable as an
 LOH event, whereas the calling policy lists sub-chromosome gains as not reportable per cell). The step adds no
 call and removes none. Rows it does not look at: other levels (pools keep their labels: the step is per cell),

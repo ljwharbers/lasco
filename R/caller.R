@@ -1374,7 +1374,10 @@ depth_null_bounds = function(rows, scores, gate_q, tpar, params, what = "resolve
 #'   * `z > z_up`: `gain` (nominal 3:0, complete LOH with raised depth); `z < z_dn`: `loss`; otherwise `cnloh`.
 #'
 #' Under the depth null about `1 - q` of true CN-LOH rows pass `z_up` (the null quantile is the floor of the bound,
-#' the midpoint to the gain shift can only raise it). Only the label changes: the row keeps its `score`, `thr`,
+#' the midpoint to the gain shift can only raise it). On the other side, a true loss whose z is not below `z_dn` is
+#' labelled CN-LOH: where the depth cannot tell the two apart (a cell with a large `sd_null`, e.g. a highly aneuploid
+#' cell whose null spread is inflated by its own events, or a depth contrast weaker than the loss shift), the label
+#' is CN-LOH, not loss. Only the label changes: the row keeps its `score`, `thr`,
 #' `called` and `reportable` flag (a relabelled arm / 50 Mb gain stays reportable: it was called and reportable as an
 #' LOH event, whereas the calling policy lists sub-chromosome gains as not reportable per cell). The step adds no
 #' call and removes none. Rows it does not look at: other levels (pools keep their labels: the step is per cell),
@@ -2016,6 +2019,8 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #' ([resolve_loh_label()]: `gain` above the larger of the gain midpoint and the `loh_label_q` null quantile, `loss`
 #' below the smaller of the loss midpoint and the lower null quantile, else `cnloh`). No call is added or removed and
 #' scores, thresholds, `called` and `reportable` stay as they are; pools keep their labels (the step is per cell).
+#' About `1 - loh_label_q` of true CN-LOH rows are labelled gain, and a true loss whose z is not beyond the lower
+#' bound (a noisy cell, a weak depth contrast) is labelled CN-LOH.
 #' The calls then carry `label_z_dn`, `label_z_up` (the bounds used) and `config`, the nominal copy-number
 #' configuration of the label of each called per-cell row: `1:0` loss, `2:0` cnloh, `3:0` a gain relabelled from an
 #' LOH row (complete LOH with raised depth: three or more copies of one haplotype), and for other gains the gain row

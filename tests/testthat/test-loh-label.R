@@ -119,12 +119,15 @@ ll_run = function(...) {
   s = ll_sim()
   suppressWarnings(caller_normal(s$sf, regions = s$rg, n_draws = 500, pool_classes = character(), ...))
 }
+# the default and the "z" run, built once (handed out as they are: the tests do not modify them)
+ll_default = function() { if (is.null(ll_cache$r0)) ll_cache$r0 = ll_run(); ll_cache$r0 }
+ll_z = function() { if (is.null(ll_cache$rz)) ll_cache$rz = ll_run(loh_label = "z"); ll_cache$rz }
 
 test_that("simulation: 3:0 carriers are labelled gain with config 3:0, CN-LOH and loss carriers keep their labels", {
   skip_on_cran()
   s = ll_sim()
-  r0 = ll_run()
-  rz = ll_run(loh_label = "z")
+  r0 = ll_default()
+  rz = ll_z()
   chr_call = function(r, e) r$calls[level == "cell" & class == "chrom" & called == TRUE & cell %in% ll_carriers(s$sim, e) &
                                       chrom == ll_events$chrom[e]]
   # default: the 3:0 chromosome is called as CN-LOH (no allele-specific gain state): today's behaviour
@@ -169,14 +172,14 @@ test_that("simulation: 3:0 carriers are labelled gain with config 3:0, CN-LOH an
 
 test_that("loh_label: the default adds nothing; 'z' changes only labels and what derives from them", {
   skip_on_cran()
-  r0 = ll_run()
+  r0 = ll_default()
   rs = ll_run(loh_label = "score")
   expect_identical(rs, r0)
   new = c("label_z_dn", "label_z_up", "config")
   expect_false(any(new %in% names(r0$calls))); expect_false(any(new %in% names(r0$events)))
   expect_null(r0$null_fit$loh_label)
   expect_false(any(grepl("LOH labels", r0$notes)))
-  rz = ll_run(loh_label = "z")
+  rz = ll_z()
   # scores, thresholds, null cells and every call row (scores, thresholds, called, reportable) are the same
   expect_identical(rz$scores, r0$scores)
   expect_identical(rz$thresholds, r0$thresholds)
@@ -202,8 +205,8 @@ test_that("loh_label: the default adds nothing; 'z' changes only labels and what
 test_that("loh_label 'z' downstream: event_fdr, false events, call_scn cells counts, writers and plot tracks", {
   skip_on_cran()
   s = ll_sim()
-  r0 = ll_run()
-  rz = ll_run(loh_label = "z")
+  r0 = ll_default()
+  rz = ll_z()
   f0 = event_fdr(r0); fz = event_fdr(rz)
   # p / q belong to the score and the reportable flag: unchanged
   expect_identical(fz$calls$p, f0$calls$p); expect_identical(fz$calls$q, f0$calls$q)
@@ -248,6 +251,42 @@ test_that("loh_label 'z' downstream: event_fdr, false events, call_scn cells cou
   tr = cell_tracks(list(win = ci$win, votes = ci$votes, atoms = ci$atoms), res, cells = ev$cell)
   fit = tr$fit[chrom == ev$chrom & label != "neutral"]
   expect_true(all(fit$label == "gain_as" & fit$state == "3:0"))
+})
+
+test_that("event_fdr with loh_label 'z' and named events: borrowed null rows labelled by the same rule, p / q unchanged", {
+  skip_on_cran()
+  # a named event that borrows the arm thresholds; LOH planted on chr2 in 150 cells (chromosome, arms and the event
+  # region carry the votes of complete LOH, null depth or a raised one)
+  bins = sim_genome()
+  rg = fake_regions(bins, tiles = c("20Mb" = 2e7))
+  ev = data.table(region = "ev_1q", class = "event", sd_class = "arm", chrom = "chr1", start = 24e6, end = 6e7)
+  ev[, n_bins := sum(bins$chrom == chrom & bins$start >= start & bins$end <= end)]
+  ev[, `:=`(n_use = n_bins, eligible = TRUE, null_region = FALSE, allelic_ok = TRUE)]
+  rg = rbind(rg, ev, use.names = TRUE)
+  pl = CJ(cell = 1:150, region = c("chr2", "chr2p", "chr2q", "ev_1q"))[, state := "cnloh"]
+  ff = fake_features(1500, rg, events = pl, seed = 23, hap_frac = 0.1)
+  ff[cell %in% sprintf("cell_%04d", 1:50) & region %in% c("chr2", "chr2p", "chr2q", "ev_1q"), z := z + 4]   # 3:0-like depth
+  r0 = suppressWarnings(caller_normal(ff, regions = rg, n_draws = 500, pool_classes = character()))
+  rz = suppressWarnings(caller_normal(ff, regions = rg, n_draws = 500, pool_classes = character(), loh_label = "z"))
+  expect_true(any(rz$calls[class == "event" & called == TRUE, state] == "gain"))
+  f0 = event_fdr(r0); fz = event_fdr(rz)
+  expect_identical(fz$calls$p, f0$calls$p); expect_identical(fz$calls$q, f0$calls$q)
+  e0 = f0$expected_false[class == "event"]; ez = fz$expected_false[class == "event"]
+  expect_gt(nrow(ez), 0L)
+  expect_true(all(ez$null_borrowed))
+  expect_identical(sum(ez$n_null_called), sum(e0[state %in% ez$state, n_null_called]))
+  # the borrowed null rows (arm null rows called as event rows) take the label the rule gives them
+  sc = rz$scores
+  idx = which(sc$is_null %in% TRUE & sc$class == "arm")
+  s = borrowed_stat(sc, idx, "event", call_policy("normal", rz$null_fit$sex), list(resolve = TRUE, type = "dl", min_dl = 0))
+  cl = is.finite(s) & above_thr(s, sc$thr_s_comb[idx])
+  st = as.character(sc$state_comb[idx][cl])
+  j = which(st %in% c("loss", "cnloh"))
+  if (length(j)) {
+    lb = loh_label_rows(sc[idx[cl][j], .(cell, region, state = state_comb)], sc, 0.95, rz$null_fit$tpar, rz$params)
+    st[j[lb$use]] = lb$state
+  }
+  for (x in unique(ez$state)) expect_identical(ez[state == x, sum(n_null_called)], sum(st == x))
 })
 
 test_that("the loh_label arguments of caller_normal() round-trip through caller.yaml and params.yaml", {

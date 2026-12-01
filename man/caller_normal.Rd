@@ -148,6 +148,8 @@ relabelled after \code{\link[=resolve_nested]{resolve_nested()}} by their depth 
 (\code{\link[=resolve_loh_label]{resolve_loh_label()}}: \code{gain} above the larger of the gain midpoint and the \code{loh_label_q} null quantile, \code{loss}
 below the smaller of the loss midpoint and the lower null quantile, else \code{cnloh}). No call is added or removed and
 scores, thresholds, \code{called} and \code{reportable} stay as they are; pools keep their labels (the step is per cell).
+About \code{1 - loh_label_q} of true CN-LOH rows are labelled gain, and a true loss whose z is not beyond the lower
+bound (a noisy cell, a weak depth contrast) is labelled CN-LOH.
 The calls then carry \code{label_z_dn}, \code{label_z_up} (the bounds used) and \code{config}, the nominal copy-number
 configuration of the label of each called per-cell row: \code{1:0} loss, \code{2:0} cnloh, \code{3:0} a gain relabelled from an
 LOH row (complete LOH with raised depth: three or more copies of one haplotype), and for other gains the gain row

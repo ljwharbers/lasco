@@ -76,7 +76,8 @@ The step adds and removes no call: scores, thresholds, `called`, `reportable`, `
 relabelled arm or 50 Mb gain stays reportable). Labels, events (grouped by label), the per-state false events and the
 expected false calls / events follow the new labels. It works per cell: pooled calls keep their labels, and
 depth-only regions (male chrX / chrY) and rows without votes are not relabelled. About `1 - loh_label_q` of true CN-LOH
-rows are labelled gain by chance. Nested rows of one event are labelled separately, so a chromosome and its arm can
+rows are labelled gain by chance; on the other side, a true loss whose z is not below `label_z_dn` (a cell with a large
+null spread, e.g. a highly aneuploid cell, or a weak depth contrast) is labelled CN-LOH. Nested rows of one event are labelled separately, so a chromosome and its arm can
 end up with different labels (two events). The run notes count the relabelled rows per direction.
 
 ## Windowed allele term (normal mode)

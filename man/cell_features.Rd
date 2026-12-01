@@ -86,7 +86,8 @@ cell: the pseudobulk groups of the block orientation (NA = all-cell pseudobulk)}
 \code{scn_features} list: \code{long} (features, keyed by cell and region), \code{regions}, \code{cells} (row order =
 the votes' cell index), \code{votes}, \code{atoms}, \code{win} (\code{\link[=window_matrices]{window_matrices()}}), \code{params}, \code{notes}, \code{use}, \code{phasing}
 (\code{detected}, \code{orientation}), \code{phasing_chrom} (the per-chromosome regimes, \code{\link[=phasing_by_chrom]{phasing_by_chrom()}}; the notes name
-chromosomes whose regime differs from \code{detected})
+chromosomes whose regime differs from \code{detected}), \code{win_allelic} (the windowed allele term, when computed: \code{rho},
+\code{f_grid}, \code{windows}, \code{note}, and \code{f_gain} with \code{params$win_f_gain}, whose columns \verb{wag_f<fff>} are then in \code{long})
 }
 \description{
 Reads an extraction directory, applies the cell QC (\code{\link[=cell_qc]{cell_qc()}}; with a \code{qc_pass} column of \code{cell_meta} a cell must

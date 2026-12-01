@@ -4,15 +4,17 @@
 \alias{call_policy}
 \title{Calling policy: which class x state is called at which level}
 \usage{
-call_policy(mode = c("normal", "tumour"), sex = NULL)
+call_policy(mode = c("normal", "tumour"), sex = NULL, gain_rule = "score")
 }
 \arguments{
 \item{mode}{"normal" or "tumour"}
 
 \item{sex}{"female", "male" or NULL (unknown, treated as female)}
+
+\item{gain_rule}{normal mode: \code{"score"} (default) or \code{"window"} (adds the \code{rule} column, see Details)}
 }
 \value{
-data.table class, state, level (cell | pool | clone), reportable, chrx
+data.table class, state, level (cell | pool | clone), reportable, chrx (+ rule with \code{gain_rule = "window"})
 }
 \description{
 Normal tissue: per cell, chromosomes in every state and
@@ -34,4 +36,11 @@ imbalance of chrX at neighbourhood (pool) scale is expected biology, not a
 copy-number event; per-cell chrX calls stay reportable. Male chrX is
 depth-only and its pools are reportable. Pass a policy with \code{chrx = TRUE}
 to override.
+
+Per-cell gains under the opt-in window rule (\code{gain_rule = "window"}, \code{\link[=caller_normal]{caller_normal()}}, \code{\link[=resolve_window_gain]{resolve_window_gain()}}):
+the policy gets a column \code{rule}, \code{"window"} on the cell-level gain rows of chromosomes, arms, 50 Mb and 20 Mb tiles
+(\code{"score"} elsewhere). On the rows that rule covers (autosomal, allele channel, with gain window columns) a gain is
+reportable exactly when it passes the rule, whatever \code{reportable} says, so arm / 50 Mb / 20 Mb gains become
+reportable only through that step; \code{reportable} keeps today's value for the rows outside its scope (chrX,
+depth-only rows). Without it (\code{"score"}, the default) the policy has no \code{rule} column.
 }

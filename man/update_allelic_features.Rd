@@ -26,5 +26,7 @@ the features object with updated allele columns and a note
 \description{
 Recomputes \code{nA}, \code{nB}, \code{n_hap}, \code{n_blocks} and \code{f} of the \code{allelic_ok} regions of \code{features$long} from
 \code{features$votes} after dropping the votes of \code{exclude_atoms} (an allelic mask, \code{\link[=allelic_noisy_tiles]{allelic_noisy_tiles()}}), with
-the features' own orientation (\code{features$phasing["orientation"]}). The depth columns are untouched.
+the features' own orientation (\code{features$phasing["orientation"]}). The depth columns are untouched. The windowed
+allele columns (\code{\link[=window_allelic_features]{window_allelic_features()}}), when the features have them, are recomputed without the same atoms,
+with the gain columns \verb{wag_f<fff>} of \code{params$win_f_gain} (else of the fractions the features already carry).
 }

@@ -976,7 +976,8 @@ apply_cell_meta = function(meta, cell_meta) {
 #' @return `scn_features` list: `long` (features, keyed by cell and region), `regions`, `cells` (row order =
 #'   the votes' cell index), `votes`, `atoms`, `win` ([window_matrices()]), `params`, `notes`, `use`, `phasing`
 #'   (`detected`, `orientation`), `phasing_chrom` (the per-chromosome regimes, [phasing_by_chrom()]; the notes name
-#'   chromosomes whose regime differs from `detected`)
+#'   chromosomes whose regime differs from `detected`), `win_allelic` (the windowed allele term, when computed: `rho`,
+#'   `f_grid`, `windows`, `note`, and `f_gain` with `params$win_f_gain`, whose columns `wag_f<fff>` are then in `long`)
 #' @export
 cell_features = function(dir, cells = NULL, cell_meta = NULL, method = c("celltype", "model"), ref_cells = NULL, min_cells_type = 20,
                          use = NULL, sex = NULL, centromeres = NULL, classes = c("arm", "chrom", "5Mb", "10Mb", "20Mb", "50Mb"),
@@ -1096,6 +1097,7 @@ cell_features = function(dir, cells = NULL, cell_meta = NULL, method = c("cellty
     add_window_columns(long, wa, keep)
     wa_info = list(rho = attr(wa, "rho"), f_grid = attr(wa, "f_grid"), windows = attr(wa, "windows"),
                    note = win_allelic_note(wa, params))
+    if (length(attr(wa, "f_gain"))) wa_info$f_gain = attr(wa, "f_gain")       # opt-in gain columns (win_f_gain)
     note(wa_info$note)
   } else note(sprintf("windowed allele term: not computed (win_allelic %s, orientation %s)",
                       format(params$win_allelic %||% "auto"), orientation))
@@ -1114,7 +1116,9 @@ cell_features = function(dir, cells = NULL, cell_meta = NULL, method = c("cellty
 #'
 #' Recomputes `nA`, `nB`, `n_hap`, `n_blocks` and `f` of the `allelic_ok` regions of `features$long` from
 #' `features$votes` after dropping the votes of `exclude_atoms` (an allelic mask, [allelic_noisy_tiles()]), with
-#' the features' own orientation (`features$phasing["orientation"]`). The depth columns are untouched.
+#' the features' own orientation (`features$phasing["orientation"]`). The depth columns are untouched. The windowed
+#' allele columns ([window_allelic_features()]), when the features have them, are recomputed without the same atoms,
+#' with the gain columns `wag_f<fff>` of `params$win_f_gain` (else of the fractions the features already carry).
 #' @param features `scn_features` ([cell_features()]) with `votes` and `atoms`
 #' @param exclude_atoms atom ids to leave out
 #' @param groups pseudobulk groups of the block orientation (as in [cell_features()]; NULL in normal mode)
@@ -1139,12 +1143,17 @@ update_allelic_features = function(features, exclude_atoms, groups = NULL, param
   long[, n_blocks := pick(al$n_blocks, n_blocks)]
   long[, f := fifelse(aok, fifelse(is.na(k) | n_hap <= 0, NA_real_, as.numeric(al$f[k])), f)]
   # the windowed allele term, when the features carry it, without the same atoms
+  # (and its gain columns: those of params$win_f_gain, else the fractions the features already have)
   if (any(grepl("^wal_f[0-9]+$", names(long)))) {
-    wa = window_allelic_features(features$votes, features$atoms, ra, params = params, exclude_atoms = exclude_atoms)
+    pw = params
+    gc_ = grep("^wag_f[0-9]+$", names(long), value = TRUE)
+    if (!length(pw$win_f_gain) && length(gc_)) pw$win_f_gain = features$win_allelic$f_gain %||% gain_col_fraction(gc_)
+    wa = window_allelic_features(features$votes, features$atoms, ra, params = pw, exclude_atoms = exclude_atoms)
     drop_window_columns(long)
     add_window_columns(long, wa, cells)
     features$win_allelic = list(rho = attr(wa, "rho"), f_grid = attr(wa, "f_grid"), windows = attr(wa, "windows"),
-                                note = win_allelic_note(wa, params))
+                                note = win_allelic_note(wa, pw))
+    if (length(attr(wa, "f_gain"))) features$win_allelic$f_gain = attr(wa, "f_gain")
   }
   setkeyv(long, c("cell", "region"))
   features$long = long

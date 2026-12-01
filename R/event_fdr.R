@@ -197,6 +197,18 @@ borrowed_stat = function(sc, idx, cls, pol, gate) {
 #' flag, so its p- and q-value are those of the row under the default labels; the expected false calls / events are
 #' counted per state of the new labels (a relabelled null row counts under its new state), and the null rows that a
 #' named event borrows are labelled by the same rule.
+#'
+#' **Window gain rule.** With the opt-in `caller_normal(gain_rule = "window")` (recorded as `null_fit$gain_rule`) the
+#' per-cell gains of chromosomes, arms, 50 Mb and 20 Mb tiles in the rule's scope are reportable only as window gains
+#' ([resolve_window_gain()], [call_policy()] `gain_rule`): the tested rows then also include the 20 Mb rows (which
+#' raises m and so every q of the run), an uncalled gain in scope counts as not reportable, and a window gain is
+#' tested by the model p-value of the rule, `p = (1 - q) x min(1, n_f x exp(-Wg))` (q the null quantile of its depth
+#' condition, n_f the number of gain fractions, Wg its windowed gain LLR): under the null the depth condition passes
+#' with probability about `1 - q` and, independently, `P(max_f W(f) >= Wg) <= n_f exp(-Wg)`. It is a model bound, not
+#' a calibration against the null cells (the exp(-t) bound assumes independent votes inside a window); the realised
+#' rate of the rule on the null rows is in `expected_false` (window gains of the null cells are reportable gain calls)
+#' and in [null_false_calls()]. Window gains leave the conformal statistic of the other rows, also as null rows.
+#' Named events, chrX and depth-only rows keep the score rule and its gate.
 #' @param obj normal-mode `scphasedcn` with `scores` ([caller_normal()]; [call_scn()] with `keep_scores`)
 #' @param tail "exponential" (tail model beyond the top `tail_n` null scores) or "none" (the conformal p-value only)
 #' @param tail_n null scores above the tail anchor (per calibration group)
@@ -212,7 +224,8 @@ borrowed_stat = function(sc, idx, cls, pol, gate) {
 #'   NA for pool events), `expected_false` (class, state, chrom_group, null_borrowed, n_rows, n_tested, n_called,
 #'   n_events, n_null, n_null_called, n_null_events, null_per_1000, expected_false_calls (+ `_lo`, `_hi`),
 #'   expected_false_events (+ `_lo`, `_hi`), false_frac_calls, false_frac_events), `groups` (per calibration group:
-#'   class, stratum, n_null, p_floor = 1 / (n + 1), borrowed) and `info` (m, tail, tail_n, alpha, the gain gate)
+#'   class, stratum, n_null, p_floor = 1 / (n + 1), borrowed) and `info` (m, tail, tail_n, alpha, the gain gate;
+#'   `gain_rule`, the run's `null_fit$gain_rule`, when the window gain rule was applied)
 #' @export
 event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_gains = NULL, gain_min_dl = NULL,
                      gain_gate = NULL, gain_gate_q = NULL, alpha = 0.05) {
@@ -223,8 +236,11 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
   na = obj$params$normal %||% list()
   resolve_gains = resolve_gains %||% na$resolve_gains %||% TRUE
   gain_min_dl = gain_min_dl %||% na$gain_min_dl %||% 0
-  # the gate type: given, else recorded (call_scn), else "z" when resolve_nested() left its gate columns in the calls
-  gain_gate = gain_gate %||% na$gain_gate %||% (if ("gate_thr" %in% names(obj$calls)) "z" else "dl")
+  # the opt-in window gain rule as the run applied it (caller_normal(gain_rule = "window") records it in null_fit)
+  gw = obj$null_fit$gain_rule
+  # the gate type: given, else recorded (call_scn; with the window rule also in null_fit), else "z" when
+  # resolve_nested() left its gate columns in the calls (the window rule writes gate columns of its own)
+  gain_gate = gain_gate %||% na$gain_gate %||% gw$gain_gate %||% (if (is.null(gw) && "gate_thr" %in% names(obj$calls)) "z" else "dl")
   if (!identical(length(gain_gate), 1L) || !gain_gate %in% c("dl", "z")) stop("event_fdr: gain_gate must be 'dl' or 'z'")
   gain_gate_q = gain_gate_q %||% na$gain_gate_q %||% 0.95
   # the opt-in LOH labels of the run (caller_normal(loh_label = "z") records its rule in null_fit): the calls carry
@@ -252,12 +268,25 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
   # (the gate of the run: "dl" or, opt-in, "z"; a called gain the gate removed already has reportable = FALSE)
   x[, rep_ := reportable %in% TRUE]
   gi = which(!(x$called %in% TRUE) & x$class %in% c("chrom", "event") & x$state == "gain")
+  # window gain rule: a gain in its scope is reportable only as a window gain, and every passing row is called, so an
+  # uncalled gain in scope is not reportable; the window gains are tested by the rule's model p-value (below), not by
+  # the conformal p-value of their combined score, and leave the conformal statistic (s_ = -Inf), also as null rows
+  wrow = rep(FALSE, nrow(x))
+  if (!is.null(gw) && "window_gain" %in% names(sc)) {
+    wsc = !is.na(sc$window_gain[k])
+    set(x, i = which(!(x$called %in% TRUE) & x$state == "gain" & wsc), j = "rep_", value = FALSE)
+    gi = gi[!wsc[gi]]
+    wrow = sc$window_gain[k] %in% TRUE & x$called %in% TRUE & x$state == "gain"
+  }
   if (length(gi)) set(x, i = gi[gain_gate_fails(sc, k[gi], gate)], j = "rep_", value = FALSE)
-  x[, s_ := fifelse(rep_ & !is.na(score), score, -Inf)]
+  x[, s_ := fifelse(rep_ & !is.na(score) & !wrow, score, -Inf)]
   x[, promoted_ := !is.na(resolved) & startsWith(resolved, "replaces")]
   sex = obj$null_fit$sex
-  pol = call_policy("normal", sex)
-  rep_classes = unique(pol[level == "cell" & reportable == TRUE, class])
+  pol = call_policy("normal", sex, if (is.null(gw)) "score" else "window")
+  # the window rule's rows (arm / 50 Mb / 20 Mb gains included) can be reportable: tested, and in expected_false
+  pol_t = copy(pol)
+  if ("rule" %in% names(pol_t)) pol_t[rule == "window", reportable := TRUE]
+  rep_classes = unique(pol_t[level == "cell" & reportable == TRUE, class])
   tested = (x$class %in% rep_classes | x$promoted_) & !is.na(x$thr)
   # calibration groups on the scored rows of the calls (the thresholds' groups, from all null rows of the run)
   cols = intersect(c("class", "sd_class", "stratum", "hstratum"), names(sc))
@@ -295,6 +324,15 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
       if (!any(is.finite(cp[cal]))) cal = seq_along(nul)
       set(x, i = t_, j = "p", value = conformal_p(x$s_[t_], cs[cal], cp[cal], tn))
     }
+  }
+  # window gains: the model p-value of the rule. A null row passes the depth condition with probability about
+  # 1 - q (the null quantile of the gate) and, independently, has n_f exp(-Wg) >= P(max_f W(f) >= Wg) under the null
+  # model of the windowed LLR (P(W(f) > t) <= exp(-t) per fraction), so p = (1 - q) min(1, n_f exp(-Wg)) is a valid
+  # p-value for the rule (a bound: it relies on the model, see resolve_window_gain())
+  wt = which(wrow & tested)
+  if (length(wt)) {
+    wgv = if ("wg" %in% names(sc)) as.numeric(sc$wg[k[wt]]) else as.numeric(obj$calls$wg[ci[wt]])
+    set(x, i = wt, j = "p", value = (1 - gw$q) * pmin(1, length(gw$f) * exp(-wgv)))
   }
   m = sum(tested & !is.na(x$p))
   x[, q := NA_real_]
@@ -346,7 +384,7 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
     }
     b
   }))
-  ef = expected_false_table(x, tested, ev, pol, bnull)
+  ef = expected_false_table(x, tested, ev, pol_t, bnull)
   # calibration groups: class / stratum of each key, n_null, resolution
   groups = rbindlist(grp)
   if (nrow(groups)) {
@@ -368,6 +406,7 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
               gain_gate = gain_gate, gain_gate_q = if (gain_gate == "z") gain_gate_q else NA_real_,
               n_q_below = sum(ce$q < alpha, na.rm = TRUE), n_cell_events = nrow(ce), n_cell_events_null_cells = sum(ce$null_cell %in% TRUE),
               n_null_cells = length(nullc), p_floor_max = if (nrow(groups)) max(groups$p_floor) else NA_real_)
+  if (!is.null(gw)) info$gain_rule = gw
   list(calls = out_calls[], events = ev[], expected_false = ef, groups = groups, info = info)
 }
 

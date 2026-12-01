@@ -97,6 +97,11 @@ stops;
 \item \code{win_size} window size of that term (1e6 bp): the phase is trusted only inside one window x phase set;
 \item \code{win_f} fractions of the windowed term in addition to \code{1 - eps} (the loss / CN-LOH rows, always included); 0.98
 by default (= \code{1 - eps}); gain fractions are not specific at window level (\code{\link[=win_f_grid]{win_f_grid()}});
+\item \code{win_f_gain} gain fractions of a separate windowed term (columns \verb{wag_f<fff>}, \code{\link[=win_gain_grid]{win_gain_grid()}}), used only by
+the opt-in per-cell gain rule \code{caller_normal(gain_rule = "window")} (\code{\link[=resolve_window_gain]{resolve_window_gain()}}): empty by default
+(not computed); \code{c(2/3, 0.75, 0.8)} (yaml \verb{[0.667, 0.75, 0.8]}: a value within 0.0005 of the fraction
+\code{a / (a + b)} of a copy-number configuration a:b is taken as that exact fraction) is the setting of the gain rule.
+The \verb{wal_f<fff>} columns, the scores and the null-cell guard do not use it;
 \item \code{win_bias_max}, \code{win_bias_min_n} windows whose haplotype fraction pooled over all cells is off 0.5 by more than
 \code{win_bias_max} (0.1) on at least \code{win_bias_min_n} (50) votes are left out (shared allelic bias);
 \item \code{win_chrx} also score chrX with the windowed term (FALSE: female X-inactivation gives per-cell imbalance);

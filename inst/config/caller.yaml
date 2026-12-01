@@ -50,6 +50,7 @@ pool_tail_xfit: true        # cross-fit the pooled tail: region scale and thresh
 win_allelic: "auto"         # windowed allele term (normal mode): "auto" = with chromosome-scale (hybrid) phasing, true = always, false = never
 win_size: 1000000           # window size (bp) of the windowed allele term: the phase is trusted only inside one window x phase set
 win_f: 0.98                 # haplotype fraction(s) of the windowed term besides 1 - eps (always included); gain fractions are not specific per window
+win_f_gain: []              # gain fractions of a separate windowed term (columns wag_f<fff>) for the opt-in per-cell gain rule (normal: gain_rule "window"); [] = not computed; [0.667, 0.75, 0.8] is the rule's setting (a value within 0.0005 of a:b's fraction a / (a + b) is that exact fraction: 0.667 = 2/3); call_scn sets it when gain_rule is "window"
 win_bias_max: 0.1           # windows whose pooled haplotype fraction over all cells is off 0.5 by more than this are left out (shared bias)
 win_bias_min_n: 50          # ... when they have at least this many votes over all cells
 win_chrx: false             # also score chrX with the windowed term (female X-inactivation gives per-cell imbalance)
@@ -64,6 +65,9 @@ normal:                     # normal mode: caller_normal() arguments (CLI --n-dr
   gain_gate_q: 0.95         # null quantile of the "z" gain gate
   loh_label: "score"        # labels of called per-cell loss / CN-LOH rows: "score" (best-scoring state) or "z" (opt-in: relabelled by depth z: gain (nominal 3:0) above, loss below the loh_label_q null bounds, else CN-LOH; adds config columns; pools keep their labels)
   loh_label_q: 0.95         # null quantile of the "z" LOH label bounds
+  gain_rule: "score"        # per-cell gains: "score" (combined score; chromosome gains reportable) or "window" (opt-in: depth z above the gain_window_q bound and the windowed gain LLR above gain_window_min; chrom / arm / 50Mb / 20Mb gains, needs chromosome-scale phasing and win_f_gain)
+  gain_window_q: 0.99       # null quantile of the depth condition of the "window" gain rule
+  gain_window_min: 15       # threshold of the windowed gain LLR (max over win_f_gain) of the "window" gain rule
   pool_loo: true            # pools are called on the leave-one-out robust score s_rob
   pool_standardize: true    # pooled best LLR standardised per region by the null pools of the same construction
 tumour:                     # tumour mode: clone_defaults() options (CLI --confirm-null / --split-pass override)

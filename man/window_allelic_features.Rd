@@ -29,8 +29,10 @@ a value}
 }
 \value{
 data.table \code{cell} (index), \code{region}, \code{n_win} (units with n >= 2), one \verb{wal_f<fff>} column per fraction of
-\code{\link[=win_f_grid]{win_f_grid()}} (\code{\link[=win_col]{win_col()}}); regions without a unit of the cell are absent. Attributes: \code{rho}, \code{windows} (the
-subwindows with their pooled \code{nA}, \code{n}, \code{f} and \code{masked}), \code{f_grid}, \code{regions} (the regions in scope)
+\code{\link[=win_f_grid]{win_f_grid()}} (\code{\link[=win_col]{win_col()}}), then one \verb{wag_f<fff>} column per fraction of \code{\link[=win_gain_grid]{win_gain_grid()}} (none by default);
+regions without a unit of the cell are absent. Attributes: \code{rho}, \code{windows} (the
+subwindows with their pooled \code{nA}, \code{n}, \code{f} and \code{masked}), \code{f_grid}, \code{regions} (the regions in scope), and
+\code{f_gain} (the gain fractions) when they are set
 }
 \description{
 For each unit u of \code{\link[=window_units]{window_units()}} (one cell x subwindow of at most \code{params$win_size} bp x phase set) and each
@@ -52,4 +54,9 @@ Subwindows whose votes over all cells have a shared allelic bias (\verb{|f - 0.5
 LOH that more than about \verb{2 x win_bias_max} (20 \%) of the cells carry in one orientation of the population phase:
 acceptable in normal mode, whose window term is for events of single cells (shared events are the pools' job). Only autosomes are scored
 unless \code{params$win_chrx} (female chrX carries X-inactivation driven imbalance).
+
+With \code{params$win_f_gain} set (\code{\link[=win_gain_grid]{win_gain_grid()}}; empty by default) the same units, rho and mask also give \code{W(f)} at
+these gain fractions, in separate columns \verb{wag_f<fff>} (\code{\link[=win_gain_col]{win_gain_col()}}) for the opt-in per-cell gain rule of
+\code{\link[=caller_normal]{caller_normal()}} (\code{gain_rule = "window"}, \code{\link[=resolve_window_gain]{resolve_window_gain()}}): one more LLR evaluation per fraction. The
+\verb{wal_f<fff>} columns are the same with or without them.
 }

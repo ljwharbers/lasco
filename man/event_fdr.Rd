@@ -38,7 +38,8 @@ elsewhere), \code{events} (the result's events with \code{null_cell}, \code{p}, 
 NA for pool events), \code{expected_false} (class, state, chrom_group, null_borrowed, n_rows, n_tested, n_called,
 n_events, n_null, n_null_called, n_null_events, null_per_1000, expected_false_calls (+ \verb{_lo}, \verb{_hi}),
 expected_false_events (+ \verb{_lo}, \verb{_hi}), false_frac_calls, false_frac_events), \code{groups} (per calibration group:
-class, stratum, n_null, p_floor = 1 / (n + 1), borrowed) and \code{info} (m, tail, tail_n, alpha, the gain gate)
+class, stratum, n_null, p_floor = 1 / (n + 1), borrowed) and \code{info} (m, tail, tail_n, alpha, the gain gate;
+\code{gain_rule}, the run's \code{null_fit$gain_rule}, when the window gain rule was applied)
 }
 \description{
 Output only: no call, threshold, score or existing column changes. The \code{q} column is descriptive: it is not a
@@ -117,4 +118,16 @@ events carry the depth-consistent labels of \code{\link[=resolve_loh_label]{reso
 flag, so its p- and q-value are those of the row under the default labels; the expected false calls / events are
 counted per state of the new labels (a relabelled null row counts under its new state), and the null rows that a
 named event borrows are labelled by the same rule.
+
+\strong{Window gain rule.} With the opt-in \code{caller_normal(gain_rule = "window")} (recorded as \code{null_fit$gain_rule}) the
+per-cell gains of chromosomes, arms, 50 Mb and 20 Mb tiles in the rule's scope are reportable only as window gains
+(\code{\link[=resolve_window_gain]{resolve_window_gain()}}, \code{\link[=call_policy]{call_policy()}} \code{gain_rule}): the tested rows then also include the 20 Mb rows (which
+raises m and so every q of the run), an uncalled gain in scope counts as not reportable, and a window gain is
+tested by the model p-value of the rule, \verb{p = (1 - q) x min(1, n_f x exp(-Wg))} (q the null quantile of its depth
+condition, n_f the number of gain fractions, Wg its windowed gain LLR): under the null the depth condition passes
+with probability about \code{1 - q} and, independently, \verb{P(max_f W(f) >= Wg) <= n_f exp(-Wg)}. It is a model bound, not
+a calibration against the null cells (the exp(-t) bound assumes independent votes inside a window); the realised
+rate of the rule on the null rows is in \code{expected_false} (window gains of the null cells are reportable gain calls)
+and in \code{\link[=null_false_calls]{null_false_calls()}}. Window gains leave the conformal statistic of the other rows, also as null rows.
+Named events, chrX and depth-only rows keep the score rule and its gate.
 }

@@ -10,14 +10,21 @@ null_false_calls(scores, calls = NULL)
 \item{scores}{scored table with \code{call_s_comb} (\code{\link[=caller_normal]{caller_normal()}}'s \code{scores})}
 
 \item{calls}{optional calls table: the state of a null row is then the \code{state} of its cell-level call row where it
-has one (the labels of \code{\link[=caller_normal]{caller_normal()}} with \code{loh_label = "z"}), else its best-scoring state \code{state_comb}}
+has one (the labels of \code{\link[=caller_normal]{caller_normal()}} with \code{loh_label = "z"} or \code{gain_rule = "window"}), else its best-scoring
+state \code{state_comb}}
 }
 \value{
-list(rates = data.table class, stratum, n_null, n_called, per_1000; events = data.table state,
-n_cells, arm_calls_per_cell, frac_cells)
+list(rates = data.table class, stratum, n_null, n_called, per_1000 (+ n_window_gain, window_gain_per_1000);
+events = data.table state, n_cells, arm_calls_per_cell, frac_cells)
 }
 \description{
 Rates per class x depth stratum (and per class over all strata) of \code{call_s_comb} on the null rows
 (\code{is_null}, else \code{null_cell & null_region & eligible}), and the per-null-cell false arm events (called
 autosomal arm null rows per null cell), overall and per called state.
+}
+\details{
+With the opt-in window gain rule (\code{\link[=caller_normal]{caller_normal()}} \code{gain_rule = "window"}, the scores' \code{window_gain}
+column) the rates also give \code{n_window_gain} and \code{window_gain_per_1000}, the null rows that pass the rule
+(\code{\link[=resolve_window_gain]{resolve_window_gain()}}): its realised false rate per class x stratum and per 1,000 null rows (\code{n_called} and
+\code{per_1000} stay those of the combined score); a null row passing it counts as a gain call in \code{events}.
 }

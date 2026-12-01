@@ -107,6 +107,12 @@ or no signal).
 which is the right reference for events shared by a clone, and it does not need the population phase: the junction
 flips of statistical phasing (below) would only add switch errors that the clone orientation has to undo.
 
+A hybrid extraction can still be used for tumour mode with the caller parameter `phase_span` (bp; `--phase-span` of
+`call_scn.R`): tumour mode then cuts each phase set into chunks of that length before it orients them, so the
+population phase is trusted over at most that length, as the read-backed blocks would be. 1e5 (about the size of
+read-backed blocks) is the value to start from; 2e5 also works. It recovers what the read-backed blocks give, not
+more, and the right span depends on the switch-error rate of the population phase.
+
 Limits:
 
 - Statistical phasing flips a fraction of the block junctions (switch errors). A flipped block puts its votes on the

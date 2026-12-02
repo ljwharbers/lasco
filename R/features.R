@@ -644,19 +644,30 @@ read_votes = function(frag_file, cells, atoms, chroms = NULL, gap = 2000, tabix 
 #' not fit in 15 bits on the atoms' chromosomes (`max(atom start) / span >= 32768`, e.g. a span below 7.6 kb on a 249
 #' Mb chromosome). Within one atom the order of the phase sets is kept, so the rows keep the order of [read_votes()]
 #' (`cell, atom, ps`).
+#'
+#' With `chroms`, only the votes whose atom lies on one of these chromosomes get the new id; the other rows are returned
+#' as they are (their phase sets, chromosome names and atoms are not checked). A chromosome is capped in full or not at
+#' all, and phase sets are only ever compared within a chromosome (orientation per region and phase set, the regime per
+#' chromosome and phase set), so capped and uncapped ids never meet; they could not coincide anyway (capped ids are at
+#' least 2^46, a VCF phase set is below 2^31).
 #' @param votes votes table ([read_votes()]: `cell, atom, ps, nA, nB`)
 #' @param atoms atoms table of the votes ([atoms_from_regions()])
 #' @param span chunk length (bp; one positive number); NULL or `Inf` returns `votes` unchanged
+#' @param chroms NULL (all chromosomes) or the chromosome names whose votes are capped (names not in `atoms` are
+#'   ignored; an empty vector caps nothing)
 #' @return votes table with the capped `ps` (passes [check_votes()])
 #' @export
-cap_phase_span = function(votes, atoms, span) {
+cap_phase_span = function(votes, atoms, span, chroms = NULL) {
   if (is.null(span)) return(votes)
   if (!is.numeric(span) || length(span) != 1L || is.na(span) || span <= 0)
     stop(sprintf("cap_phase_span: `span` must be one positive number (bp), not %s",
                  if (length(span)) paste(format(span), collapse = ", ") else "an empty value"), call. = FALSE)
+  if (!is.null(chroms) && (!is.character(chroms) || anyNA(chroms)))
+    stop("cap_phase_span: `chroms` must be NULL or chromosome names (a character vector without NA)", call. = FALSE)
   if (is.infinite(span)) return(votes)
   at = as.data.table(atoms)
-  big = max(c(0, as.numeric(at$start)))
+  on_cap = if (is.null(chroms)) rep(TRUE, nrow(at)) else as.character(at$chrom) %in% chroms
+  big = max(c(0, as.numeric(at$start[on_cap])))
   if (floor(big / span) >= 2^15)
     stop(sprintf(paste("cap_phase_span: `span` %s is too small for the phase-set encoding: the atoms reach %s bp, which needs a",
                        "span of at least %s bp (at most 32,768 chunks per chromosome)"), format(span),
@@ -667,12 +678,16 @@ cap_phase_span = function(votes, atoms, span) {
   k = match(v$atom, at$atom)
   if (anyNA(k)) stop(sprintf("cap_phase_span: %d vote rows have an atom that is not in `atoms` (e.g. atom %s)",
                              sum(is.na(k)), v$atom[which(is.na(k))[1]]), call. = FALSE)
-  ps = as.numeric(v$ps)
+  sel = which(on_cap[k])
+  if (!length(sel)) return(v)
+  ps = as.numeric(v$ps[sel])
   if (anyNA(ps) || any(ps < 0 | ps >= 2^31 | ps != floor(ps)))
     stop("cap_phase_span: phase sets must be whole numbers in [0, 2^31) (a VCF PS), e.g. not ",
          format(ps[which(is.na(ps) | ps < 0 | ps >= 2^31 | ps != floor(ps))[1]]), call. = FALSE)
-  code = phase_chrom_code(at$chrom)[k]
-  v[, ps := (code * 2^31 + ps) * 2^15 + floor(as.numeric(at$start[k]) / span)]
+  ks = k[sel]
+  code = phase_chrom_code(at$chrom[ks])
+  if (!is.double(v$ps)) set(v, j = "ps", value = as.numeric(v$ps))           # capped ids need doubles
+  set(v, i = sel, j = "ps", value = (code * 2^31 + ps) * 2^15 + floor(as.numeric(at$start[ks]) / span))
   setorderv(v, c("cell", "atom", "ps"))
   check_votes(v)
   v[]
@@ -1249,14 +1264,15 @@ update_allelic_features = function(features, exclude_atoms, groups = NULL, param
 # n_hap, n_blocks, f, orient; allelic_features() with `groups`, one label per row of features$cells, and
 # `exclude_atoms`) and the window columns (recomputed when win_allelic_on() for the new orientation, else dropped). The
 # depth columns and every other component are kept; the votes and the long table are new objects, so the features
-# given are not changed. `params`: the feature step's parameters (NULL: features$params).
-cap_features = function(features, span, phasing = "auto", groups = NULL, params = NULL, exclude_atoms = NULL) {
+# given are not changed. `params`: the feature step's parameters (NULL: features$params). `chroms`: the chromosomes
+# whose phase sets are capped (NULL = all; cap_phase_span()).
+cap_features = function(features, span, phasing = "auto", groups = NULL, params = NULL, exclude_atoms = NULL, chroms = NULL) {
   if (is.null(features$votes) || is.null(features$atoms)) stop("cap_features: the features object needs votes and atoms")
   rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   params = fill_params(params %||% features$params)
   phasing = match.arg(phasing, c("auto", "chromosome", "block", "loo", "mirrored"))
   atoms = features$atoms
-  votes = cap_phase_span(features$votes, atoms, span)
+  votes = cap_phase_span(features$votes, atoms, span, chroms = chroms)
   detected = detect_phasing(votes, atoms)
   orientation = switch(phasing, auto = if (detected == "chromosome") "chromosome" else "loo", block = "loo", phasing)
   pbc = phasing_by_chrom(votes, atoms)
@@ -1292,8 +1308,10 @@ cap_features = function(features, span, phasing = "auto", groups = NULL, params 
   features$phasing = c(detected = detected, orientation = orientation)
   features$phasing_chrom = pbc
   features["win_allelic"] = list(wa_info)
-  features$notes = c(features$notes, sprintf("phase sets capped at %s bp: phasing detected %s, orientation %s; allele features re-aggregated%s",
-                                             format(span, scientific = FALSE), detected, orientation,
+  features$notes = c(features$notes, sprintf("phase sets capped at %s bp%s: phasing detected %s, orientation %s; allele features re-aggregated%s",
+                                             format(span, scientific = FALSE),
+                                             if (is.null(chroms)) "" else sprintf(" on %s", paste(chroms, collapse = ", ")),
+                                             detected, orientation,
                                              if (is.null(wa_info)) " (no windowed allele term)" else " with the windowed allele term"))
   features
 }

@@ -129,6 +129,34 @@ test_that("cap_phase_span: NULL / Inf leave the votes unchanged; bad spans and i
   expect_identical(nrow(cap_phase_span(t$votes, a5, 2e5)), nrow(t$votes))
 })
 
+test_that("cap_phase_span: chroms caps the votes of these chromosomes only", {
+  t = ps_toy()
+  all = cap_phase_span(t$votes, t$atoms, 2e5)
+  on1 = t$atoms$chrom[match(t$votes$atom, t$atoms$atom)] == "chr1"
+  v1 = cap_phase_span(t$votes, t$atoms, 2e5, chroms = "chr1")
+  expect_silent(check_votes(v1))
+  expect_identical(v1[, .(cell, atom, nA, nB)], t$votes[, .(cell, atom, nA, nB)])
+  expect_identical(v1$ps[on1], all$ps[on1])
+  expect_identical(v1$ps[!on1], t$votes$ps[!on1])
+  expect_true(all(v1$ps[on1] >= 2^46))                       # above every VCF phase set (< 2^31)
+  # all chromosomes named (unknown names ignored) = NULL; none = unchanged
+  expect_identical(cap_phase_span(t$votes, t$atoms, 2e5, chroms = c("chr2", "chr1", "chr7")), all)
+  expect_identical(cap_phase_span(t$votes, t$atoms, 2e5, chroms = character()), t$votes)
+  expect_identical(cap_phase_span(t$votes, t$atoms, Inf, chroms = "chr1"), t$votes)
+  # the uncapped chromosomes are not checked: a name without a code, phase sets outside the VCF range
+  a2 = copy(t$atoms)[, chrom := ifelse(chrom == "chr2", "chrUn_x", chrom)]
+  expect_identical(cap_phase_span(t$votes, a2, 2e5, chroms = "chr1")$ps, v1$ps)
+  expect_error(cap_phase_span(t$votes, a2, 2e5, chroms = "chrUn_x"), "chrUn_x have no phase-set code")
+  v3 = copy(t$votes)[atom > 10, ps := 2^40]
+  expect_identical(cap_phase_span(v3, t$atoms, 2e5, chroms = "chr1")$ps[on1], all$ps[on1])
+  expect_error(cap_phase_span(v3, t$atoms, 2e5, chroms = "chr2"), "whole numbers in \\[0, 2\\^31\\)")
+  # the encoding check looks at the capped chromosomes: chr2 (atoms up to 400 kb) takes a span chr1 (900 kb) does not
+  expect_error(cap_phase_span(t$votes, t$atoms, 20, chroms = "chr1"), "too small for the phase-set encoding")
+  expect_silent(cap_phase_span(t$votes, t$atoms, 20, chroms = "chr2"))
+  for (bad in list(1, NA_character_, factor("chr1")))
+    expect_error(cap_phase_span(t$votes, t$atoms, 2e5, chroms = bad), "`chroms` must be NULL or chromosome names", info = format(bad))
+})
+
 # ---- the capped features -------------------------------------------------------------------------------------------
 
 test_that("the capped features equal the features of votes capped when they were read", {

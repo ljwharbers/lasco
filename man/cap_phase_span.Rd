@@ -4,7 +4,7 @@
 \alias{cap_phase_span}
 \title{Cap the length of the phase sets of molecule votes}
 \usage{
-cap_phase_span(votes, atoms, span)
+cap_phase_span(votes, atoms, span, chroms = NULL)
 }
 \arguments{
 \item{votes}{votes table (\code{\link[=read_votes]{read_votes()}}: \verb{cell, atom, ps, nA, nB})}
@@ -12,6 +12,9 @@ cap_phase_span(votes, atoms, span)
 \item{atoms}{atoms table of the votes (\code{\link[=atoms_from_regions]{atoms_from_regions()}})}
 
 \item{span}{chunk length (bp; one positive number); NULL or \code{Inf} returns \code{votes} unchanged}
+
+\item{chroms}{NULL (all chromosomes) or the chromosome names whose votes are capped (names not in \code{atoms} are
+ignored; an empty vector caps nothing)}
 }
 \value{
 votes table with the capped \code{ps} (passes \code{\link[=check_votes]{check_votes()}})
@@ -31,4 +34,10 @@ phase sets that are not whole numbers in [0, 2^31) (a VCF \code{PS} is a 32-bit 
 not fit in 15 bits on the atoms' chromosomes (\verb{max(atom start) / span >= 32768}, e.g. a span below 7.6 kb on a 249
 Mb chromosome). Within one atom the order of the phase sets is kept, so the rows keep the order of \code{\link[=read_votes]{read_votes()}}
 (\verb{cell, atom, ps}).
+
+With \code{chroms}, only the votes whose atom lies on one of these chromosomes get the new id; the other rows are returned
+as they are (their phase sets, chromosome names and atoms are not checked). A chromosome is capped in full or not at
+all, and phase sets are only ever compared within a chromosome (orientation per region and phase set, the regime per
+chromosome and phase set), so capped and uncapped ids never meet; they could not coincide anyway (capped ids are at
+least 2^46, a VCF phase set is below 2^31).
 }

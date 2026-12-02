@@ -69,6 +69,7 @@ reference:
       - orient_blocks
       - detect_phasing
       - phasing_by_chrom
+      - cap_phase_span
       - feature_windows
       - regions_from_features
   - title: Normal-tissue mode

@@ -70,7 +70,8 @@ states, while the null fit only needs enough clean cells) and uses every cell's 
 by cell, or one label per cell); ignored with a warning in normal mode}
 
 \item{params}{\code{\link[=caller_params]{caller_params()}} / \code{\link[=caller_defaults]{caller_defaults()}}; its optional \code{normal} / \code{tumour} blocks
-(\code{\link[=caller_params]{caller_params()}}) are the default arguments of \code{\link[=caller_normal]{caller_normal()}} / \code{caller_tumour()} (\code{opts})}
+(\code{\link[=caller_params]{caller_params()}}) are the default arguments of \code{\link[=caller_normal]{caller_normal()}} / \code{caller_tumour()} (\code{opts}); a partial list is completed
+with the defaults (keys it lacks take their default)}
 
 \item{features}{NULL (computed) or a precomputed \code{scn_features} (object or .rds path) to skip the feature step; the
 arguments of the feature step (\code{sex}, \code{events}, \code{...}; in tumour mode also \code{cells}, \code{groups}, \code{cell_meta}; in normal

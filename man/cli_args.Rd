@@ -7,7 +7,8 @@
 cli_args(
   args = commandArgs(trailingOnly = TRUE),
   defaults = list(),
-  usage = NULL
+  usage = NULL,
+  strict = FALSE
 )
 }
 \arguments{
@@ -16,15 +17,26 @@ cli_args(
 \item{defaults}{named list of defaults; values are coerced to the default's type}
 
 \item{usage}{text printed with \code{--help}}
+
+\item{strict}{check the arguments against \code{defaults} (see above); FALSE = the lenient parser}
 }
 \value{
 named list. With \code{--help} the usage is printed and a script (\code{Rscript}) quits; an interactive session gets
 the defaults back with attribute \code{help = TRUE}
 }
 \description{
-Parse \verb{--key value} and \code{--flag} arguments
+Keys are written with dashes or underscores (\code{--no-embedding} = \code{no_embedding}). By default (\code{strict = FALSE}) the
+parser is lenient: a flag without a value is \code{TRUE} whatever its default, a value is coerced to the default's type
+(a non-number for a numeric default gives NA with a warning), \code{--key=value} is not split, a repeated flag keeps
+its last value and unknown keys are returned as given. \code{strict = TRUE} checks the arguments against \code{defaults}
+and stops (an R condition without a call, for a script's own error exit) on: a key whose default is not logical
+given without a value, a non-number for a numeric default, a value other than TRUE / FALSE for a logical default
+(which may also be given alone, = TRUE), a repeated key and unknown keys (all of them named). \code{--key=value} is
+read as \verb{--key value}; a negative number is a value (\code{--x -1}).
 }
 \examples{
 cli_args(c("--dir", "extract", "--cores", "4", "--no-embedding"),
          defaults = list(dir = "", cores = 8))
+cli_args(c("--dir=extract", "--cores", "4"), defaults = list(dir = "", cores = 8, no_embedding = FALSE), strict = TRUE)
+try(cli_args(c("--cores", "four"), defaults = list(cores = 8), strict = TRUE))
 }

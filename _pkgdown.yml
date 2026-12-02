@@ -11,3 +11,201 @@ articles:
     contents:
       - scphasedcn-inputs
       - scphasedcn-outputs
+reference:
+  - title: Pipeline
+    desc: >
+      Run the caller on an extraction directory, write and read its result, and set its parameters.
+    contents:
+      - call_scn
+      - write_scphasedcn
+      - read_scphasedcn
+      - scphasedcn_summary
+      - caller_params
+      - caller_defaults
+      - clone_defaults
+      - new_scphasedcn
+      - check_tables
+  - title: Inputs and cell metadata
+    desc: >
+      Cell metadata, cell QC and multiplets.
+    contents:
+      - make_cell_meta
+      - cell_qc
+      - multiplet_table
+  - title: Reading and writing data
+    desc: >
+      The extraction directory (bins file, fragment table, cell QC), sample yaml and reference tables.
+    contents:
+      - read_bins_h5ad
+      - write_bins_h5ad
+      - bins_file
+      - read_fragments
+      - write_fragments
+      - read_cells_qc
+      - read_votes
+      - write_alleles_h5ad
+      - read_config
+      - read_chrom_sizes
+      - hg38_centromeres
+      - parse_region
+      - new_scn
+      - subset_scn
+  - title: Feature step
+    desc: >
+      Per-cell, per-region depth and allele features (`cell_features()`).
+    contents:
+      - cell_features
+      - depth_features
+      - allelic_features
+      - window_allelic_features
+      - update_allelic_features
+      - region_features
+      - region_set
+      - region_classes
+      - subset_features
+      - normalise_depth
+      - scn_embedding
+      - chromatin_embedding
+      - orient_blocks
+      - detect_phasing
+      - phasing_by_chrom
+      - feature_windows
+      - regions_from_features
+  - title: Normal-tissue mode
+    desc: >
+      Null cells, thresholds at the false-call budget, per-cell and pooled calls.
+    contents:
+      - caller_normal
+      - select_null_cells
+      - null_selection_check
+      - budget_thresholds
+      - budget_threshold
+      - pooled_thresholds
+      - apply_thresholds
+      - call_pools
+      - knn_pools
+      - make_pools
+      - call_table
+      - consolidate_calls
+      - resolve_nested
+      - event_fdr
+      - call_policy
+      - normal_state_set
+      - null_false_calls
+      - realised_false_calls
+      - clean_reference
+  - title: Tumour mode
+    desc: >
+      Clone discovery, clone copy-number states and cell assignment.
+    contents:
+      - caller_tumour
+      - tumour_null_fit
+      - discover_clones
+      - discover_within
+      - merge_clones
+      - split_disagree
+      - flag_doublet_clones
+      - fit_clone_states
+      - segment_clone
+      - clone_profiles
+      - clone_trunks
+      - assign_cells
+      - control_regions
+      - clone_ari
+      - clone_ami
+  - title: MEDICC2 export
+    desc: >
+      Common pieces of the clones, oriented clone states and per-cell states for MEDICC2 trees.
+    contents:
+      - medicc2_pieces
+      - orient_clone_states
+      - medicc2_table
+      - segment_pieces
+      - cell_piece_states
+      - cell_piece_candidates
+      - cell_piece_data
+  - title: Plots
+    desc: >
+      Single-cell depth and B-allele fraction tracks.
+    contents:
+      - cell_tracks
+      - plot_cell_tracks
+      - plot_cells_pdf
+  - title: Simulation
+    desc: >
+      SPLONGGET-like data sets with known events.
+    contents:
+      - simulate_scn
+      - sim_genome
+      - sim_events_tumour
+      - write_sim_dataset
+  - title: Command-line helpers
+    desc: >
+      Building blocks of `call_scn.R`, `plot_cells.R` and user scripts.
+    contents:
+      - cli_args
+      - cli_sample
+      - cli_log
+      - cli_write
+      - cli_cells
+      - cli_events
+      - arm_regions
+  - title: Internals
+    desc: >
+      Lower-level functions of the steps above, exported for scripts and tests.
+    contents:
+      - allelic_bias_tiles
+      - allelic_noisy_tiles
+      - annotate_arms
+      - arm_table
+      - as_dgc
+      - assign_folds
+      - assign_hstratum
+      - atoms_from_regions
+      - atoms_in_tiles
+      - bb_loglik
+      - bin_filter
+      - build_layers_from_fragments
+      - caller_states
+      - chrom_rank
+      - clone_allelic_distance
+      - clone_feature_matrix
+      - clone_state_distance
+      - cn_grid
+      - collapse_molecules
+      - contrast_data
+      - dense
+      - depth_stratum
+      - fit_allelic_null
+      - fit_bb_rho
+      - fit_depth_null
+      - group_indicator
+      - hap_code
+      - imbalance_states
+      - ll_allelic
+      - ll_depth_shift
+      - locate_bins
+      - make_bins
+      - match_depth_null
+      - mirrored_llr
+      - pool_scale
+      - pool_scores
+      - region_bin_matrix
+      - region_bins
+      - rho_by_chrom
+      - rho_rows
+      - robust_rho
+      - score_cells
+      - sd_class_of
+      - split_alt_states
+      - split_votes
+      - split_win
+      - switch_attenuation
+      - tile_name
+      - vote_bins
+      - win_col
+      - win_f_grid
+      - window_ids
+      - window_matrices
+      - window_table
+      - window_units

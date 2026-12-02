@@ -6,8 +6,6 @@ import pandas as pd
 
 from .bam import ChromFragments, LoopCounters, LOOP_COUNTERS, MAPQ_BUCKETS, FLAG_BITS, F_BLACKLIST, F_PEAK
 
-SUMMED = None  # all numeric columns are summed over chromosomes
-
 
 def chrom_qc(fr: ChromFragments, ctr: LoopCounters, cells: list[str], hap_counts: bool = True) -> pd.DataFrame:
     n = len(cells)

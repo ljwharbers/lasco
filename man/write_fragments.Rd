@@ -9,7 +9,7 @@ write_fragments(fr, file, extra = NULL)
 \arguments{
 \item{fr}{data.table}
 
-\item{file}{output path ending in \code{.tsv.gz}}
+\item{file}{output path ending in \code{.gz} (e.g. \code{fragments.tsv.gz}; any other path stops)}
 
 \item{extra}{extra columns to keep (default: any beyond the contract)}
 }

@@ -56,7 +56,7 @@ row_sd = function(M) {
 #' @param min_ref minimal reference pool size
 #' @return data.table clone, window, chrom, start, end, ploidy, base (copy number of log2 = 0: the ploidy when
 #'   relative to the pool, else 2), n_cells, log2, log2_se, nA, nB, n_hap, f, f_se, n_blocks, ref ("pool" or
-#'   "median"), size
+#'   "median"), size. Stops with an error when no clone has a cell in `win` (an empty `assign`).
 #' @export
 clone_profiles = function(win, votes, atoms, assign, ref_cells = NULL, size = 1e6, seed = 1, cells = colnames(win$x),
                           rho = 0.01, allelic_chroms = NULL, haploid = character(), min_ref = 30) {
@@ -115,6 +115,11 @@ clone_profiles = function(win, votes, atoms, assign, ref_cells = NULL, size = 1e
       out[[k]] = pr
     }
   }
+  # no profile at all (an empty `assign`, or none of its cells in the window depth): there is nothing to fit, and the
+  # callers (fit_clone_states(), the tumour-mode rounds) need at least one clone
+  if (!length(out))
+    stop("clone_profiles: no clone has a cell in the window depth (`assign` has ", nrow(assign), " cell(s) with a clone",
+         if (nrow(assign)) ", none of them a column of win$x" else "", ")", call. = FALSE)
   p = rbindlist(out, fill = TRUE)
   p[is.na(nA), `:=`(nA = 0, nB = 0, nbar = 1, n_blocks = 0)]
   p[, n_hap := nA + nB]

@@ -271,7 +271,8 @@ clone_allelic_distance = function(oc, members, arms, floor = 0.03, min_mol = 200
 #' @param segments segments table
 #' @param tpar depth null t parameters ([fit_depth_null()]) or NULL (Gaussian)
 #' @param rho per-cell beta-binomial overdispersion
-#' @param par data.table clone, c, a (from [fit_clone_states()]); default c = a = 1
+#' @param par data.table clone, c, a (from [fit_clone_states()]); default c = a = 1. When given, it needs a row for every
+#'   clone of `clones` (`N0` excepted: filled in as below), else an error
 #' @param prior named clone prior (NULL = uniform; a size-proportional prior lets large diffuse clones absorb low-depth cells)
 #' @param mixtures score pairwise 50:50 mixtures
 #' @param min_post posterior needed for `assigned`
@@ -320,6 +321,10 @@ assign_cells = function(feat_pieces, clones, segments, tpar, rho, par = NULL, pr
   par[is.na(base), base := 2]
   if ("N0" %in% K && !"N0" %in% par$clone)
     par = rbind(par, data.table(clone = "N0", c = if (nrow(par)) stats::median(par$c) else 1, a = 1, base = 2))
+  miss = setdiff(K, par$clone)
+  if (length(miss))
+    stop("assign_cells: `par` has no row for clone(s) ", paste(miss, collapse = ", "), " of `clones`; give c, a (and base) ",
+         "for every clone (or par = NULL for c = a = 1)", call. = FALSE)
   ps_ = piece_states(pieces, segments)
   ps_ = ps_[clone %in% K]
   # depth. A reference pool whenever `ref_cells` is given: the caller passes one with at least min_ref cells or none,

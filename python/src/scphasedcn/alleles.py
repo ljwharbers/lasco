@@ -18,6 +18,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from .hybrid import is_snv
+from .names import contig_alias as _alias   # the other naming convention of a contig (chr2 <-> 2, chrM <-> MT)
 
 REF_CONSUME = np.array([1, 0, 1, 1, 0, 0, 0, 1, 1, 0], dtype=np.int64)   # M I D N S H P = X B
 Q_CONSUME = np.array([1, 1, 0, 0, 1, 0, 0, 1, 1, 0], dtype=np.int64)
@@ -51,13 +52,6 @@ class SnpSet:
 def _no_index(vcf_path) -> str:
     return (f"--snps {vcf_path}: no index (.tbi / .csi) found; the VCF must be bgzip-compressed and indexed, e.g. "
             f"`bgzip -c snps.vcf > snps.vcf.gz && tabix -p vcf snps.vcf.gz`")
-
-
-def _alias(c: str) -> str:
-    """The other contig naming convention of `c` (chr2 <-> 2, chrM <-> MT)."""
-    if c in ("chrM", "MT"):
-        return "MT" if c == "chrM" else "chrM"
-    return c[3:] if c.startswith("chr") else "chr" + c
 
 
 def check_vcf(vcf_path: str, chroms: list[str], sample: str | None = None,
@@ -101,7 +95,8 @@ def check_vcf(vcf_path: str, chroms: list[str], sample: str | None = None,
 def load_snps(vcf_path: str, chrom: str, phased: bool = False, region: tuple[int, int] | None = None,
               sample: str | None = None) -> SnpSet:
     """Het SNVs of `chrom` (optionally `region`, 0-based half-open) from an indexed VCF. `sample` names the sample
-    column (required when there are several). A contig without records gives an empty set."""
+    column (required when there are several). A contig without records gives an empty set. FILTER: PASS or `.` (no
+    filter applied) is used, any other value is skipped (select-hets keeps PASS only; hybrid-phase ignores FILTER)."""
     import pysam
     pos, ref, alt, hoa, ps, ids = [], [], [], [], [], []
     n_phased_gt = n_contig_ps = 0

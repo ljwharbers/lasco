@@ -5,6 +5,13 @@
 
 shifts = caller_defaults()$shifts
 
+# sim_features(sim_norm_f), built once (deterministic; it leaves the RNG state alone) and handed out as a copy, so that
+# no block sees another block's by-reference changes
+norm_f_features = function() {
+  if (is.null(caller_test_cache$caller_norm_f_sf)) caller_test_cache$caller_norm_f_sf = sim_features(sim_norm_f)
+  copy(caller_test_cache$caller_norm_f_sf)
+}
+
 # 50k rows: arm / chrom / 20 Mb tiles x 3 strata, events on three regions, some missing z / sd_null
 par_regions = fake_regions(tiles = c("20Mb" = 2e7))
 par_feat = fake_features(1725, par_regions,
@@ -146,7 +153,7 @@ test_that("budget calibration: realised CV rate 0.7-1.4 per 1,000 per class; chr
 })
 
 test_that("select_null_cells drops >= 90 % of sim_norm_f's private-event carriers and keeps the rest", {
-  sf = sim_features(sim_norm_f)
+  sf = norm_f_features()
   tr = sim_norm_f$truth
   carriers = sim_norm_f$scn$cells$cell[unique(tr$nuclei$cell[unique(unlist(tr$carriers))])]
   mult = tr$cells[multiplet == TRUE, cell]
@@ -375,7 +382,7 @@ test_that("caller_normal runs end to end and returns a valid scphasedcn", {
 # ---- calibration fixes (nested gains, pooled centring / leave-one-out, chrX policy) ------------------------------
 
 test_that("resolve_nested: sim_norm_f carriers of the 1p loss / chr2 CN-LOH get no chromosome gain, true events stay", {
-  sf = sim_features(sim_norm_f)
+  sf = norm_f_features()
   rg = fake_regions(sim_norm_f$scn$bins, tiles = c("20Mb" = 2e7))
   tr = sim_norm_f$truth
   cells = sim_norm_f$scn$cells$cell
@@ -384,17 +391,28 @@ test_that("resolve_nested: sim_norm_f carriers of the 1p loss / chr2 CN-LOH get 
   r0 = caller_normal(sf, regions = rg, multiplets = mult, n_draws = 500, resolve_gains = FALSE, pool_classes = character())
   r1 = caller_normal(sf, regions = rg, multiplets = mult, n_draws = 500, pool_classes = character())
   rep_cells = function(r, reg, st) unique(r$calls[level == "cell" & called & reportable & region == reg & state == st, cell])
-  # without resolution the diluted nested events are reported as chromosome gains
-  expect_gte(length(intersect(rep_cells(r0, "chr1", "gain"), car[[1]])), 5)
+  # without resolution the diluted nested events are reported as chromosome gains (how many is a property of the draw:
+  # 9 of the 13 1p carriers here), and the resolution step is what takes them out: each stays a called gain that is not
+  # reportable, with the reason in `resolved`
+  u1 = intersect(rep_cells(r0, "chr1", "gain"), car[[1]])
+  expect_gt(length(u1), 0)
+  g1 = r1$calls[level == "cell" & region == "chr1" & state == "gain" & cell %in% u1]
+  expect_setequal(g1$cell, u1)
+  expect_true(all(g1$called & !g1$reportable & !is.na(g1$resolved)))
   expect_gte(length(intersect(rep_cells(r0, "chr2", "gain"), car[[3]])), 4)
   # with resolution: no chromosome gain on carriers of the nested events; the nested events and the true gains are called
   expect_length(intersect(rep_cells(r1, "chr1", "gain"), car[[1]]), 0)
   expect_length(intersect(rep_cells(r1, "chr2", "gain"), car[[3]]), 0)
-  expect_gte(mean(car[[1]] %in% rep_cells(r1, "chr1p", "loss")), 0.8)
-  expect_gte(mean(car[[3]] %in% rep_cells(r1, "chr2q", "cnloh")), 0.8)
-  expect_gte(mean(car[[2]] %in% rep_cells(r1, "chr8", "gain")), 0.7)
-  expect_gte(mean(car[[4]] %in% rep_cells(r1, "chr21", "gain")), 0.7)
+  # recall of the 1p loss and the chr21 gain over the singlet carriers: in a multiplet barcode only one of two or three
+  # nuclei carries the event (the simulator's truth table flags the multiplets)
+  sing = function(k) setdiff(car[[k]], mult)
+  expect_gte(mean(sing(1) %in% rep_cells(r1, "chr1p", "loss")), 0.8)
+  # the chr2 CN-LOH (20-40 Mb) covers ~83 % of the q arm (16-40 Mb): its recall is read at the event's own resolution, a
+  # reportable CN-LOH event of the cell that covers 20-40 Mb (the matching 20 Mb tile or the arm)
   ev = r1$events[level == "cell"]
+  expect_gte(mean(car[[3]] %in% ev[chrom == "chr2" & state == "cnloh" & start <= 20e6 & end >= 40e6, cell]), 0.8)
+  expect_gte(mean(car[[2]] %in% rep_cells(r1, "chr8", "gain")), 0.7)
+  expect_gte(mean(sing(4) %in% rep_cells(r1, "chr21", "gain")), 0.7)
   expect_equal(nrow(ev[cell %in% c(car[[1]], car[[3]]) & chrom %in% c("chr1", "chr2") & state == "gain"]), 0)
   x = r1$calls[!is.na(resolved)]
   expect_true(all(x[state == "gain", called & !reportable]))
@@ -412,7 +430,7 @@ test_that("resolve_nested: sim_norm_f carriers of the 1p loss / chr2 CN-LOH get 
   expect_length(intersect(rep_z("chr1", "gain"), car[[1]]), 0)
   expect_length(intersect(rep_z("chr2", "gain"), car[[3]]), 0)
   expect_gte(mean(car[[2]] %in% rep_z("chr8", "gain")), 0.7)
-  expect_gte(mean(car[[4]] %in% rep_z("chr21", "gain")), 0.7)
+  expect_gte(mean(sing(4) %in% rep_z("chr21", "gain")), 0.7)
   zg = rz[!is.na(gate_thr)]
   expect_true(all(zg$class %in% c("chrom", "event") & zg$state == "gain"))
   expect_true(all(zg[reportable == TRUE, gate_z > gate_thr]))
@@ -670,7 +688,7 @@ test_that("chrX: pools are not reportable in females, cell calls are; select_nul
 # ---- calibration options and the pooled tail -------------------------------------------------------------------
 
 test_that("caller_normal checks its calibration options", {
-  sf = sim_features(sim_norm_f)
+  sf = norm_f_features()
   rg = fake_regions(sim_norm_f$scn$bins, tiles = c("20Mb" = 2e7))
   p = caller_defaults()
   expect_equal(p$calib, "class")
@@ -812,7 +830,7 @@ test_that("budget_thresholds: hstratum keys the thresholds, falls back to class 
 })
 
 test_that("caller_normal: calib = 'votes' on sim_norm_f; the default path has no vote strata", {
-  sf = sim_features(sim_norm_f)
+  sf = norm_f_features()
   rg = fake_regions(sim_norm_f$scn$bins, tiles = c("20Mb" = 2e7))
   mult = sim_norm_f$truth$cells[multiplet == TRUE, cell]
   p = modifyList(caller_defaults(), list(min_null_rows = 200))
@@ -863,7 +881,7 @@ test_that("cross-fitted pooled tail: the tail and the threshold come from disjoi
   # caller_normal on sim_norm_f with the cross-fitted tail: pooled null of null-cell pools on the autosomes at or below
   # the budget (chrX is not a null region: female X-inactivation imbalance, not reportable in pools). With 200 cells
   # (~10 pools per draw, halves of ~90 cells) this is a smoke test, not a calibration measurement.
-  sf = sim_features(sim_norm_f)
+  sf = norm_f_features()
   rg = fake_regions(sim_norm_f$scn$bins, tiles = c("20Mb" = 2e7))
   mult = sim_norm_f$truth$cells[multiplet == TRUE, cell]
   r = caller_normal(sf, regions = rg, multiplets = mult, n_draws = 2000, params = modifyList(p, list(pool_tail_q = 0.99)))
@@ -935,7 +953,7 @@ test_that("rho_by_chrom recovers an injected per-chromosome rho and shrinks it t
 })
 
 test_that("caller_normal: calib = 'votes' with calib_rho = 'chrom' on sim_norm_f; the default records neither", {
-  sf = sim_features(sim_norm_f)
+  sf = norm_f_features()
   rg = fake_regions(sim_norm_f$scn$bins, tiles = c("20Mb" = 2e7))
   mult = sim_norm_f$truth$cells[multiplet == TRUE, cell]
   p = modifyList(caller_defaults(), list(min_null_rows = 100))

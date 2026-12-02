@@ -8,7 +8,7 @@
 #        The directory is the Python test suite's synthetic sample (python/tests/conftest.py, fixture `extracted`),
 #        written by tools/tiny_extraction.py with the same sample at 50 kb bins in <extraction dir>_50kb; the expected
 #        values below are documented there.
-# Inputs: <dir>/bins_100kb.h5ad (found with bins_file()), fragments.tsv.gz (+ .tbi), cells_qc.tsv;
+# Inputs: <dir>/bins_100kb.h5ad (found with bins_file()), fragments.tsv.gz (+ .tbi), cells_qc.tsv, summary.json;
 #         <dir>_50kb/bins_50kb.h5ad
 # Outputs: none (stops at the first failed check; prints "extraction io ok" at the end)
 
@@ -50,6 +50,14 @@ check(scn$cells[cell == CELL_A, n_pass] == 20 && scn$cells[cell == CELL_B, n_pas
 # ---- cells_qc.tsv and the caller's sample reader ----------------------------------------------------------------
 qc = read_cells_qc(file.path(dir, "cells_qc.tsv"))
 check(names(qc)[1] == "cell" && setequal(qc$cell, c(CELL_A, CELL_B)), "read_cells_qc: cell column first, two cells")
+# summary.json (written last by the merge) reads as YAML; its format_version, when stamped, is one this package reads
+sj = file.path(dir, "summary.json")
+check(file.exists(sj), "summary.json present (a finished merge)")
+sm = yaml::read_yaml(sj, readLines.warn = FALSE)                  # json.dump() writes no final newline
+check(is.list(sm) && is.numeric(sm$n_cells) && sm$n_cells == 2, "summary.json reads with yaml::read_yaml (n_cells 2)")
+fv = withCallingHandlers(ns$check_extraction(dir), warning = function(w) stop("check_extraction warned: ", conditionMessage(w)))
+check(is.na(fv) == is.null(sm$format_version) && (is.na(fv) || fv <= ns$EXTRACTION_FORMAT_VERSION),
+      sprintf("check_extraction: format_version %s", if (is.na(fv)) "absent" else format(fv)))
 sd = ns$read_sample_depth(dir, layers = "span")
 check(identical(sd$fragments, file.path(dir, "fragments.tsv.gz")), "read_sample_depth: fragment table found")
 check(identical(sd$cells$cell, colnames(sd$counts)) && all(names(qc) %in% names(sd$cells)),
@@ -63,6 +71,8 @@ ff = file.path(dir, "fragments.tsv.gz")
 fr = read_fragments(ff)
 cols = c("chrom", "start", "end", "cell", "strand", "mapq", "flags", "len", "piece", "npieces", "hap", "nsnp", "ps", "read_id")
 check(identical(names(fr), cols), "read_fragments: the extractor's columns, in order")
+check(identical(ns$fragment_columns(ff), cols) && identical(ns$FRAG_COLUMNS, cols),
+      "fragment table header: the columns the tabix path of read_votes assumes for a table without a header")
 check(setequal(fr$cell, c(CELL_A, CELL_B)) && sum(fr$cell == CELL_A) == 20, "read_fragments: 20 fragments of cell A")
 check(is.character(fr$hap) && all(fr$hap %in% c("U", "A", "B", "N")), "read_fragments: haplotype labels")
 r1 = fr[chrom == "chr2" & start == 900]

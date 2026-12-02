@@ -908,7 +908,9 @@ discover_within = function(inp, tcells, votes_disc, feat_disc, cdata, n_frag, op
   f[, dz := pmin(pmax(fifelse(is.finite(z), z, 0), -opts$cap), opts$cap)]
   sel = f[, .(v = stats::var(az, na.rm = TRUE), m = mean(az, na.rm = TRUE), n_ok = sum(!is.na(az))), by = region]
   keep = sel[n_ok >= 10 & (v > opts$disp_min | abs(m) > opts$imb_min), region]
-  deep = tcells[n_frag[tcells] >= stats::quantile(n_frag[tcells], opts$deep_q, na.rm = TRUE)]
+  # a cell without a fragment count (NA, or missing from n_frag) is not above the quantile (it ranks last below)
+  nf_t = unname(n_frag[tcells])
+  deep = tcells[!is.na(nf_t) & nf_t >= stats::quantile(nf_t, opts$deep_q, na.rm = TRUE)]
   if (length(deep) < 4 * opts$min_size) deep = tcells[order(-n_frag[tcells])][seq_len(min(length(tcells), 4 * opts$min_size))]
   one = function(why) list(clones = stats::setNames(rep(1L, length(deep)), deep), tests = data.table(), regions = keep,
                            n_leaves = 1L, note = why)

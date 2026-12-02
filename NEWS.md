@@ -40,6 +40,28 @@
     `loh_label: "score"` and `gain_rule: "score"` (in R: `params$win_f_gain = numeric()`,
     `caller_args = list(loh_label = "score", gain_rule = "score")`).
 
+* **Normal mode: opt-in one-copy model of male chrX / chrY** (`caller_defaults()` `haploid_model`, default `FALSE`).
+  Loss of Y and male X gains / losses were not callable per cell: chrY bins were never used, the state shifts
+  assumed two copies, and under the Student-t null the depth LLR of a complete loss of a one-copy region falls back to
+  about 0. With `haploid_model = TRUE` (males; ignored for females, and in tumour mode with a warning):
+  * the usable chrY bins are scored: `cell_features()` normalises them after the other bins against the same
+    pseudobulk reference with each cell's size factor of the other bins, so the autosomal and chrX features do not
+    change. Regions and features get a column `ploidy` (1 on chrX / chrY). chrY gets chromosome and tile regions only
+    (the bundled centromere table has no chrY row);
+  * the rows with `ploidy` 1 are scored with one-copy shifts (`haploid_shifts`: a complete loss and a 1 -> 2 gain,
+    `caller_states(ploidy = 1)`) and a one-sided depth term (`ll_depth_shift(one_sided = TRUE)`), on the autosomal
+    null scale (`haploid_scale`, `haploid_z_scale()`), with per-cell thresholds of their own (`haploid_thr`,
+    `haploid_thresholds()`: the autosomal null rows scored depth-only as one-copy rows; `thresholds.tsv` columns
+    `sexgrp`, `null_source`);
+  * they are depth-only: the LOH labels, nested label inheritance and the window gain rule do not relabel or drop
+    them (`config` NA), and `event_fdr()` does not test them (`p`, `q` NA). Since `q` is computed over all tested rows,
+    the `q` of the autosomal rows differs from a run without the model; every other autosomal result is identical;
+  * pools are unchanged: chrY is not pooled, chrX pools keep the two-copy scores.
+  On a male simulation with private loss of Y and chrX gains, every singlet carrier is called (6 and 12) and no
+  non-carrier gets a chrX / chrY call; the one-copy null false-call rate stays below 2 per 1,000 per class. With the
+  default `haploid_model = FALSE` the results do not change. `simulate_scn()` gives males one chrY copy and females
+  none (genomes without chrY, as all earlier fixtures, are unchanged).
+
 * **Tumour mode on hybrid-phased input: phase sets of chromosome-scale phasing are capped at 100 kb by default**
   (new caller parameter `phase_span`, `--phase-span` of `call_scn.R`). This changes tumour-mode results on hybrid
   (chromosome-scale) phasing. A hybrid phase (read-backed blocks joined into one phase set per chromosome by a

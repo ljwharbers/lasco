@@ -81,6 +81,8 @@ reference:
       - null_selection_check
       - budget_thresholds
       - budget_threshold
+      - haploid_thresholds
+      - haploid_z_scale
       - pooled_thresholds
       - apply_thresholds
       - call_pools

@@ -23,7 +23,7 @@ both). `read_scphasedcn(out)` reads a written run back.
 | `pooled_calls.tsv` | normal mode: called rows of the cell pools (named `event` regions only with `pool_events`, off by default: experimental, not calibrated per event) |
 | `events.tsv` | a cell's overlapping called regions merged into events (normal mode: with `null_cell`, `p`, `q`, `null_borrowed`; `q` is descriptive, not a false discovery rate, see [False-event load](#false-event-load-normal-mode)) |
 | `thresholds.tsv` | the null thresholds per score, region class and depth stratum (and cross-validation fold); named `event` regions have no null rows of their own and use the thresholds of their `sd_class` (column `borrowed_from`, present when a run has events; the pooled ones only with `pool_events`) |
-| `regions.tsv` | the regions scored (arms, chromosomes, 5-50 Mb tiles, events; tumour mode also clone pieces) |
+| `regions.tsv` | the regions scored (arms, chromosomes, 5-50 Mb tiles, events; tumour mode also clone pieces); see below |
 | `null_fit.tsv` | the depth null (Student-t per class x stratum) and the allelic overdispersion `rho`; tumour mode adds the null of the per-cell confirmation: `depth_t_confirm` (always the input depth t) and `allelic_rho_confirm` (refitted on the reference pool with `ref_null = "rho"`, else the input rho) |
 | `false_calls.tsv`, `false_events.tsv` | normal mode: the realised false-call rate on the null cells |
 | `expected_false.tsv` | normal mode: expected false calls and events per class x state (`event_fdr()`; lower bounds) |
@@ -56,6 +56,30 @@ both). `read_scphasedcn(out)` reads a written run back.
 | `stratum` | normal mode, cell rows: the cell's depth stratum (clean fragments; `<20k`, `20-50k`, `>=50k`; not in tumour mode) |
 | `p`, `q`, `null_borrowed` | normal mode, tested per-cell rows: the empirical p-value against the null rows, the row-level Benjamini-Hochberg q-value (descriptive: not a false discovery rate, not a filter) and whether the row's chromosome (chrX) or class has no null rows of its own (see below); NA on other rows |
 | `confident` | tumour mode: the cell's clone assignment is confident |
+
+## Regions, features and thresholds of male sex chromosomes
+
+`regions.tsv` holds one row per scored region: `region`, `class`, `sd_class` (the class whose null regions give the
+cell's null SD), `chrom`, `start`, `end`, `n_bins` / `n_use` (all / usable 100 kb bins inside), `eligible`, `null_region`
+(autosomal arm, chromosome and tile regions that give null rows) and `allelic_ok` (FALSE on a male's chrX / chrY, which
+are depth-only). The features table (`features.tsv.gz`) repeats these per cell with the depth (`x`, `e`, `log2ratio`,
+`sd_null`, `z`) and allele (`nA`, `nB`, `n_hap`, `n_blocks`, `f`, `orient`) columns.
+
+With the opt-in one-copy model of normal mode (`params$haploid_model = TRUE`, males) the usable chrY bins are scored
+too (chromosome and tile regions; the bundled hg38 centromere table has no chrY row, so no chrY arms), and both tables
+get a column `ploidy`: 1 on chrX / chrY (one copy is the neutral state there), 2 elsewhere. Rows with `ploidy` 1 are
+scored with a complete loss and a 1 -> 2 gain (`params$haploid_shifts`) and a one-sided depth term, so loss of Y and
+male X gains / losses are called per cell. Their per-cell thresholds have their own rows in `thresholds.tsv`: column
+`sexgrp` is `X` / `Y` for them and `A` for the autosomal rows (pooled thresholds use the same column for their sex
+groups), and `null_source` says where they come from: `autosomal_depth_only` (the autosomal null rows scored
+depth-only as one-copy rows; `params$haploid_thr`, the default) or `autosomal` (the autosomal `s_comb` thresholds).
+Rows with `ploidy` 1 are depth-only (`allelic_ok` FALSE): the LOH labels, the nested label inheritance and the window
+gain rule (below) leave their loss / gain calls as scored (`config` NA), and they are not tested by `event_fdr()`
+(`p`, `q` and `null_borrowed` NA; because `q` is computed over all tested rows, the `q` of the other rows differs from
+a run without the option, while everything else on the autosomes is identical). chrY is not pooled, and the chrX pools
+keep the two-copy scores. With the opt-in `gain_gate: "z"` the depth gate of a one-copy row uses its one-copy gain
+shift on its scaled z.
+Without the option there is no `ploidy` column, no chrY region and no `sexgrp` on the per-cell thresholds.
 
 ## LOH labels (normal mode)
 

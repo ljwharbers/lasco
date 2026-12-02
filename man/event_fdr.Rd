@@ -80,7 +80,10 @@ cells with a higher allelic overdispersion than modelled), so for cells like tho
 the tail model extrapolates a truncated distribution: in such a sample many rows can reach a small q with the
 exponential tail and none with \code{tail = "none"}. Compare the two when the null is in doubt.
 Rows on chromosomes without null rows (chrX, whose rows are never null rows in normal mode) are compared with the
-autosomal null of their class x stratum, as their thresholds are (\code{null_borrowed = TRUE}).
+autosomal null of their class x stratum, as their thresholds are (\code{null_borrowed = TRUE}). With the one-copy model
+(\code{params$haploid_model}) the rows with \code{ploidy} 1 (male chrX / chrY) have thresholds of their own
+(\code{\link[=haploid_thresholds]{haploid_thresholds()}}) and are not tested: \code{p}, \code{q} and \code{null_borrowed} are NA on them. Since \code{q} is computed
+over all tested rows, the \code{q} of the other rows then differs from a run without the model; their \code{p} does not.
 
 \strong{Named events.} A class without null rows (named \code{event} regions) takes the thresholds of its \code{sd_class}
 (\code{\link[=budget_thresholds]{budget_thresholds()}}), and its p-values are calibrated on the same rows: the null rows of the sd_class group

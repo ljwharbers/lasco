@@ -88,13 +88,21 @@ the votes' cell index), \code{votes}, \code{atoms}, \code{win} (\code{\link[=win
 (\code{detected}, \code{orientation}), \code{phasing_chrom} (the per-chromosome regimes, \code{\link[=phasing_by_chrom]{phasing_by_chrom()}}; the notes name
 chromosomes whose regime differs from \code{detected}), \code{win_allelic} (the windowed allele term, when computed: \code{rho},
 \code{f_grid}, \code{windows}, \code{note}, and \code{f_gain} with \code{params$win_f_gain} (by default 2/3, 3/4, 0.8), whose columns
-\verb{wag_f<fff>} are then in \code{long})
+\verb{wag_f<fff>} are then in \code{long}), \code{use_y} (the chrY bins of the one-copy model; absent without it)
 }
 \description{
 Reads an extraction directory, applies the cell QC (\code{\link[=cell_qc]{cell_qc()}}; with a \code{qc_pass} column of \code{cell_meta} a cell must
 also have \code{qc_pass} TRUE; \code{cells} restricts the run to a set of cells instead, without QC), annotates arms, filters bins (default: \code{\link[=bin_filter]{bin_filter()}} on the kept cells, chr1-22
-and chrX), normalises depth (\code{\link[=normalise_depth]{normalise_depth()}}: \code{celltype} for normal tissue, \code{model} for tumours), builds the
+and chrX; with \code{params$haploid_model} and a male sample also the chrY bins that pass the filter), normalises depth (\code{\link[=normalise_depth]{normalise_depth()}}: \code{celltype} for normal tissue, \code{model} for tumours), builds the
 regions (\code{\link[=region_set]{region_set()}}), the depth features (\code{\link[=depth_features]{depth_features()}}), the molecule votes
 (\code{\link[=read_votes]{read_votes()}}) and the oriented allele features (\code{\link[=allelic_features]{allelic_features()}}), and joins them into the
 long features table (\code{vignette("scphasedcn-outputs", package = "scphasedcn")}).
+}
+\details{
+One-copy model (\code{params$haploid_model = TRUE}, male, normalisation \code{loo} or \code{celltype}): the chrY bins of \code{use}
+(default: those passing \code{\link[=bin_filter]{bin_filter()}}; the ENCODE blacklist removes the chrY centromere and Yq12 heterochromatin /
+PAR2, and reads in PAR1 / ampliconic sequence map with MAPQ < 30 and fail the coverage filter) are normalised
+after the other bins, with the same reference cells and each cell's size factor of the other bins, so the
+autosomal and chrX features are unchanged; the regions and the long table get a \code{ploidy} column (1 on chrX /
+chrY). \code{use_y} in the result marks the added chrY bins. Ignored with a note for females and for \code{model}.
 }

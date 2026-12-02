@@ -158,7 +158,10 @@ borrowed_stat = function(sc, idx, cls, pol, gate) {
 #' the tail model extrapolates a truncated distribution: in such a sample many rows can reach a small q with the
 #' exponential tail and none with `tail = "none"`. Compare the two when the null is in doubt.
 #' Rows on chromosomes without null rows (chrX, whose rows are never null rows in normal mode) are compared with the
-#' autosomal null of their class x stratum, as their thresholds are (`null_borrowed = TRUE`).
+#' autosomal null of their class x stratum, as their thresholds are (`null_borrowed = TRUE`). With the one-copy model
+#' (`params$haploid_model`) the rows with `ploidy` 1 (male chrX / chrY) have thresholds of their own
+#' ([haploid_thresholds()]) and are not tested: `p`, `q` and `null_borrowed` are NA on them. Since `q` is computed
+#' over all tested rows, the `q` of the other rows then differs from a run without the model; their `p` does not.
 #'
 #' **Named events.** A class without null rows (named `event` regions) takes the thresholds of its `sd_class`
 #' ([budget_thresholds()]), and its p-values are calibrated on the same rows: the null rows of the sd_class group
@@ -265,7 +268,7 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
   loh = obj$null_fit$loh_label
   params = obj$params %||% caller_defaults()
   gate = list(resolve = resolve_gains, type = gain_gate, min_dl = gain_min_dl, q = gain_gate_q, tpar = obj$null_fit$tpar,
-              params = utils::modifyList(caller_defaults(), params[intersect(names(params), c("shifts", "sd_floor"))]))
+              params = utils::modifyList(caller_defaults(), params[intersect(names(params), c("shifts", "sd_floor", "haploid_model", "haploid_shifts"))]))
   min_null = params$min_null_rows %||% caller_defaults()$min_null_rows
   sc = as.data.table(obj$scores)
   for (cn in c("cell", "region", "class", "stratum", "s_comb", "is_null"))
@@ -310,6 +313,10 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
   if ("rule" %in% names(pol_t)) pol_t[rule == "window", reportable := TRUE]
   rep_classes = unique(pol_t[level == "cell" & reportable == TRUE, class])
   tested = (x$class %in% rep_classes | x$promoted_) & !is.na(x$thr)
+  # one-copy rows of the one-copy model (params$haploid_model, `ploidy` 1: male chrX / chrY) are not tested: their
+  # thresholds come from the autosomal null rows scored depth-only as one-copy rows (haploid_thresholds()), not from the
+  # null rows of their class, so a p-value against those would not describe them
+  if (isTRUE(params$haploid_model) && "ploidy" %in% names(sc)) tested = tested & !(sc$ploidy[k] %in% 1)
   # calibration groups on the scored rows of the calls (the thresholds' groups, from all null rows of the run)
   cols = intersect(c("class", "sd_class", "stratum", "hstratum"), names(sc))
   ck = calibration_keys(sc[, c(cols, "is_null"), with = FALSE], min_null)

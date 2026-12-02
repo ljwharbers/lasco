@@ -73,6 +73,12 @@ male X gains / losses are called per cell. Their per-cell thresholds have their 
 `sexgrp` is `X` / `Y` for them and `A` for the autosomal rows (pooled thresholds use the same column for their sex
 groups), and `null_source` says where they come from: `autosomal_depth_only` (the autosomal null rows scored
 depth-only as one-copy rows; `params$haploid_thr`, the default) or `autosomal` (the autosomal `s_comb` thresholds).
+Rows with `ploidy` 1 are depth-only (`allelic_ok` FALSE): the LOH labels, the nested label inheritance and the window
+gain rule (below) leave their loss / gain calls as scored (`config` NA), and they are not tested by `event_fdr()`
+(`p`, `q` and `null_borrowed` NA; because `q` is computed over all tested rows, the `q` of the other rows differs from
+a run without the option, while everything else on the autosomes is identical). chrY is not pooled, and the chrX pools
+keep the two-copy scores. With the opt-in `gain_gate: "z"` the depth gate of a one-copy row uses its one-copy gain
+shift on its scaled z.
 Without the option there is no `ploidy` column, no chrY region and no `sexgrp` on the per-cell thresholds.
 
 ## LOH labels (normal mode)

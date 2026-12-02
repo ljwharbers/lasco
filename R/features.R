@@ -976,7 +976,9 @@ apply_cell_meta = function(meta, cell_meta) {
 #' @return `scn_features` list: `long` (features, keyed by cell and region), `regions`, `cells` (row order =
 #'   the votes' cell index), `votes`, `atoms`, `win` ([window_matrices()]), `params`, `notes`, `use`, `phasing`
 #'   (`detected`, `orientation`), `phasing_chrom` (the per-chromosome regimes, [phasing_by_chrom()]; the notes name
-#'   chromosomes whose regime differs from `detected`)
+#'   chromosomes whose regime differs from `detected`), `win_allelic` (the windowed allele term, when computed: `rho`,
+#'   `f_grid`, `windows`, `note`, and `f_gain` with `params$win_f_gain` (by default 2/3, 3/4, 0.8), whose columns
+#'   `wag_f<fff>` are then in `long`)
 #' @export
 cell_features = function(dir, cells = NULL, cell_meta = NULL, method = c("celltype", "model"), ref_cells = NULL, min_cells_type = 20,
                          use = NULL, sex = NULL, centromeres = NULL, classes = c("arm", "chrom", "5Mb", "10Mb", "20Mb", "50Mb"),
@@ -1096,6 +1098,7 @@ cell_features = function(dir, cells = NULL, cell_meta = NULL, method = c("cellty
     add_window_columns(long, wa, keep)
     wa_info = list(rho = attr(wa, "rho"), f_grid = attr(wa, "f_grid"), windows = attr(wa, "windows"),
                    note = win_allelic_note(wa, params))
+    if (length(attr(wa, "f_gain"))) wa_info$f_gain = attr(wa, "f_gain")       # gain columns (win_f_gain)
     note(wa_info$note)
   } else note(sprintf("windowed allele term: not computed (win_allelic %s, orientation %s)",
                       format(params$win_allelic %||% "auto"), orientation))
@@ -1114,7 +1117,17 @@ cell_features = function(dir, cells = NULL, cell_meta = NULL, method = c("cellty
 #'
 #' Recomputes `nA`, `nB`, `n_hap`, `n_blocks` and `f` of the `allelic_ok` regions of `features$long` from
 #' `features$votes` after dropping the votes of `exclude_atoms` (an allelic mask, [allelic_noisy_tiles()]), with
-#' the features' own orientation (`features$phasing["orientation"]`). The depth columns are untouched.
+#' the features' own orientation (`features$phasing["orientation"]`). The depth columns are untouched. The windowed
+#' allele columns ([window_allelic_features()]), when the features have them, are recomputed without the same atoms,
+#' with the gain columns `wag_f<fff>` the features already carry (none when they carry none, e.g. features built by an
+#' earlier version or with `win_f_gain` empty: `params$win_f_gain` is not used, so a re-aggregation never adds or
+#' drops columns, and the gain rule `"auto"` of [caller_normal()] resolves as it would without it). The `wal_f<fff>`
+#' columns use the window rho refitted without the masked atoms; the gain columns keep the window rho of the
+#' features' own unmasked fit (`features$win_allelic$rho`, or `rho_gain` of an object re-aggregated before), because
+#' `gain_window_min` / `gain_window_min2` of [caller_normal()] are absolute LLR cuts on that scale and the mask must not
+#' rescale them: the gain columns of rows without a masked atom are then those of the unmasked features. Features
+#' without a window rho record fall back to the refitted rho (noted). The object's `win_allelic` then also holds
+#' `rho_gain`.
 #' @param features `scn_features` ([cell_features()]) with `votes` and `atoms`
 #' @param exclude_atoms atom ids to leave out
 #' @param groups pseudobulk groups of the block orientation (as in [cell_features()]; NULL in normal mode)
@@ -1138,17 +1151,32 @@ update_allelic_features = function(features, exclude_atoms, groups = NULL, param
   long[, n_hap := nA + nB]
   long[, n_blocks := pick(al$n_blocks, n_blocks)]
   long[, f := fifelse(aok, fifelse(is.na(k) | n_hap <= 0, NA_real_, as.numeric(al$f[k])), f)]
-  # the windowed allele term, when the features carry it, without the same atoms
+  # the windowed allele term, when the features carry it, without the same atoms (and the gain columns the features
+  # have: their own fractions, none when they have none)
   if (any(grepl("^wal_f[0-9]+$", names(long)))) {
-    wa = window_allelic_features(features$votes, features$atoms, ra, params = params, exclude_atoms = exclude_atoms)
+    pw = params
+    gc_ = grep("^wag_f[0-9]+$", names(long), value = TRUE)
+    pw$win_f_gain = if (length(gc_)) features$win_allelic$f_gain %||% gain_col_fraction(gc_) else numeric()
+    # the gain columns keep the window rho of the unmasked (first) fit: the thresholds of the window gain rule are
+    # absolute LLR cuts on its scale, which the mask must not rescale (a re-aggregated object carries it as rho_gain;
+    # features without a window rho record fall back to the refitted rho)
+    rg = if (length(gc_)) features$win_allelic$rho_gain %||% features$win_allelic$rho else NULL
+    if (!is.null(rg) && (length(rg) != 1 || !is.numeric(rg) || is.na(rg))) rg = NULL
+    wa = window_allelic_features(features$votes, features$atoms, ra, params = pw, exclude_atoms = exclude_atoms, rho_gain = rg)
     drop_window_columns(long)
     add_window_columns(long, wa, cells)
     features$win_allelic = list(rho = attr(wa, "rho"), f_grid = attr(wa, "f_grid"), windows = attr(wa, "windows"),
-                                note = win_allelic_note(wa, params))
-  }
+                                note = win_allelic_note(wa, pw))
+    if (length(attr(wa, "f_gain"))) features$win_allelic$f_gain = attr(wa, "f_gain")
+    if (!is.null(rg)) features$win_allelic$rho_gain = rg
+    gain_note = if (!length(gc_)) NULL else if (!is.null(rg))
+      sprintf("gain window columns at the unmasked window rho %.4g (the refitted %.4g is used for the other window columns)", rg, attr(wa, "rho")) else
+      "gain window columns at the refitted window rho (the features hold no window rho of their own fit)"
+  } else gain_note = NULL
   setkeyv(long, c("cell", "region"))
   features$long = long
-  features$notes = c(features$notes, sprintf("allele features re-aggregated without %d masked atoms", length(exclude_atoms)))
+  features$notes = c(features$notes, sprintf("allele features re-aggregated without %d masked atoms%s", length(exclude_atoms),
+                                             if (is.null(gain_note)) "" else paste0("; ", gain_note)))
   features
 }
 

@@ -85,4 +85,5 @@ clone_profiles(
 data.table clone, window, chrom, start, end, ploidy, base (copy number
 of log2 = 0: the ploidy when relative to the pool, else 2), n_cells,
 log2, log2_se, nA, nB, n_hap, f, f_se, n_blocks, ref ("pool" or
-"median"), size
+"median"), size. Stops with an error when no clone has a cell in `win`
+(an empty `assign`).

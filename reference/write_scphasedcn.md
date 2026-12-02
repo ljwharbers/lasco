@@ -17,20 +17,33 @@ all inherited / confirmed rows in tumour mode), `pooled_calls.tsv`
 `reference_pool.txt`; `regions.tsv`; `result.rds` (the object without
 scores and features), `params.yaml`, `summary.tsv`
 ([`scphasedcn_summary()`](https://ljwharbers.github.io/scphasedcn/reference/scphasedcn_summary.md))
-and `NOTES.md`. Optional: `scores.tsv.gz`, `features.tsv.gz`. The files
-of a previous result in `out` (the names above) are removed first, so a
-re-run never leaves stale tables behind (e.g. `clones.tsv` of a tumour
+and `NOTES.md`. Optional: `scores.tsv.gz`, `features.tsv.gz`,
+`session_info.txt`. The new files are first written into a temporary
+directory inside `out`; when all of them are written, the files of a
+previous result in `out` (the names above) are removed and the new ones
+moved in, so a failure part-way leaves the previous result as it was and
+a re-run never leaves stale tables behind (e.g. `clones.tsv` of a tumour
 run, `scores.tsv.gz` of a run with `write_scores`); other files in `out`
 are left alone. An object without scores (or features), e.g. one read
 back with
 [`read_scphasedcn()`](https://ljwharbers.github.io/scphasedcn/reference/read_scphasedcn.md),
 leaves an existing `scores.tsv.gz` (`features.tsv.gz`) in place: it
-cannot write them again.
+cannot write them again. With `session_info = TRUE` also
+`session_info.txt`: the package version and revision and
+[`utils::sessionInfo()`](https://rdrr.io/r/utils/sessionInfo.html) (R
+version, platform, attached and loaded package versions); the
+command-line script writes it.
 
 ## Usage
 
 ``` r
-write_scphasedcn(obj, out, write_scores = FALSE, write_features = FALSE)
+write_scphasedcn(
+  obj,
+  out,
+  write_scores = FALSE,
+  write_features = FALSE,
+  session_info = FALSE
+)
 ```
 
 ## Arguments
@@ -51,6 +64,10 @@ write_scphasedcn(obj, out, write_scores = FALSE, write_features = FALSE)
 - write_features:
 
   also write the features long table
+
+- session_info:
+
+  also write `session_info.txt`
 
 ## Value
 

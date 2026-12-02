@@ -1,6 +1,7 @@
 # Write a simulated data set in the extraction-layer layout
 
-Write a simulated data set in the extraction-layer layout
+Also writes a minimal `summary.json` (`format_version` of the extraction
+layout, `source: "simulate_scn"`).
 
 ## Usage
 
@@ -21,4 +22,5 @@ write_sim_dataset(sim, dir)
 
 ## Value
 
-named list of paths
+named list of paths (`bins`, `alleles`, `fragments`, `cells_qc`,
+`truth`, `summary`)

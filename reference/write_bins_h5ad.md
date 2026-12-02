@@ -1,7 +1,8 @@
 # Write an scn object as a bins file (`bins_<tag>.h5ad`, anndata layout, gzip only)
 
-Write an scn object as a bins file (`bins_<tag>.h5ad`, anndata layout,
-gzip only)
+The file is written under a temporary name in the same directory and
+moved into place when complete: a failure leaves an existing `file` as
+it was.
 
 ## Usage
 

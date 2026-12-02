@@ -133,13 +133,19 @@ non-neutral segments, and per-cell calls, over most of its genome.
 `clones` reports `baseline` and `ploidy` (the mean autosomal copy
 number); the run notes list the fitted baselines and name every clone
 whose depth contrast `c` sits at the lower bound of its grid (its states
-can be off by one copy). Assignment: `mix_prior`, `mix_w`, `mix_margin`,
-`mix_rel`, `mix_min_dist` (mixture hypotheses only for clone pairs whose
-states differ allelically on \>= this many bp), `max_mix_prior`,
-`min_post` (confident), `member_post` (pseudobulk members), `em_rounds`,
-`same_dist` (clones whose states differ on \< this many bp within a
-trunk are merged after each round). `same_post` = the membership
-posterior of
+can be off by one copy), whose baseline sits at the lowest or highest
+candidate (1.5 or 5; its scale may lie beyond them), or whose allelic
+overdispersion `rho` sits at the top of its grid (its allele counts are
+more dispersed than the fit allows). A sample too small or too shallow
+for any clone to keep `min_size` confident members (`member_post`) for
+the next EM round, or for any cell to reach `trunk_post`, stops with an
+error that names these options. Assignment: `mix_prior`, `mix_w`,
+`mix_margin`, `mix_rel`, `mix_min_dist` (mixture hypotheses only for
+clone pairs whose states differ allelically on \>= this many bp),
+`max_mix_prior`, `min_post` (confident), `member_post` (pseudobulk
+members), `em_rounds`, `same_dist` (clones whose states differ on \<
+this many bp within a trunk are merged after each round). `same_post` =
+the membership posterior of
 [`assign_cells()`](https://ljwharbers.github.io/scphasedcn/reference/assign_cells.md)
 that `min_post` and `member_post` cut: `"clone"` (the default up to
 0.1.1) = the best clone's posterior; `"group"` (default) = summed over

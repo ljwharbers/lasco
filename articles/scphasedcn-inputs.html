@@ -153,24 +153,25 @@ and <code>rna_barcode</code>).</p>
 <p>The allele channel needs heterozygous SNPs phased within the sample.
 Call and phase them on the pooled reads of all cells (the “pseudobulk”
 BAM); one recipe that works for ONT R10.4.1 data:</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="co"># 1. a clean BAM: primary, mapped, not duplicate, MAPQ &gt;= 30</span></span>
-<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="ex">samtools</span> view <span class="at">-@</span> 16 <span class="at">-b</span> <span class="at">-F</span> 0xd04 <span class="at">-q</span> 30 <span class="at">-o</span> sample.clean.bam sample.bam <span class="va">$(</span><span class="bu">echo</span> chr<span class="dt">{</span><span class="dv">1</span><span class="dt">..</span><span class="dv">22</span><span class="dt">}</span> chrX<span class="va">)</span></span>
-<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a><span class="ex">samtools</span> index <span class="at">-@</span> 16 sample.clean.bam</span>
-<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a></span>
-<span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a><span class="co"># 2. Clair3 (docker://hkubal/clair3; pick the model of your basecaller, e.g. r1041_e82_400bps_sup_v520)</span></span>
-<span id="cb1-6"><a href="#cb1-6" tabindex="-1"></a><span class="ex">run_clair3.sh</span> <span class="at">--bam_fn</span><span class="op">=</span>sample.clean.bam <span class="at">--ref_fn</span><span class="op">=</span>GRCh38.fa <span class="at">--threads</span><span class="op">=</span>32 <span class="at">--platform</span><span class="op">=</span>ont <span class="dt">\</span></span>
-<span id="cb1-7"><a href="#cb1-7" tabindex="-1"></a>    <span class="at">--model_path</span><span class="op">=</span>/models/r1041_e82_400bps_sup_v520 <span class="at">--ctg_name</span><span class="op">=</span><span class="va">$(</span><span class="bu">echo</span> chr<span class="dt">{</span><span class="dv">1</span><span class="dt">..</span><span class="dv">22</span><span class="dt">}</span> chrX <span class="kw">|</span> <span class="fu">tr</span> <span class="st">' '</span> <span class="st">','</span><span class="va">)</span> <span class="dt">\</span></span>
-<span id="cb1-8"><a href="#cb1-8" tabindex="-1"></a>    <span class="at">--sample_name</span><span class="op">=</span>sample <span class="at">--output</span><span class="op">=</span>clair3/</span>
-<span id="cb1-9"><a href="#cb1-9" tabindex="-1"></a></span>
-<span id="cb1-10"><a href="#cb1-10" tabindex="-1"></a><span class="co"># 3. longphase on the PASS heterozygous biallelic SNVs</span></span>
-<span id="cb1-11"><a href="#cb1-11" tabindex="-1"></a><span class="ex">bcftools</span> view <span class="at">-f</span> PASS <span class="at">-v</span> snps <span class="at">-m2</span> <span class="at">-M2</span> <span class="at">-g</span> het <span class="at">-Oz</span> <span class="at">-o</span> pass_het.vcf.gz clair3/merge_output.vcf.gz</span>
-<span id="cb1-12"><a href="#cb1-12" tabindex="-1"></a><span class="ex">tabix</span> <span class="at">-p</span> vcf pass_het.vcf.gz</span>
-<span id="cb1-13"><a href="#cb1-13" tabindex="-1"></a><span class="ex">longphase</span> phase <span class="at">-s</span> pass_het.vcf.gz <span class="at">-b</span> sample.clean.bam <span class="at">-r</span> GRCh38.fa <span class="at">-o</span> sample.longphase <span class="at">--ont</span> <span class="at">-t</span> 32</span>
-<span id="cb1-14"><a href="#cb1-14" tabindex="-1"></a><span class="ex">bgzip</span> sample.longphase.vcf <span class="kw">&amp;&amp;</span> <span class="ex">tabix</span> <span class="at">-p</span> vcf sample.longphase.vcf.gz</span>
-<span id="cb1-15"><a href="#cb1-15" tabindex="-1"></a></span>
-<span id="cb1-16"><a href="#cb1-16" tabindex="-1"></a><span class="co"># 4. select the sites the extractor uses</span></span>
-<span id="cb1-17"><a href="#cb1-17" tabindex="-1"></a><span class="ex">scphasedcn</span> select-hets <span class="at">--vcf</span> sample.longphase.vcf.gz <span class="at">--out</span> het_phased.vcf.gz <span class="dt">\</span></span>
-<span id="cb1-18"><a href="#cb1-18" tabindex="-1"></a>    <span class="at">--loci</span> 1000G_snvs_hg38.vcf.gz <span class="at">--stats</span> het_phased.select_stats.tsv</span></code></pre></div>
+<div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="co"># 1. a clean BAM: the extractor's record filter, i.e. mapped, primary, not QC-fail, not duplicate, MAPQ &gt;= 30</span></span>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="co">#    (-F 0xf04 = unmapped 0x4 + secondary 0x100 + QC-fail 0x200 + duplicate 0x400 + supplementary 0x800)</span></span>
+<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a><span class="ex">samtools</span> view <span class="at">-@</span> 16 <span class="at">-b</span> <span class="at">-F</span> 0xf04 <span class="at">-q</span> 30 <span class="at">-o</span> sample.clean.bam sample.bam <span class="va">$(</span><span class="bu">echo</span> chr<span class="dt">{</span><span class="dv">1</span><span class="dt">..</span><span class="dv">22</span><span class="dt">}</span> chrX<span class="va">)</span></span>
+<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a><span class="ex">samtools</span> index <span class="at">-@</span> 16 sample.clean.bam</span>
+<span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a></span>
+<span id="cb1-6"><a href="#cb1-6" tabindex="-1"></a><span class="co"># 2. Clair3 (docker://hkubal/clair3; pick the model of your basecaller, e.g. r1041_e82_400bps_sup_v520)</span></span>
+<span id="cb1-7"><a href="#cb1-7" tabindex="-1"></a><span class="ex">run_clair3.sh</span> <span class="at">--bam_fn</span><span class="op">=</span>sample.clean.bam <span class="at">--ref_fn</span><span class="op">=</span>GRCh38.fa <span class="at">--threads</span><span class="op">=</span>32 <span class="at">--platform</span><span class="op">=</span>ont <span class="dt">\</span></span>
+<span id="cb1-8"><a href="#cb1-8" tabindex="-1"></a>    <span class="at">--model_path</span><span class="op">=</span>/models/r1041_e82_400bps_sup_v520 <span class="at">--ctg_name</span><span class="op">=</span><span class="va">$(</span><span class="bu">echo</span> chr<span class="dt">{</span><span class="dv">1</span><span class="dt">..</span><span class="dv">22</span><span class="dt">}</span> chrX <span class="kw">|</span> <span class="fu">tr</span> <span class="st">' '</span> <span class="st">','</span><span class="va">)</span> <span class="dt">\</span></span>
+<span id="cb1-9"><a href="#cb1-9" tabindex="-1"></a>    <span class="at">--sample_name</span><span class="op">=</span>sample <span class="at">--output</span><span class="op">=</span>clair3/</span>
+<span id="cb1-10"><a href="#cb1-10" tabindex="-1"></a></span>
+<span id="cb1-11"><a href="#cb1-11" tabindex="-1"></a><span class="co"># 3. longphase on the PASS heterozygous biallelic SNVs</span></span>
+<span id="cb1-12"><a href="#cb1-12" tabindex="-1"></a><span class="ex">bcftools</span> view <span class="at">-f</span> PASS <span class="at">-v</span> snps <span class="at">-m2</span> <span class="at">-M2</span> <span class="at">-g</span> het <span class="at">-Oz</span> <span class="at">-o</span> pass_het.vcf.gz clair3/merge_output.vcf.gz</span>
+<span id="cb1-13"><a href="#cb1-13" tabindex="-1"></a><span class="ex">tabix</span> <span class="at">-p</span> vcf pass_het.vcf.gz</span>
+<span id="cb1-14"><a href="#cb1-14" tabindex="-1"></a><span class="ex">longphase</span> phase <span class="at">-s</span> pass_het.vcf.gz <span class="at">-b</span> sample.clean.bam <span class="at">-r</span> GRCh38.fa <span class="at">-o</span> sample.longphase <span class="at">--ont</span> <span class="at">-t</span> 32</span>
+<span id="cb1-15"><a href="#cb1-15" tabindex="-1"></a><span class="ex">bgzip</span> sample.longphase.vcf <span class="kw">&amp;&amp;</span> <span class="ex">tabix</span> <span class="at">-p</span> vcf sample.longphase.vcf.gz</span>
+<span id="cb1-16"><a href="#cb1-16" tabindex="-1"></a></span>
+<span id="cb1-17"><a href="#cb1-17" tabindex="-1"></a><span class="co"># 4. select the sites the extractor uses</span></span>
+<span id="cb1-18"><a href="#cb1-18" tabindex="-1"></a><span class="ex">scphasedcn</span> select-hets <span class="at">--vcf</span> sample.longphase.vcf.gz <span class="at">--out</span> het_phased.vcf.gz <span class="dt">\</span></span>
+<span id="cb1-19"><a href="#cb1-19" tabindex="-1"></a>    <span class="at">--loci</span> 1000G_snvs_hg38.vcf.gz <span class="at">--stats</span> het_phased.select_stats.tsv</span></code></pre></div>
 <p><code>select-hets</code> keeps PASS biallelic heterozygous SNVs with
 GQ &gt;= 10 and DP between 20 and the 99th percentile of the candidates
 (collapsed repeats have excess depth). There is deliberately no
@@ -292,29 +293,40 @@ the caller’s command line):</p>
 <div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a><span class="fu">cat</span>(<span class="fu">readLines</span>(<span class="fu">system.file</span>(<span class="st">"extdata"</span>, <span class="st">"sample_template.yaml"</span>, <span class="at">package =</span> <span class="st">"scphasedcn"</span>)), <span class="at">sep =</span> <span class="st">"</span><span class="sc">\n</span><span class="st">"</span>)</span>
 <span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a><span class="co"># Sample yaml shared by the extractor (`scphasedcn ... --config &lt;yaml&gt; --sample &lt;key&gt;`) and the caller</span></span>
 <span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a><span class="co"># (`call_scn.R --config &lt;yaml&gt; --sample &lt;key&gt;`). Copy it, fill in your paths, delete what you do not use.</span></span>
-<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a><span class="co"># Paths are absolute. The keys shown are the documented ones; unknown keys are ignored.</span></span>
-<span id="cb4-5"><a href="#cb4-5" tabindex="-1"></a>reference<span class="sc">:</span></span>
-<span id="cb4-6"><a href="#cb4-6" tabindex="-1"></a>  fasta<span class="sc">:</span> <span class="er">/</span>path<span class="sc">/</span>to<span class="sc">/</span>GRCh38<span class="sc">/</span>genome.fa                 <span class="co"># required: hg38 with "chr" names, indexed (.fai); gives the GC per bin</span></span>
-<span id="cb4-7"><a href="#cb4-7" tabindex="-1"></a>  <span class="co"># centromeres: /path/to/centromeres.tsv          # optional: default = the hg38 table shipped with both packages</span></span>
-<span id="cb4-8"><a href="#cb4-8" tabindex="-1"></a>  <span class="co"># blacklist_v2: /path/to/hg38-blacklist.v2.bed   # optional: default = the ENCODE blacklist v2 shipped with the Python extractor</span></span>
-<span id="cb4-9"><a href="#cb4-9" tabindex="-1"></a>  <span class="co"># trf: /path/to/simple_repeats.trf.bed           # optional: tandem repeats (fraction per bin; omitted = no TRF mask)</span></span>
-<span id="cb4-10"><a href="#cb4-10" tabindex="-1"></a>outputs<span class="sc">:</span></span>
-<span id="cb4-11"><a href="#cb4-11" tabindex="-1"></a>  root<span class="sc">:</span> <span class="er">/</span>path<span class="sc">/</span>to<span class="sc">/</span>results                           <span class="co"># per-sample outputs: &lt;root&gt;/&lt;sample&gt;/extract, &lt;root&gt;/&lt;sample&gt;/caller/&lt;tag&gt;</span></span>
-<span id="cb4-12"><a href="#cb4-12" tabindex="-1"></a>samples<span class="sc">:</span></span>
-<span id="cb4-13"><a href="#cb4-13" tabindex="-1"></a>  my_sample<span class="sc">:</span></span>
-<span id="cb4-14"><a href="#cb4-14" tabindex="-1"></a>    type<span class="sc">:</span> normal                                   <span class="co"># normal | tumour (or tumor; the caller's default --mode)</span></span>
-<span id="cb4-15"><a href="#cb4-15" tabindex="-1"></a>    sex<span class="sc">:</span> female                                    <span class="co"># female | male</span></span>
-<span id="cb4-16"><a href="#cb4-16" tabindex="-1"></a>    bam<span class="sc">:</span> <span class="er">/</span>path<span class="sc">/</span>to<span class="sc">/</span>my_sample.dna.bam                <span class="co"># SPLONGGET DNA BAM (coordinate sorted, indexed, CB tag per read)</span></span>
-<span id="cb4-17"><a href="#cb4-17" tabindex="-1"></a>    barcodes<span class="sc">:</span> <span class="er">/</span>path<span class="sc">/</span>to<span class="sc">/</span>cell_barcodes.tsv.gz        <span class="co"># cell whitelist, one barcode per line (a trailing -1 is stripped)</span></span>
-<span id="cb4-18"><a href="#cb4-18" tabindex="-1"></a>    <span class="co"># barcode_map: /path/to/barcode_mapping.tsv    # only if the whitelist is in RNA-barcode space: columns</span></span>
-<span id="cb4-19"><a href="#cb4-19" tabindex="-1"></a>    <span class="co">#                                              # atac_barcode, rna_barcode (translated to the BAM's ATAC space)</span></span>
-<span id="cb4-20"><a href="#cb4-20" tabindex="-1"></a>    phased_vcf<span class="sc">:</span> <span class="er">/</span>path<span class="sc">/</span>to<span class="sc">/</span>het_phased.vcf.gz         <span class="co"># phased heterozygous SNPs (GT with |, PS tag), e.g. from</span></span>
-<span id="cb4-21"><a href="#cb4-21" tabindex="-1"></a>    <span class="co">#                                              # Clair3 + longphase + `scphasedcn select-hets`</span></span>
-<span id="cb4-22"><a href="#cb4-22" tabindex="-1"></a>    <span class="co"># chroms: [chr1, chr2, ..., chr22, chrX]       # default: chr1-22, chrX, chrY, chrM (`run`: those in the BAM)</span></span>
-<span id="cb4-23"><a href="#cb4-23" tabindex="-1"></a>    <span class="co"># peaks: /path/to/peaks.bed                    # optional: ATAC peaks (FRiP in the QC table only)</span></span>
-<span id="cb4-24"><a href="#cb4-24" tabindex="-1"></a>    events<span class="sc">:</span>                                        <span class="co"># optional: known events, reported as their own regions</span></span>
-<span id="cb4-25"><a href="#cb4-25" tabindex="-1"></a>      <span class="co"># chr5_gain: "chr5"</span></span>
-<span id="cb4-26"><a href="#cb4-26" tabindex="-1"></a>      <span class="co"># 20q_gain: "chr20:28000000-"</span></span></code></pre></div>
+<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a><span class="co"># Paths are absolute. Every key either program reads is listed (optional ones commented out); unknown keys are</span></span>
+<span id="cb4-5"><a href="#cb4-5" tabindex="-1"></a><span class="co"># ignored. Command-line options override the yaml.</span></span>
+<span id="cb4-6"><a href="#cb4-6" tabindex="-1"></a>reference<span class="sc">:</span></span>
+<span id="cb4-7"><a href="#cb4-7" tabindex="-1"></a>  fasta<span class="sc">:</span> <span class="er">/</span>path<span class="sc">/</span>to<span class="sc">/</span>GRCh38<span class="sc">/</span>genome.fa                 <span class="co"># required: hg38 with "chr" names, indexed (.fai); gives the GC per bin</span></span>
+<span id="cb4-8"><a href="#cb4-8" tabindex="-1"></a>  <span class="co"># centromeres: /path/to/centromeres.tsv          # optional: default = the hg38 table shipped with both packages</span></span>
+<span id="cb4-9"><a href="#cb4-9" tabindex="-1"></a>  <span class="co"># blacklist_v2: /path/to/hg38-blacklist.v2.bed   # optional: default = the ENCODE blacklist v2 shipped with the Python</span></span>
+<span id="cb4-10"><a href="#cb4-10" tabindex="-1"></a>  <span class="co">#                                                # extractor (`blacklist` is accepted as another name for this key)</span></span>
+<span id="cb4-11"><a href="#cb4-11" tabindex="-1"></a>  <span class="co"># trf: /path/to/simple_repeats.trf.bed           # optional: tandem repeats (fraction per bin; omitted = no TRF mask)</span></span>
+<span id="cb4-12"><a href="#cb4-12" tabindex="-1"></a>  <span class="co"># chrom_sizes: /path/to/genome.chrom.sizes       # optional: chromosome sizes; default = the hg38 sizes shipped with</span></span>
+<span id="cb4-13"><a href="#cb4-13" tabindex="-1"></a>  <span class="co">#                                                # the Python extractor</span></span>
+<span id="cb4-14"><a href="#cb4-14" tabindex="-1"></a>outputs<span class="sc">:</span></span>
+<span id="cb4-15"><a href="#cb4-15" tabindex="-1"></a>  root<span class="sc">:</span> <span class="er">/</span>path<span class="sc">/</span>to<span class="sc">/</span>results                           <span class="co"># per-sample outputs: &lt;root&gt;/&lt;sample&gt;/extract, &lt;root&gt;/&lt;sample&gt;/caller/&lt;tag&gt;</span></span>
+<span id="cb4-16"><a href="#cb4-16" tabindex="-1"></a>samples<span class="sc">:</span></span>
+<span id="cb4-17"><a href="#cb4-17" tabindex="-1"></a>  my_sample<span class="sc">:</span></span>
+<span id="cb4-18"><a href="#cb4-18" tabindex="-1"></a>    type<span class="sc">:</span> normal                                   <span class="co"># normal | tumour (or tumor; the caller's default --mode)</span></span>
+<span id="cb4-19"><a href="#cb4-19" tabindex="-1"></a>    sex<span class="sc">:</span> female                                    <span class="co"># female | male</span></span>
+<span id="cb4-20"><a href="#cb4-20" tabindex="-1"></a>    bam<span class="sc">:</span> <span class="er">/</span>path<span class="sc">/</span>to<span class="sc">/</span>my_sample.dna.bam                <span class="co"># SPLONGGET DNA BAM (coordinate sorted, indexed, CB tag per read)</span></span>
+<span id="cb4-21"><a href="#cb4-21" tabindex="-1"></a>    barcodes<span class="sc">:</span> <span class="er">/</span>path<span class="sc">/</span>to<span class="sc">/</span>cell_barcodes.tsv.gz        <span class="co"># cell whitelist, one barcode per line (a trailing -1 is stripped);</span></span>
+<span id="cb4-22"><a href="#cb4-22" tabindex="-1"></a>    <span class="co">#                                              # `whitelist` is accepted as another name for this key</span></span>
+<span id="cb4-23"><a href="#cb4-23" tabindex="-1"></a>    <span class="co"># barcode_map: /path/to/barcode_mapping.tsv    # only if the whitelist is in RNA-barcode space: columns</span></span>
+<span id="cb4-24"><a href="#cb4-24" tabindex="-1"></a>    <span class="co">#                                              # atac_barcode, rna_barcode (translated to the BAM's ATAC space)</span></span>
+<span id="cb4-25"><a href="#cb4-25" tabindex="-1"></a>    phased_vcf<span class="sc">:</span> <span class="er">/</span>path<span class="sc">/</span>to<span class="sc">/</span>het_phased.vcf.gz         <span class="co"># phased heterozygous SNPs (GT with |, PS tag), e.g. from</span></span>
+<span id="cb4-26"><a href="#cb4-26" tabindex="-1"></a>    <span class="co">#                                              # Clair3 + longphase + `scphasedcn select-hets`</span></span>
+<span id="cb4-27"><a href="#cb4-27" tabindex="-1"></a>    <span class="co"># het_vcf: /path/to/het_sites.vcf.gz           # used only without phased_vcf: unphased heterozygous SNPs (allele</span></span>
+<span id="cb4-28"><a href="#cb4-28" tabindex="-1"></a>    <span class="co">#                                              # counts, no haplotype votes, so no allele channel in the caller)</span></span>
+<span id="cb4-29"><a href="#cb4-29" tabindex="-1"></a>    <span class="co"># vcf_sample: SAMPLE                           # sample column of the VCF to use; required when it has several</span></span>
+<span id="cb4-30"><a href="#cb4-30" tabindex="-1"></a>    <span class="co"># chroms: [chr1, chr2, ..., chr22, chrX]       # default: chr1-22, chrX, chrY, chrM (`run`: those in the BAM)</span></span>
+<span id="cb4-31"><a href="#cb4-31" tabindex="-1"></a>    <span class="co"># peaks: /path/to/peaks.bed                    # optional: ATAC peaks (FRiP in the QC table only)</span></span>
+<span id="cb4-32"><a href="#cb4-32" tabindex="-1"></a>    <span class="co"># extract_dir: /path/to/my_sample/extract      # caller only: the extraction directory to read; default</span></span>
+<span id="cb4-33"><a href="#cb4-33" tabindex="-1"></a>    <span class="co">#                                              # &lt;outputs.root&gt;/&lt;sample&gt;/extract, where the extractor writes with</span></span>
+<span id="cb4-34"><a href="#cb4-34" tabindex="-1"></a>    <span class="co">#                                              # --config unless given --out</span></span>
+<span id="cb4-35"><a href="#cb4-35" tabindex="-1"></a>    events<span class="sc">:</span>                                        <span class="co"># optional: known events, reported as their own regions</span></span>
+<span id="cb4-36"><a href="#cb4-36" tabindex="-1"></a>      <span class="co"># chr5_gain: "chr5"</span></span>
+<span id="cb4-37"><a href="#cb4-37" tabindex="-1"></a>      <span class="co"># 20q_gain: "chr20:28000000-"</span></span></code></pre></div>
 <p>Reference files: the FASTA is required. The blacklist, centromeres
 and chromosome sizes default to the bundled hg38 tables; a tandem-repeat
 BED (<code>--trf</code>) is optional (it adds the repeat fraction of

@@ -171,15 +171,23 @@ segments, clone window profiles, the normal reference cells</td>
 </td>
 </tr>
 <tr class="even">
+<td><code>session_info.txt</code></td>
+<td>runs of the command-line script
+(<code>write_scphasedcn(session_info = TRUE)</code>): package version
+and revision, R version, platform and the versions of the attached and
+loaded packages (<code><a href="https://rdrr.io/r/utils/sessionInfo.html" class="external-link">sessionInfo()</a></code>); the script also records
+its command line in the run notes</td>
+</tr>
+<tr class="odd">
 <td><code>NOTES.md</code></td>
 <td>the run notes (inputs, steps, run time, package version)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>result.rds</code></td>
 <td>the object without the large <code>scores</code> /
 <code>features</code> tables</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>
 <code>scores.tsv.gz</code>, <code>features.tsv.gz</code>
 </td>
@@ -624,6 +632,12 @@ looks like a doublet of two clones (<code>doublet_like</code>,
 <span><span class="va">cen</span> <span class="op">=</span> <span class="va">sim</span><span class="op">$</span><span class="va">scn</span><span class="op">$</span><span class="va">bins</span><span class="op">[</span>, <span class="fu">.</span><span class="op">(</span><span class="va">chrom</span>, cstart <span class="op">=</span> <span class="fl">1</span>, len <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="va">end</span><span class="op">)</span><span class="op">)</span>, by <span class="op">=</span> <span class="va">chrom</span><span class="op">]</span><span class="op">[</span>, <span class="fu">.</span><span class="op">(</span><span class="va">chrom</span>, <span class="va">cstart</span>, cen_left <span class="op">=</span> <span class="fl">0.4</span> <span class="op">*</span> <span class="va">len</span>,</span>
 <span>                                                                             cen_right <span class="op">=</span> <span class="fl">0.4</span> <span class="op">*</span> <span class="va">len</span>, cend <span class="op">=</span> <span class="va">len</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="va">res</span> <span class="op">=</span> <span class="fu"><a href="../reference/call_scn.html">call_scn</a></span><span class="op">(</span><span class="va">d</span>, <span class="st">"normal"</span>, sex <span class="op">=</span> <span class="st">"female"</span>, centromeres <span class="op">=</span> <span class="va">cen</span>, null_cells <span class="op">=</span> <span class="st">"select"</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Warning: caller_normal: per-cell thresholds from fewer than 1000 null rows (the</span></span>
+<span><span class="co">#&gt; 0.999 quantile of so few rows lies at their largest scores, so the null</span></span>
+<span><span class="co">#&gt; false-call rate there is about 1 / (null rows + 1), above the budget; more null</span></span>
+<span><span class="co">#&gt; cells give more null rows): 10Mb (fallback over strata): 780, 20Mb (fallback</span></span>
+<span><span class="co">#&gt; over strata): 480, 50Mb (fallback over strata): 60, chrom (fallback over</span></span>
+<span><span class="co">#&gt; strata): 300, arm (fallback over strata): 480</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">res</span><span class="op">)</span></span>
 <span><span class="co">#&gt;  [1] "mode"           "cells"          "regions"        "features"      </span></span>
 <span><span class="co">#&gt;  [5] "scores"         "thresholds"     "calls"          "events"        </span></span>

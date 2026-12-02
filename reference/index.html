@@ -38,9 +38,785 @@
     </div>
 
     <div class="section level2">
-      <h2 id="all-functions">All functions<a class="anchor" aria-label="anchor" href="#all-functions"></a></h2>
+      <h2 id="pipeline">Pipeline<a class="anchor" aria-label="anchor" href="#pipeline"></a></h2>
+
+      <div class="section-desc"><p>Run the caller on an extraction directory, write and read its result, and set its parameters.</p></div>
+
+      <dl></dl></div><div class="section level2">
 
 
+
+
+      <dl><dt>
+
+          <code><a href="call_scn.html">call_scn()</a></code>
+
+        </dt>
+        <dd>Single-cell copy-number calls of a sample</dd>
+
+        <dt>
+
+          <code><a href="write_scphasedcn.html">write_scphasedcn()</a></code>
+
+        </dt>
+        <dd>Write a caller result to a directory</dd>
+
+        <dt>
+
+          <code><a href="read_scphasedcn.html">read_scphasedcn()</a></code>
+
+        </dt>
+        <dd>Read a caller result written by <code><a href="../reference/write_scphasedcn.html">write_scphasedcn()</a></code></dd>
+
+        <dt>
+
+          <code><a href="scphasedcn_summary.html">scphasedcn_summary()</a></code>
+
+        </dt>
+        <dd>Headline numbers of a caller result</dd>
+
+        <dt>
+
+          <code><a href="caller_params.html">caller_params()</a></code>
+
+        </dt>
+        <dd>Caller parameters from the caller config</dd>
+
+        <dt>
+
+          <code><a href="caller_defaults.html">caller_defaults()</a></code>
+
+        </dt>
+        <dd>Default parameters of the copy-number caller</dd>
+
+        <dt>
+
+          <code><a href="clone_defaults.html">clone_defaults()</a></code>
+
+        </dt>
+        <dd>Defaults of the tumour mode</dd>
+
+        <dt>
+
+          <code><a href="new_scphasedcn.html">new_scphasedcn()</a></code>
+
+        </dt>
+        <dd>The caller's result object</dd>
+
+        <dt>
+
+          <code><a href="check_tables.html">check_regions()</a></code> <code><a href="check_tables.html">check_votes()</a></code> <code><a href="check_tables.html">check_atoms()</a></code> <code><a href="check_tables.html">check_features()</a></code> <code><a href="check_tables.html">check_thresholds()</a></code> <code><a href="check_tables.html">check_calls()</a></code> <code><a href="check_tables.html">check_segments()</a></code>
+
+        </dt>
+        <dd>Validate the caller's tables against their schemas</dd>
+      </dl></div><div class="section level2">
+      <h2 id="inputs-and-cell-metadata">Inputs and cell metadata<a class="anchor" aria-label="anchor" href="#inputs-and-cell-metadata"></a></h2>
+
+      <div class="section-desc"><p>Cell metadata, cell QC and multiplets.</p></div>
+
+      <dl></dl></div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="make_cell_meta.html">make_cell_meta()</a></code>
+
+        </dt>
+        <dd>Cell metadata for the caller</dd>
+
+        <dt>
+
+          <code><a href="cell_qc.html">cell_qc()</a></code>
+
+        </dt>
+        <dd>Cell QC of the caller</dd>
+
+        <dt>
+
+          <code><a href="multiplet_table.html">multiplet_table()</a></code>
+
+        </dt>
+        <dd>Multiplet table of the caller</dd>
+      </dl></div><div class="section level2">
+      <h2 id="reading-and-writing-data">Reading and writing data<a class="anchor" aria-label="anchor" href="#reading-and-writing-data"></a></h2>
+
+      <div class="section-desc"><p>The extraction directory (bins file, fragment table, cell QC), sample yaml and reference tables.</p></div>
+
+      <dl></dl></div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="read_bins_h5ad.html">read_bins_h5ad()</a></code>
+
+        </dt>
+        <dd>Read a bins file (<code>bins_&lt;tag&gt;.h5ad</code>, by default <code>bins_100kb.h5ad</code>; <code><a href="../reference/bins_file.html">bins_file()</a></code>) into an scn object (missing layers tolerated)</dd>
+
+        <dt>
+
+          <code><a href="write_bins_h5ad.html">write_bins_h5ad()</a></code>
+
+        </dt>
+        <dd>Write an scn object as a bins file (<code>bins_&lt;tag&gt;.h5ad</code>, anndata layout, gzip only)</dd>
+
+        <dt>
+
+          <code><a href="bins_file.html">bins_file()</a></code>
+
+        </dt>
+        <dd>The bins file of an extraction directory</dd>
+
+        <dt>
+
+          <code><a href="read_fragments.html">read_fragments()</a></code>
+
+        </dt>
+        <dd>Read fragments (whole file or tabix regions)</dd>
+
+        <dt>
+
+          <code><a href="write_fragments.html">write_fragments()</a></code>
+
+        </dt>
+        <dd>Write a fragments table as bgzipped TSV with a tabix index</dd>
+
+        <dt>
+
+          <code><a href="read_cells_qc.html">read_cells_qc()</a></code>
+
+        </dt>
+        <dd>Read <code>cells_qc.tsv</code></dd>
+
+        <dt>
+
+          <code><a href="read_votes.html">read_votes()</a></code>
+
+        </dt>
+        <dd>Molecule votes per cell, atom and phase set</dd>
+
+        <dt>
+
+          <code><a href="write_alleles_h5ad.html">write_alleles_h5ad()</a></code>
+
+        </dt>
+        <dd>Write the allele counts as <code>alleles_dna.h5ad</code> (layers AD, DP; var = SNPs)</dd>
+
+        <dt>
+
+          <code><a href="read_config.html">read_config()</a></code>
+
+        </dt>
+        <dd>Read a YAML config (sample yaml or caller yaml)</dd>
+
+        <dt>
+
+          <code><a href="read_chrom_sizes.html">read_chrom_sizes()</a></code>
+
+        </dt>
+        <dd>Chromosome sizes from a FASTA index (.fai)</dd>
+
+        <dt>
+
+          <code><a href="hg38_centromeres.html">hg38_centromeres()</a></code>
+
+        </dt>
+        <dd>Path of the hg38 centromere table shipped with the package</dd>
+
+        <dt>
+
+          <code><a href="parse_region.html">parse_region()</a></code>
+
+        </dt>
+        <dd>Parse a region string "chr20:28000000-" or "chr5" into a data.table</dd>
+
+        <dt>
+
+          <code><a href="new_scn.html">new_scn()</a></code>
+
+        </dt>
+        <dd>Construct an scn object</dd>
+
+        <dt>
+
+          <code><a href="subset_scn.html">subset_scn()</a></code>
+
+        </dt>
+        <dd>Subset an scn object by cells and/or bins</dd>
+      </dl></div><div class="section level2">
+      <h2 id="feature-step">Feature step<a class="anchor" aria-label="anchor" href="#feature-step"></a></h2>
+
+      <div class="section-desc"><p>Per-cell, per-region depth and allele features (<code><a href="../reference/cell_features.html">cell_features()</a></code>).</p></div>
+
+      <dl></dl></div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="cell_features.html">cell_features()</a></code>
+
+        </dt>
+        <dd>Per-cell per-region features of a sample</dd>
+
+        <dt>
+
+          <code><a href="depth_features.html">depth_features()</a></code>
+
+        </dt>
+        <dd>Depth features per cell and region</dd>
+
+        <dt>
+
+          <code><a href="allelic_features.html">allelic_features()</a></code>
+
+        </dt>
+        <dd>Allele features per cell and region</dd>
+
+        <dt>
+
+          <code><a href="window_allelic_features.html">window_allelic_features()</a></code>
+
+        </dt>
+        <dd>Windowed, orientation-free allele features per cell and region</dd>
+
+        <dt>
+
+          <code><a href="update_allelic_features.html">update_allelic_features()</a></code>
+
+        </dt>
+        <dd>Re-aggregate the allele features of a features object without some atoms</dd>
+
+        <dt>
+
+          <code><a href="region_features.html">region_features()</a></code>
+
+        </dt>
+        <dd>Per-cell depth features on arbitrary regions</dd>
+
+        <dt>
+
+          <code><a href="region_set.html">region_set()</a></code>
+
+        </dt>
+        <dd>The regions table of the caller</dd>
+
+        <dt>
+
+          <code><a href="region_classes.html">region_classes()</a></code>
+
+        </dt>
+        <dd>Region classes of the caller</dd>
+
+        <dt>
+
+          <code><a href="subset_features.html">subset_features()</a></code>
+
+        </dt>
+        <dd>Subset a features object to a set of cells</dd>
+
+        <dt>
+
+          <code><a href="normalise_depth.html">normalise_depth()</a></code>
+
+        </dt>
+        <dd>Normalise read depth against a reference</dd>
+
+        <dt>
+
+          <code><a href="scn_embedding.html">scn_embedding()</a></code>
+
+        </dt>
+        <dd>Chromatin embedding of the cells of a sample</dd>
+
+        <dt>
+
+          <code><a href="chromatin_embedding.html">chromatin_embedding()</a></code>
+
+        </dt>
+        <dd>High-pass-filtered chromatin embedding (kNN neighbourhoods of the caller)</dd>
+
+        <dt>
+
+          <code><a href="orient_blocks.html">orient_blocks()</a></code>
+
+        </dt>
+        <dd>Orient phase blocks by a leave-one-out pseudobulk</dd>
+
+        <dt>
+
+          <code><a href="detect_phasing.html">detect_phasing()</a></code>
+
+        </dt>
+        <dd>Phasing regime of a votes table</dd>
+
+        <dt>
+
+          <code><a href="phasing_by_chrom.html">phasing_by_chrom()</a></code>
+
+        </dt>
+        <dd>Phasing regime per chromosome</dd>
+
+        <dt>
+
+          <code><a href="feature_windows.html">feature_windows()</a></code>
+
+        </dt>
+        <dd>1 Mb window depth of a precomputed features object</dd>
+
+        <dt>
+
+          <code><a href="regions_from_features.html">regions_from_features()</a></code>
+
+        </dt>
+        <dd>Minimal regions table from a features table</dd>
+      </dl></div><div class="section level2">
+      <h2 id="normal-tissue-mode">Normal-tissue mode<a class="anchor" aria-label="anchor" href="#normal-tissue-mode"></a></h2>
+
+      <div class="section-desc"><p>Null cells, thresholds at the false-call budget, per-cell and pooled calls.</p></div>
+
+      <dl></dl></div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="caller_normal.html">caller_normal()</a></code>
+
+        </dt>
+        <dd>Normal-tissue copy-number caller</dd>
+
+        <dt>
+
+          <code><a href="select_null_cells.html">select_null_cells()</a></code>
+
+        </dt>
+        <dd>Self-calibrated null cell set (normal tissue)</dd>
+
+        <dt>
+
+          <code><a href="null_selection_check.html">null_selection_check()</a></code>
+
+        </dt>
+        <dd>Selection-free check of the per-cell null</dd>
+
+        <dt>
+
+          <code><a href="budget_thresholds.html">budget_thresholds()</a></code>
+
+        </dt>
+        <dd>Null thresholds at the false-call budget</dd>
+
+        <dt>
+
+          <code><a href="budget_threshold.html">budget_threshold()</a></code>
+
+        </dt>
+        <dd>Threshold at a false-call budget from null scores</dd>
+
+        <dt>
+
+          <code><a href="pooled_thresholds.html">pooled_thresholds()</a></code>
+
+        </dt>
+        <dd>Null thresholds of pooled scores</dd>
+
+        <dt>
+
+          <code><a href="apply_thresholds.html">apply_thresholds()</a></code>
+
+        </dt>
+        <dd>Apply null thresholds to scored rows</dd>
+
+        <dt>
+
+          <code><a href="call_pools.html">call_pools()</a></code>
+
+        </dt>
+        <dd>Pooled calls</dd>
+
+        <dt>
+
+          <code><a href="knn_pools.html">knn_pools()</a></code>
+
+        </dt>
+        <dd>Chromatin-neighbourhood pools</dd>
+
+        <dt>
+
+          <code><a href="make_pools.html">make_pools()</a></code>
+
+        </dt>
+        <dd>Random pools of cells within groups</dd>
+
+        <dt>
+
+          <code><a href="call_table.html">call_table()</a></code>
+
+        </dt>
+        <dd>Per-cell calls table</dd>
+
+        <dt>
+
+          <code><a href="consolidate_calls.html">consolidate_calls()</a></code>
+
+        </dt>
+        <dd>Consolidate nested calls into events</dd>
+
+        <dt>
+
+          <code><a href="resolve_nested.html">resolve_nested()</a></code>
+
+        </dt>
+        <dd>Resolve chromosome-level gains against depth and nested calls</dd>
+
+        <dt>
+
+          <code><a href="event_fdr.html">event_fdr()</a></code>
+
+        </dt>
+        <dd>False-event accounting of a normal-mode result: p- and q-values, expected false calls and events</dd>
+
+        <dt>
+
+          <code><a href="call_policy.html">call_policy()</a></code>
+
+        </dt>
+        <dd>Calling policy: which class x state is called at which level</dd>
+
+        <dt>
+
+          <code><a href="normal_state_set.html">normal_state_set()</a></code>
+
+        </dt>
+        <dd>State set of normal mode</dd>
+
+        <dt>
+
+          <code><a href="null_false_calls.html">null_false_calls()</a></code>
+
+        </dt>
+        <dd>Realised false calls on the null rows of a scored table</dd>
+
+        <dt>
+
+          <code><a href="realised_false_calls.html">realised_false_calls()</a></code>
+
+        </dt>
+        <dd>Realised false-call rates on the null rows</dd>
+
+        <dt>
+
+          <code><a href="clean_reference.html">clean_reference()</a></code>
+
+        </dt>
+        <dd>Clean the normal reference pool with the allele channel</dd>
+      </dl></div><div class="section level2">
+      <h2 id="tumour-mode">Tumour mode<a class="anchor" aria-label="anchor" href="#tumour-mode"></a></h2>
+
+      <div class="section-desc"><p>Clone discovery, clone copy-number states and cell assignment.</p></div>
+
+      <dl></dl></div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="caller_tumour.html">caller_tumour()</a></code>
+
+        </dt>
+        <dd>Tumour-mode copy-number caller</dd>
+
+        <dt>
+
+          <code><a href="tumour_null_fit.html">tumour_null_fit()</a></code>
+
+        </dt>
+        <dd>Input null of the tumour mode: depth t null and allelic rho</dd>
+
+        <dt>
+
+          <code><a href="discover_clones.html">discover_clones()</a></code>
+
+        </dt>
+        <dd>Discover clone leaves: smoothed PCA + Ward tree over-cut</dd>
+
+        <dt>
+
+          <code><a href="discover_within.html">discover_within()</a></code>
+
+        </dt>
+        <dd>Clone discovery within a trunk</dd>
+
+        <dt>
+
+          <code><a href="merge_clones.html">merge_clones()</a></code>
+
+        </dt>
+        <dd>Merge over-split clone leaves with a permutation-calibrated split test</dd>
+
+        <dt>
+
+          <code><a href="split_disagree.html">split_disagree()</a></code>
+
+        </dt>
+        <dd>Split clones whose cells disagree with the clone state on a segment</dd>
+
+        <dt>
+
+          <code><a href="flag_doublet_clones.html">flag_doublet_clones()</a></code>
+
+        </dt>
+        <dd>Flag clones that are 50:50 mixtures of two other clones</dd>
+
+        <dt>
+
+          <code><a href="fit_clone_states.html">fit_clone_states()</a></code>
+
+        </dt>
+        <dd>Fit clone copy-number states</dd>
+
+        <dt>
+
+          <code><a href="segment_clone.html">segment_clone()</a></code>
+
+        </dt>
+        <dd>Segment clone profiles (Viterbi)</dd>
+
+        <dt>
+
+          <code><a href="clone_profiles.html">clone_profiles()</a></code>
+
+        </dt>
+        <dd>Clone pseudobulk profiles</dd>
+
+        <dt>
+
+          <code><a href="clone_trunks.html">clone_trunks()</a></code>
+
+        </dt>
+        <dd>Trunks of a clone set</dd>
+
+        <dt>
+
+          <code><a href="assign_cells.html">assign_cells()</a></code>
+
+        </dt>
+        <dd>Assign cells to clones by their likelihood under the clone states</dd>
+
+        <dt>
+
+          <code><a href="control_regions.html">control_regions()</a></code>
+
+        </dt>
+        <dd>Control regions of a tumour: pieces neutral in every clone</dd>
+
+        <dt>
+
+          <code><a href="clone_ari.html">clone_ari()</a></code>
+
+        </dt>
+        <dd>Adjusted Rand index of two labelings</dd>
+
+        <dt>
+
+          <code><a href="clone_ami.html">clone_ami()</a></code>
+
+        </dt>
+        <dd>Adjusted mutual information of two labelings</dd>
+      </dl></div><div class="section level2">
+      <h2 id="medicc-export">MEDICC2 export<a class="anchor" aria-label="anchor" href="#medicc-export"></a></h2>
+
+      <div class="section-desc"><p>Common pieces of the clones, oriented clone states and per-cell states for MEDICC2 trees.</p></div>
+
+      <dl></dl></div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="medicc2_pieces.html">medicc2_pieces()</a></code>
+
+        </dt>
+        <dd>Common copy-number pieces of the clones of a tumour run (MEDICC2 export, step 1)</dd>
+
+        <dt>
+
+          <code><a href="orient_clone_states.html">orient_clone_states()</a></code>
+
+        </dt>
+        <dd>Common haplotype orientation of clone states per piece (MEDICC2 export, step 2)</dd>
+
+        <dt>
+
+          <code><a href="medicc2_table.html">medicc2_table()</a></code>
+
+        </dt>
+        <dd>MEDICC2 input table (MEDICC2 export, step 3)</dd>
+
+        <dt>
+
+          <code><a href="segment_pieces.html">segment_pieces()</a></code>
+
+        </dt>
+        <dd>Pieces: the union of all clone segment breakpoints</dd>
+
+        <dt>
+
+          <code><a href="cell_piece_states.html">cell_piece_states()</a></code>
+
+        </dt>
+        <dd>Per-cell copy-number states on the MEDICC2 pieces</dd>
+
+        <dt>
+
+          <code><a href="cell_piece_candidates.html">cell_piece_candidates()</a></code>
+
+        </dt>
+        <dd>Candidate per-cell states of the MEDICC2 pieces</dd>
+
+        <dt>
+
+          <code><a href="cell_piece_data.html">cell_piece_data()</a></code>
+
+        </dt>
+        <dd>Per-cell evidence on the MEDICC2 pieces: depth and oriented molecule votes</dd>
+      </dl></div><div class="section level2">
+      <h2 id="plots">Plots<a class="anchor" aria-label="anchor" href="#plots"></a></h2>
+
+      <div class="section-desc"><p>Single-cell depth and B-allele fraction tracks.</p></div>
+
+      <dl></dl></div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="cell_tracks.html">cell_tracks()</a></code>
+
+        </dt>
+        <dd>Single-cell depth and B-allele fraction tracks</dd>
+
+        <dt>
+
+          <code><a href="plot_cell_tracks.html">plot_cell_tracks()</a></code>
+
+        </dt>
+        <dd>Plot the tracks of one cell</dd>
+
+        <dt>
+
+          <code><a href="plot_cells_pdf.html">plot_cells_pdf()</a></code>
+
+        </dt>
+        <dd>Write the tracks of many cells to a multi-page PDF</dd>
+      </dl></div><div class="section level2">
+      <h2 id="simulation">Simulation<a class="anchor" aria-label="anchor" href="#simulation"></a></h2>
+
+      <div class="section-desc"><p>SPLONGGET-like data sets with known events.</p></div>
+
+      <dl></dl></div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="simulate_scn.html">simulate_scn()</a></code>
+
+        </dt>
+        <dd>Simulate a SPLONGGET-like single-nucleus DNA data set</dd>
+
+        <dt>
+
+          <code><a href="sim_genome.html">sim_genome()</a></code>
+
+        </dt>
+        <dd>Mini genome for simulations</dd>
+
+        <dt>
+
+          <code><a href="sim_events_tumour.html">sim_events_tumour()</a></code>
+
+        </dt>
+        <dd>Default clonal tumour events for the simulator</dd>
+
+        <dt>
+
+          <code><a href="write_sim_dataset.html">write_sim_dataset()</a></code>
+
+        </dt>
+        <dd>Write a simulated data set in the extraction-layer layout</dd>
+      </dl></div><div class="section level2">
+      <h2 id="command-line-helpers">Command-line helpers<a class="anchor" aria-label="anchor" href="#command-line-helpers"></a></h2>
+
+      <div class="section-desc"><p>Building blocks of <code>call_scn.R</code>, <code>plot_cells.R</code> and user scripts.</p></div>
+
+      <dl></dl></div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="cli_args.html">cli_args()</a></code>
+
+        </dt>
+        <dd>Parse <code>--key value</code> and <code>--flag</code> arguments</dd>
+
+        <dt>
+
+          <code><a href="cli_sample.html">cli_sample()</a></code>
+
+        </dt>
+        <dd>Sample entry of a sample yaml (with its extraction directory)</dd>
+
+        <dt>
+
+          <code><a href="cli_log.html">cli_log()</a></code>
+
+        </dt>
+        <dd>Timestamped message</dd>
+
+        <dt>
+
+          <code><a href="cli_write.html">cli_write()</a></code>
+
+        </dt>
+        <dd>Write a data.table as TSV into the output directory</dd>
+
+        <dt>
+
+          <code><a href="cli_cells.html">cli_cells()</a></code>
+
+        </dt>
+        <dd>Cell subset from a file (one cell per line or a TSV with a <code>cell</code> column)</dd>
+
+        <dt>
+
+          <code><a href="cli_events.html">cli_events()</a></code>
+
+        </dt>
+        <dd>Event regions of a sample (config <code>events</code> map, region strings with 0-based half-open coordinates) as a regions table</dd>
+
+        <dt>
+
+          <code><a href="arm_regions.html">arm_regions()</a></code>
+
+        </dt>
+        <dd>Arm regions from an annotated bins table</dd>
+      </dl></div><div class="section level2">
+      <h2 id="internals">Internals<a class="anchor" aria-label="anchor" href="#internals"></a></h2>
+
+      <div class="section-desc"><p>Lower-level functions of the steps above, exported for scripts and tests.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -53,13 +829,6 @@
 
         </dt>
         <dd>Shared allelic bias per tile over all cells (diagnostic)</dd>
-
-        <dt>
-
-          <code><a href="allelic_features.html">allelic_features()</a></code>
-
-        </dt>
-        <dd>Allele features per cell and region</dd>
 
         <dt>
 
@@ -77,20 +846,6 @@
 
         <dt>
 
-          <code><a href="apply_thresholds.html">apply_thresholds()</a></code>
-
-        </dt>
-        <dd>Apply null thresholds to scored rows</dd>
-
-        <dt>
-
-          <code><a href="arm_regions.html">arm_regions()</a></code>
-
-        </dt>
-        <dd>Arm regions from an annotated bins table</dd>
-
-        <dt>
-
           <code><a href="arm_table.html">arm_table()</a></code>
 
         </dt>
@@ -102,13 +857,6 @@
 
         </dt>
         <dd>Coerce to a bins x cells dgCMatrix</dd>
-
-        <dt>
-
-          <code><a href="assign_cells.html">assign_cells()</a></code>
-
-        </dt>
-        <dd>Assign cells to clones by their likelihood under the clone states</dd>
 
         <dt>
 
@@ -154,80 +902,10 @@
 
         <dt>
 
-          <code><a href="bins_file.html">bins_file()</a></code>
-
-        </dt>
-        <dd>The bins file of an extraction directory</dd>
-
-        <dt>
-
-          <code><a href="budget_threshold.html">budget_threshold()</a></code>
-
-        </dt>
-        <dd>Threshold at a false-call budget from null scores</dd>
-
-        <dt>
-
-          <code><a href="budget_thresholds.html">budget_thresholds()</a></code>
-
-        </dt>
-        <dd>Null thresholds at the false-call budget</dd>
-
-        <dt>
-
           <code><a href="build_layers_from_fragments.html">build_layers_from_fragments()</a></code>
 
         </dt>
         <dd>Build the bin-level layers from a fragment table</dd>
-
-        <dt>
-
-          <code><a href="call_policy.html">call_policy()</a></code>
-
-        </dt>
-        <dd>Calling policy: which class x state is called at which level</dd>
-
-        <dt>
-
-          <code><a href="call_pools.html">call_pools()</a></code>
-
-        </dt>
-        <dd>Pooled calls</dd>
-
-        <dt>
-
-          <code><a href="call_scn.html">call_scn()</a></code>
-
-        </dt>
-        <dd>Single-cell copy-number calls of a sample</dd>
-
-        <dt>
-
-          <code><a href="call_table.html">call_table()</a></code>
-
-        </dt>
-        <dd>Per-cell calls table</dd>
-
-        <dt>
-
-          <code><a href="caller_defaults.html">caller_defaults()</a></code>
-
-        </dt>
-        <dd>Default parameters of the copy-number caller</dd>
-
-        <dt>
-
-          <code><a href="caller_normal.html">caller_normal()</a></code>
-
-        </dt>
-        <dd>Normal-tissue copy-number caller</dd>
-
-        <dt>
-
-          <code><a href="caller_params.html">caller_params()</a></code>
-
-        </dt>
-        <dd>Caller parameters from the caller config</dd>
 
         <dt>
 
@@ -238,122 +916,10 @@
 
         <dt>
 
-          <code><a href="caller_tumour.html">caller_tumour()</a></code>
-
-        </dt>
-        <dd>Tumour-mode copy-number caller</dd>
-
-        <dt>
-
-          <code><a href="cell_features.html">cell_features()</a></code>
-
-        </dt>
-        <dd>Per-cell per-region features of a sample</dd>
-
-        <dt>
-
-          <code><a href="cell_piece_candidates.html">cell_piece_candidates()</a></code>
-
-        </dt>
-        <dd>Candidate per-cell states of the MEDICC2 pieces</dd>
-
-        <dt>
-
-          <code><a href="cell_piece_data.html">cell_piece_data()</a></code>
-
-        </dt>
-        <dd>Per-cell evidence on the MEDICC2 pieces: depth and oriented molecule votes</dd>
-
-        <dt>
-
-          <code><a href="cell_piece_states.html">cell_piece_states()</a></code>
-
-        </dt>
-        <dd>Per-cell copy-number states on the MEDICC2 pieces</dd>
-
-        <dt>
-
-          <code><a href="cell_qc.html">cell_qc()</a></code>
-
-        </dt>
-        <dd>Cell QC of the caller</dd>
-
-        <dt>
-
-          <code><a href="cell_tracks.html">cell_tracks()</a></code>
-
-        </dt>
-        <dd>Single-cell depth and B-allele fraction tracks</dd>
-
-        <dt>
-
-          <code><a href="check_tables.html">check_regions()</a></code> <code><a href="check_tables.html">check_votes()</a></code> <code><a href="check_tables.html">check_atoms()</a></code> <code><a href="check_tables.html">check_features()</a></code> <code><a href="check_tables.html">check_thresholds()</a></code> <code><a href="check_tables.html">check_calls()</a></code> <code><a href="check_tables.html">check_segments()</a></code>
-
-        </dt>
-        <dd>Validate the caller's tables against their schemas</dd>
-
-        <dt>
-
           <code><a href="chrom_rank.html">chrom_rank()</a></code>
 
         </dt>
         <dd>Order chromosome names naturally (chr1..chr22, chrX, chrY, chrM, others)</dd>
-
-        <dt>
-
-          <code><a href="chromatin_embedding.html">chromatin_embedding()</a></code>
-
-        </dt>
-        <dd>High-pass-filtered chromatin embedding (kNN neighbourhoods of the caller)</dd>
-
-        <dt>
-
-          <code><a href="clean_reference.html">clean_reference()</a></code>
-
-        </dt>
-        <dd>Clean the normal reference pool with the allele channel</dd>
-
-        <dt>
-
-          <code><a href="cli_args.html">cli_args()</a></code>
-
-        </dt>
-        <dd>Parse <code>--key value</code> and <code>--flag</code> arguments</dd>
-
-        <dt>
-
-          <code><a href="cli_cells.html">cli_cells()</a></code>
-
-        </dt>
-        <dd>Cell subset from a file (one cell per line or a TSV with a <code>cell</code> column)</dd>
-
-        <dt>
-
-          <code><a href="cli_events.html">cli_events()</a></code>
-
-        </dt>
-        <dd>Event regions of a sample (config <code>events</code> map, region strings with 0-based half-open coordinates) as a regions table</dd>
-
-        <dt>
-
-          <code><a href="cli_log.html">cli_log()</a></code>
-
-        </dt>
-        <dd>Timestamped message</dd>
-
-        <dt>
-
-          <code><a href="cli_sample.html">cli_sample()</a></code>
-
-        </dt>
-        <dd>Sample entry of a sample yaml (with its extraction directory)</dd>
-
-        <dt>
-
-          <code><a href="cli_write.html">cli_write()</a></code>
-
-        </dt>
-        <dd>Write a data.table as TSV into the output directory</dd>
 
         <dt>
 
@@ -364,27 +930,6 @@
 
         <dt>
 
-          <code><a href="clone_ami.html">clone_ami()</a></code>
-
-        </dt>
-        <dd>Adjusted mutual information of two labelings</dd>
-
-        <dt>
-
-          <code><a href="clone_ari.html">clone_ari()</a></code>
-
-        </dt>
-        <dd>Adjusted Rand index of two labelings</dd>
-
-        <dt>
-
-          <code><a href="clone_defaults.html">clone_defaults()</a></code>
-
-        </dt>
-        <dd>Defaults of the tumour mode</dd>
-
-        <dt>
-
           <code><a href="clone_feature_matrix.html">clone_feature_matrix()</a></code>
 
         </dt>
@@ -392,24 +937,10 @@
 
         <dt>
 
-          <code><a href="clone_profiles.html">clone_profiles()</a></code>
-
-        </dt>
-        <dd>Clone pseudobulk profiles</dd>
-
-        <dt>
-
           <code><a href="clone_state_distance.html">clone_state_distance()</a></code>
 
         </dt>
         <dd>Allelic state distance between clones</dd>
-
-        <dt>
-
-          <code><a href="clone_trunks.html">clone_trunks()</a></code>
-
-        </dt>
-        <dd>Trunks of a clone set</dd>
 
         <dt>
 
@@ -427,24 +958,10 @@
 
         <dt>
 
-          <code><a href="consolidate_calls.html">consolidate_calls()</a></code>
-
-        </dt>
-        <dd>Consolidate nested calls into events</dd>
-
-        <dt>
-
           <code><a href="contrast_data.html">contrast_data()</a></code>
 
         </dt>
         <dd>Data for repeated clone contrasts</dd>
-
-        <dt>
-
-          <code><a href="control_regions.html">control_regions()</a></code>
-
-        </dt>
-        <dd>Control regions of a tumour: pieces neutral in every clone</dd>
 
         <dt>
 
@@ -455,52 +972,10 @@
 
         <dt>
 
-          <code><a href="depth_features.html">depth_features()</a></code>
-
-        </dt>
-        <dd>Depth features per cell and region</dd>
-
-        <dt>
-
           <code><a href="depth_stratum.html">depth_stratum()</a></code>
 
         </dt>
         <dd>Depth stratum of a cell</dd>
-
-        <dt>
-
-          <code><a href="detect_phasing.html">detect_phasing()</a></code>
-
-        </dt>
-        <dd>Phasing regime of a votes table</dd>
-
-        <dt>
-
-          <code><a href="discover_clones.html">discover_clones()</a></code>
-
-        </dt>
-        <dd>Discover clone leaves: smoothed PCA + Ward tree over-cut</dd>
-
-        <dt>
-
-          <code><a href="discover_within.html">discover_within()</a></code>
-
-        </dt>
-        <dd>Clone discovery within a trunk</dd>
-
-        <dt>
-
-          <code><a href="event_fdr.html">event_fdr()</a></code>
-
-        </dt>
-        <dd>False-event accounting of a normal-mode result: p- and q-values, expected false calls and events</dd>
-
-        <dt>
-
-          <code><a href="feature_windows.html">feature_windows()</a></code>
-
-        </dt>
-        <dd>1 Mb window depth of a precomputed features object</dd>
 
         <dt>
 
@@ -518,24 +993,10 @@
 
         <dt>
 
-          <code><a href="fit_clone_states.html">fit_clone_states()</a></code>
-
-        </dt>
-        <dd>Fit clone copy-number states</dd>
-
-        <dt>
-
           <code><a href="fit_depth_null.html">fit_depth_null()</a></code>
 
         </dt>
         <dd>Student-t fit of the null depth z per group</dd>
-
-        <dt>
-
-          <code><a href="flag_doublet_clones.html">flag_doublet_clones()</a></code>
-
-        </dt>
-        <dd>Flag clones that are 50:50 mixtures of two other clones</dd>
 
         <dt>
 
@@ -553,24 +1014,10 @@
 
         <dt>
 
-          <code><a href="hg38_centromeres.html">hg38_centromeres()</a></code>
-
-        </dt>
-        <dd>Path of the hg38 centromere table shipped with the package</dd>
-
-        <dt>
-
           <code><a href="imbalance_states.html">imbalance_states()</a></code>
 
         </dt>
         <dd>Allelic states</dd>
-
-        <dt>
-
-          <code><a href="knn_pools.html">knn_pools()</a></code>
-
-        </dt>
-        <dd>Chromatin-neighbourhood pools</dd>
 
         <dt>
 
@@ -602,20 +1049,6 @@
 
         <dt>
 
-          <code><a href="make_cell_meta.html">make_cell_meta()</a></code>
-
-        </dt>
-        <dd>Cell metadata for the caller</dd>
-
-        <dt>
-
-          <code><a href="make_pools.html">make_pools()</a></code>
-
-        </dt>
-        <dd>Random pools of cells within groups</dd>
-
-        <dt>
-
           <code><a href="match_depth_null.html">match_depth_null()</a></code>
 
         </dt>
@@ -623,122 +1056,10 @@
 
         <dt>
 
-          <code><a href="medicc2_pieces.html">medicc2_pieces()</a></code>
-
-        </dt>
-        <dd>Common copy-number pieces of the clones of a tumour run (MEDICC2 export, step 1)</dd>
-
-        <dt>
-
-          <code><a href="medicc2_table.html">medicc2_table()</a></code>
-
-        </dt>
-        <dd>MEDICC2 input table (MEDICC2 export, step 3)</dd>
-
-        <dt>
-
-          <code><a href="merge_clones.html">merge_clones()</a></code>
-
-        </dt>
-        <dd>Merge over-split clone leaves with a permutation-calibrated split test</dd>
-
-        <dt>
-
           <code><a href="mirrored_llr.html">mirrored_llr()</a></code>
 
         </dt>
         <dd>Mirrored beta-binomial LLR of one unit</dd>
-
-        <dt>
-
-          <code><a href="multiplet_table.html">multiplet_table()</a></code>
-
-        </dt>
-        <dd>Multiplet table of the caller</dd>
-
-        <dt>
-
-          <code><a href="new_scn.html">new_scn()</a></code>
-
-        </dt>
-        <dd>Construct an scn object</dd>
-
-        <dt>
-
-          <code><a href="new_scphasedcn.html">new_scphasedcn()</a></code>
-
-        </dt>
-        <dd>The caller's result object</dd>
-
-        <dt>
-
-          <code><a href="normal_state_set.html">normal_state_set()</a></code>
-
-        </dt>
-        <dd>State set of normal mode</dd>
-
-        <dt>
-
-          <code><a href="normalise_depth.html">normalise_depth()</a></code>
-
-        </dt>
-        <dd>Normalise read depth against a reference</dd>
-
-        <dt>
-
-          <code><a href="null_false_calls.html">null_false_calls()</a></code>
-
-        </dt>
-        <dd>Realised false calls on the null rows of a scored table</dd>
-
-        <dt>
-
-          <code><a href="null_selection_check.html">null_selection_check()</a></code>
-
-        </dt>
-        <dd>Selection-free check of the per-cell null</dd>
-
-        <dt>
-
-          <code><a href="orient_blocks.html">orient_blocks()</a></code>
-
-        </dt>
-        <dd>Orient phase blocks by a leave-one-out pseudobulk</dd>
-
-        <dt>
-
-          <code><a href="orient_clone_states.html">orient_clone_states()</a></code>
-
-        </dt>
-        <dd>Common haplotype orientation of clone states per piece (MEDICC2 export, step 2)</dd>
-
-        <dt>
-
-          <code><a href="parse_region.html">parse_region()</a></code>
-
-        </dt>
-        <dd>Parse a region string "chr20:28000000-" or "chr5" into a data.table</dd>
-
-        <dt>
-
-          <code><a href="phasing_by_chrom.html">phasing_by_chrom()</a></code>
-
-        </dt>
-        <dd>Phasing regime per chromosome</dd>
-
-        <dt>
-
-          <code><a href="plot_cell_tracks.html">plot_cell_tracks()</a></code>
-
-        </dt>
-        <dd>Plot the tracks of one cell</dd>
-
-        <dt>
-
-          <code><a href="plot_cells_pdf.html">plot_cells_pdf()</a></code>
-
-        </dt>
-        <dd>Write the tracks of many cells to a multi-page PDF</dd>
 
         <dt>
 
@@ -756,69 +1077,6 @@
 
         <dt>
 
-          <code><a href="pooled_thresholds.html">pooled_thresholds()</a></code>
-
-        </dt>
-        <dd>Null thresholds of pooled scores</dd>
-
-        <dt>
-
-          <code><a href="read_bins_h5ad.html">read_bins_h5ad()</a></code>
-
-        </dt>
-        <dd>Read a bins file (<code>bins_&lt;tag&gt;.h5ad</code>, by default <code>bins_100kb.h5ad</code>; <code><a href="../reference/bins_file.html">bins_file()</a></code>) into an scn object (missing layers tolerated)</dd>
-
-        <dt>
-
-          <code><a href="read_cells_qc.html">read_cells_qc()</a></code>
-
-        </dt>
-        <dd>Read <code>cells_qc.tsv</code></dd>
-
-        <dt>
-
-          <code><a href="read_chrom_sizes.html">read_chrom_sizes()</a></code>
-
-        </dt>
-        <dd>Chromosome sizes from a FASTA index (.fai)</dd>
-
-        <dt>
-
-          <code><a href="read_config.html">read_config()</a></code>
-
-        </dt>
-        <dd>Read a YAML config (sample yaml or caller yaml)</dd>
-
-        <dt>
-
-          <code><a href="read_fragments.html">read_fragments()</a></code>
-
-        </dt>
-        <dd>Read fragments (whole file or tabix regions)</dd>
-
-        <dt>
-
-          <code><a href="read_scphasedcn.html">read_scphasedcn()</a></code>
-
-        </dt>
-        <dd>Read a caller result written by <code><a href="../reference/write_scphasedcn.html">write_scphasedcn()</a></code></dd>
-
-        <dt>
-
-          <code><a href="read_votes.html">read_votes()</a></code>
-
-        </dt>
-        <dd>Molecule votes per cell, atom and phase set</dd>
-
-        <dt>
-
-          <code><a href="realised_false_calls.html">realised_false_calls()</a></code>
-
-        </dt>
-        <dd>Realised false-call rates on the null rows</dd>
-
-        <dt>
-
           <code><a href="region_bin_matrix.html">region_bin_matrix()</a></code>
 
         </dt>
@@ -830,41 +1088,6 @@
 
         </dt>
         <dd>Bins overlapping a set of regions</dd>
-
-        <dt>
-
-          <code><a href="region_classes.html">region_classes()</a></code>
-
-        </dt>
-        <dd>Region classes of the caller</dd>
-
-        <dt>
-
-          <code><a href="region_features.html">region_features()</a></code>
-
-        </dt>
-        <dd>Per-cell depth features on arbitrary regions</dd>
-
-        <dt>
-
-          <code><a href="region_set.html">region_set()</a></code>
-
-        </dt>
-        <dd>The regions table of the caller</dd>
-
-        <dt>
-
-          <code><a href="regions_from_features.html">regions_from_features()</a></code>
-
-        </dt>
-        <dd>Minimal regions table from a features table</dd>
-
-        <dt>
-
-          <code><a href="resolve_nested.html">resolve_nested()</a></code>
-
-        </dt>
-        <dd>Resolve chromosome-level gains against depth and nested calls</dd>
 
         <dt>
 
@@ -889,24 +1112,10 @@
 
         <dt>
 
-          <code><a href="scn_embedding.html">scn_embedding()</a></code>
-
-        </dt>
-        <dd>Chromatin embedding of the cells of a sample</dd>
-
-        <dt>
-
           <code><a href="score_cells.html">score_cells()</a></code>
 
         </dt>
         <dd>Per-state log-likelihood ratios and scores per cell x region</dd>
-
-        <dt>
-
-          <code><a href="scphasedcn_summary.html">scphasedcn_summary()</a></code>
-
-        </dt>
-        <dd>Headline numbers of a caller result</dd>
 
         <dt>
 
@@ -917,59 +1126,10 @@
 
         <dt>
 
-          <code><a href="segment_clone.html">segment_clone()</a></code>
-
-        </dt>
-        <dd>Segment clone profiles (Viterbi)</dd>
-
-        <dt>
-
-          <code><a href="segment_pieces.html">segment_pieces()</a></code>
-
-        </dt>
-        <dd>Pieces: the union of all clone segment breakpoints</dd>
-
-        <dt>
-
-          <code><a href="select_null_cells.html">select_null_cells()</a></code>
-
-        </dt>
-        <dd>Self-calibrated null cell set (normal tissue)</dd>
-
-        <dt>
-
-          <code><a href="sim_events_tumour.html">sim_events_tumour()</a></code>
-
-        </dt>
-        <dd>Default clonal tumour events for the simulator</dd>
-
-        <dt>
-
-          <code><a href="sim_genome.html">sim_genome()</a></code>
-
-        </dt>
-        <dd>Mini genome for simulations</dd>
-
-        <dt>
-
-          <code><a href="simulate_scn.html">simulate_scn()</a></code>
-
-        </dt>
-        <dd>Simulate a SPLONGGET-like single-nucleus DNA data set</dd>
-
-        <dt>
-
           <code><a href="split_alt_states.html">split_alt_states()</a></code>
 
         </dt>
         <dd>Alternative states of a clone segment for the disagreement split</dd>
-
-        <dt>
-
-          <code><a href="split_disagree.html">split_disagree()</a></code>
-
-        </dt>
-        <dd>Split clones whose cells disagree with the clone state on a segment</dd>
 
         <dt>
 
@@ -987,20 +1147,6 @@
 
         <dt>
 
-          <code><a href="subset_features.html">subset_features()</a></code>
-
-        </dt>
-        <dd>Subset a features object to a set of cells</dd>
-
-        <dt>
-
-          <code><a href="subset_scn.html">subset_scn()</a></code>
-
-        </dt>
-        <dd>Subset an scn object by cells and/or bins</dd>
-
-        <dt>
-
           <code><a href="switch_attenuation.html">switch_attenuation()</a></code>
 
         </dt>
@@ -1012,20 +1158,6 @@
 
         </dt>
         <dd>Tile region name</dd>
-
-        <dt>
-
-          <code><a href="tumour_null_fit.html">tumour_null_fit()</a></code>
-
-        </dt>
-        <dd>Input null of the tumour mode: depth t null and allelic rho</dd>
-
-        <dt>
-
-          <code><a href="update_allelic_features.html">update_allelic_features()</a></code>
-
-        </dt>
-        <dd>Re-aggregate the allele features of a features object without some atoms</dd>
 
         <dt>
 
@@ -1047,13 +1179,6 @@
 
         </dt>
         <dd>Haplotype fractions of the windowed allele term</dd>
-
-        <dt>
-
-          <code><a href="window_allelic_features.html">window_allelic_features()</a></code>
-
-        </dt>
-        <dd>Windowed, orientation-free allele features per cell and region</dd>
 
         <dt>
 
@@ -1082,43 +1207,9 @@
 
         </dt>
         <dd>Window units of the votes</dd>
-
-        <dt>
-
-          <code><a href="write_alleles_h5ad.html">write_alleles_h5ad()</a></code>
-
-        </dt>
-        <dd>Write the allele counts as <code>alleles_dna.h5ad</code> (layers AD, DP; var = SNPs)</dd>
-
-        <dt>
-
-          <code><a href="write_bins_h5ad.html">write_bins_h5ad()</a></code>
-
-        </dt>
-        <dd>Write an scn object as a bins file (<code>bins_&lt;tag&gt;.h5ad</code>, anndata layout, gzip only)</dd>
-
-        <dt>
-
-          <code><a href="write_fragments.html">write_fragments()</a></code>
-
-        </dt>
-        <dd>Write a fragments table as bgzipped TSV with a tabix index</dd>
-
-        <dt>
-
-          <code><a href="write_scphasedcn.html">write_scphasedcn()</a></code>
-
-        </dt>
-        <dd>Write a caller result to a directory</dd>
-
-        <dt>
-
-          <code><a href="write_sim_dataset.html">write_sim_dataset()</a></code>
-
-        </dt>
-        <dd>Write a simulated data set in the extraction-layer layout</dd>
       </dl></div>
-  </main></div>
+  </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
+    </nav></aside></div>
 
 
     <footer><div class="pkgdown-footer-left">

@@ -96,11 +96,12 @@
 <p>Container (Docker / Apptainer / Singularity; R, Python, both packages and htslib):</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="ex">apptainer</span> pull docker://ghcr.io/ljwharbers/scphasedcn:0.1.1</span>
 <span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="ex">apptainer</span> exec scphasedcn_0.1.1.sif scphasedcn <span class="at">--help</span></span></code></pre></div>
+<p>This README and the documentation site describe the development version on <code>main</code>, which may have options that are newer than the latest release (here 0.1.1); the <a href="https://github.com/ljwharbers/scphasedcn/blob/main/NEWS.md" class="external-link">NEWS</a> file lists what changed since each release.</p>
 <p>Conda (from a checkout):</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="fu">git</span> clone https://github.com/ljwharbers/scphasedcn <span class="kw">&amp;&amp;</span> <span class="bu">cd</span> scphasedcn</span>
 <span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a><span class="ex">conda</span> env create <span class="at">-f</span> environment.yml <span class="kw">&amp;&amp;</span> <span class="ex">conda</span> activate scphasedcn      <span class="co"># or micromamba</span></span>
 <span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a><span class="ex">pip</span> install ./python <span class="kw">&amp;&amp;</span> <span class="ex">R</span> CMD INSTALL .</span>
-<span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a><span class="fu">bash</span> tools/smoke_test.sh                                            <span class="co"># end-to-end check on simulated data</span></span></code></pre></div>
+<span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a><span class="fu">bash</span> tools/smoke_test.sh                                            <span class="co"># end-to-end check (tiny BAM, simulated data)</span></span></code></pre></div>
 <p>To reproduce results exactly, use the container of the release: per-cell calls are identical across installations, but the chromatin-kNN pooled calls depend slightly on the BLAS and <code>irlba</code> versions.</p>
 <p>From source into existing installations: <code>pip install ./python</code> (Python &gt;= 3.10) and, in R (&gt;= 4.2), <code>install.packages("pak"); pak::pak("ljwharbers/scphasedcn")</code> (Bioconductor dependencies: rhdf5, Rsamtools). A <code>tabix</code> on the PATH speeds up reading the fragment table.</p>
 </div>
@@ -134,6 +135,11 @@
 <p>Please cite the SPLONGGET paper (reference to be added on publication) and the package: <code>citation("scphasedcn")</code>.</p>
 </div>
 <div class="section level2">
+<h2 id="contributing">Contributing<a class="anchor" aria-label="anchor" href="#contributing"></a>
+</h2>
+<p>Development setup, tests, continuous integration and the release checklist: <code>CONTRIBUTING.md</code>.</p>
+</div>
+<div class="section level2">
 <h2 id="license">License<a class="anchor" aria-label="anchor" href="#license"></a>
 </h2>
 <p>MIT (<code>LICENSE.md</code>). The bundled ENCODE blacklist (Amemiya et al. 2019) and centromere coordinates (Battenberg) are credited in <code>python/src/scphasedcn/resources/README.md</code>.</p>
@@ -155,6 +161,12 @@
 </ul>
 </div>
 
+<div class="community">
+<h2 data-toc-skip>Community</h2>
+<ul class="list-unstyled">
+<li><a href="CONTRIBUTING.html">Contributing guide</a></li>
+</ul>
+</div>
 
 <div class="citation">
 <h2 data-toc-skip>Citation</h2>

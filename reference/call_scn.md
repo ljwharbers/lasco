@@ -153,7 +153,8 @@ call_scn(
   [`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
   /
   [`caller_tumour()`](https://ljwharbers.github.io/scphasedcn/reference/caller_tumour.md)
-  (`opts`)
+  (`opts`); a partial list is completed with the defaults (keys it lacks
+  take their default)
 
 - features:
 

@@ -75,7 +75,8 @@ dir = file.path(tempdir(), "extract")
 invisible(write_sim_dataset(sim, dir))
 list.files(dir)
 #> [1] "alleles_dna.h5ad"     "bins_100kb.h5ad"      "cells_qc.tsv"        
-#> [4] "fragments.tsv.gz"     "fragments.tsv.gz.tbi" "truth_cells.tsv"
+#> [4] "fragments.tsv.gz"     "fragments.tsv.gz.tbi" "summary.json"        
+#> [7] "truth_cells.tsv"
 ```
 
 The simulated genome is small (chr1, chr2, chr8, chr21, chr22, chrX), so
@@ -96,13 +97,19 @@ come from your own annotation through
 ``` r
 
 res = call_scn(dir, mode = "normal", sex = "female", centromeres = cen, null_cells = "select", verbose = FALSE)
+#> Warning: caller_normal: per-cell thresholds from fewer than 1000 null rows (the
+#> 0.999 quantile of so few rows lies at their largest scores, so the null
+#> false-call rate there is about 1 / (null rows + 1), above the budget; more null
+#> cells give more null rows): 20Mb (fallback over strata): 776, 50Mb (fallback
+#> over strata): 97, chrom (fallback over strata): 485, arm (fallback over
+#> strata): 776
 res
 #> <scphasedcn> mode: normal
 #>   cells: 120
 #>   regions: 97
 #>   calls: 13446 rows, 735 called, 652 reportable
 #>   clones: 0
-#>   notes: 17
+#>   notes: 18
 ```
 
 Calls are per cell and region; `events` merges a cell’s overlapping

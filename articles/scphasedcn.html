@@ -150,7 +150,8 @@ without switch errors; real population phasing has them, see
 <span><span class="fu"><a href="https://rdrr.io/r/base/invisible.html" class="external-link">invisible</a></span><span class="op">(</span><span class="fu"><a href="../reference/write_sim_dataset.html">write_sim_dataset</a></span><span class="op">(</span><span class="va">sim</span>, <span class="va">dir</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/list.files.html" class="external-link">list.files</a></span><span class="op">(</span><span class="va">dir</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] "alleles_dna.h5ad"     "bins_100kb.h5ad"      "cells_qc.tsv"        </span></span>
-<span><span class="co">#&gt; [4] "fragments.tsv.gz"     "fragments.tsv.gz.tbi" "truth_cells.tsv"</span></span></code></pre></div>
+<span><span class="co">#&gt; [4] "fragments.tsv.gz"     "fragments.tsv.gz.tbi" "summary.json"        </span></span>
+<span><span class="co">#&gt; [7] "truth_cells.tsv"</span></span></code></pre></div>
 <p>The simulated genome is small (chr1, chr2, chr8, chr21, chr22, chrX),
 so the run gets a centromere table for it; on real hg38 data the default
 (<code><a href="../reference/hg38_centromeres.html">hg38_centromeres()</a></code>) applies.</p>
@@ -162,13 +163,19 @@ real data they come from your own annotation through
 <code><a href="../reference/make_cell_meta.html">make_cell_meta()</a></code>.</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">res</span> <span class="op">=</span> <span class="fu"><a href="../reference/call_scn.html">call_scn</a></span><span class="op">(</span><span class="va">dir</span>, mode <span class="op">=</span> <span class="st">"normal"</span>, sex <span class="op">=</span> <span class="st">"female"</span>, centromeres <span class="op">=</span> <span class="va">cen</span>, null_cells <span class="op">=</span> <span class="st">"select"</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Warning: caller_normal: per-cell thresholds from fewer than 1000 null rows (the</span></span>
+<span><span class="co">#&gt; 0.999 quantile of so few rows lies at their largest scores, so the null</span></span>
+<span><span class="co">#&gt; false-call rate there is about 1 / (null rows + 1), above the budget; more null</span></span>
+<span><span class="co">#&gt; cells give more null rows): 20Mb (fallback over strata): 776, 50Mb (fallback</span></span>
+<span><span class="co">#&gt; over strata): 97, chrom (fallback over strata): 485, arm (fallback over</span></span>
+<span><span class="co">#&gt; strata): 776</span></span>
 <span><span class="va">res</span></span>
 <span><span class="co">#&gt; &lt;scphasedcn&gt; mode: normal</span></span>
 <span><span class="co">#&gt;   cells: 120</span></span>
 <span><span class="co">#&gt;   regions: 97</span></span>
 <span><span class="co">#&gt;   calls: 13446 rows, 735 called, 652 reportable</span></span>
 <span><span class="co">#&gt;   clones: 0</span></span>
-<span><span class="co">#&gt;   notes: 17</span></span></code></pre></div>
+<span><span class="co">#&gt;   notes: 18</span></span></code></pre></div>
 <p>Calls are per cell and region; <code>events</code> merges a cell’s
 overlapping calls into events.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">

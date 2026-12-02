@@ -22,6 +22,7 @@ written run back.
 | `clones.tsv`, `assignments.tsv`, `clone_segments.tsv`, `clone_profiles.tsv.gz`, `reference_pool.txt` | tumour mode: clones, per-cell assignment, clone copy-number segments, clone window profiles, the normal reference cells |
 | `summary.tsv` | headline numbers ([`scphasedcn_summary()`](https://ljwharbers.github.io/scphasedcn/reference/scphasedcn_summary.md)) |
 | `params.yaml` | every parameter of the run; reads back with `caller_params("params.yaml")` |
+| `session_info.txt` | runs of the command-line script (`write_scphasedcn(session_info = TRUE)`): package version and revision, R version, platform and the versions of the attached and loaded packages ([`sessionInfo()`](https://rdrr.io/r/utils/sessionInfo.html)); the script also records its command line in the run notes |
 | `NOTES.md` | the run notes (inputs, steps, run time, package version) |
 | `result.rds` | the object without the large `scores` / `features` tables |
 | `scores.tsv.gz`, `features.tsv.gz` | optional (`write_scores`, `write_features`; large) |
@@ -260,6 +261,12 @@ invisible(write_sim_dataset(sim, d))
 cen = sim$scn$bins[, .(chrom, cstart = 1, len = max(end)), by = chrom][, .(chrom, cstart, cen_left = 0.4 * len,
                                                                              cen_right = 0.4 * len, cend = len)]
 res = call_scn(d, "normal", sex = "female", centromeres = cen, null_cells = "select", verbose = FALSE)
+#> Warning: caller_normal: per-cell thresholds from fewer than 1000 null rows (the
+#> 0.999 quantile of so few rows lies at their largest scores, so the null
+#> false-call rate there is about 1 / (null rows + 1), above the budget; more null
+#> cells give more null rows): 10Mb (fallback over strata): 780, 20Mb (fallback
+#> over strata): 480, 50Mb (fallback over strata): 60, chrom (fallback over
+#> strata): 300, arm (fallback over strata): 480
 names(res)
 #>  [1] "mode"           "cells"          "regions"        "features"      
 #>  [5] "scores"         "thresholds"     "calls"          "events"        

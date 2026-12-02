@@ -43,7 +43,8 @@ scn_embedding(
 
 - hp_window:
 
-  high-pass window (bins)
+  high-pass window (bins; an even value is raised by one). Not given:
+  2.1 Mb in bins of the sample (odd, at least 3), i.e. 21 at 100 kb bins
 
 - seed:
 

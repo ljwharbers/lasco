@@ -149,6 +149,31 @@
 <code><a href="../reference/plot_cells_pdf.html">plot_cells_pdf()</a></code> falls back to <code><a href="https://rdrr.io/r/grDevices/pdf.html" class="external-link">pdf()</a></code> when <code><a href="https://rdrr.io/r/grDevices/cairo.html" class="external-link">cairo_pdf()</a></code> opens no device (macOS without XQuartz), and restores the device that was current; <code>raster = TRUE</code> draws unrasterised points, with a message, where ggrastr cannot rasterise.</li>
 </ul></li>
 <li>
+<p>Input checks and clearer errors (results on valid input are unchanged):</p>
+<ul><li>
+<code><a href="../reference/call_scn.html">call_scn()</a></code> and <code><a href="../reference/cell_features.html">cell_features()</a></code> complete a partial <code>params</code> list with the defaults (it stopped in <code><a href="../reference/depth_stratum.html">depth_stratum()</a></code>). The numeric caller parameters are checked for type and range at every entry point, with a message that names the parameter and what it means (e.g. <code>null_q</code> is the quantile 0.999, not the budget 0.001).</li>
+<li>Normal mode stops early with the cause when no cell is a null cell (e.g. the <code>flat</code> column of <code>cell_meta</code> matches no cell of the data) and points to <code>null_cells = "select"</code>; it used to stop with a message about allele votes. The run notes count the <code>flat</code> cells that are cells of the data. A run note (and, with very few rows, a warning) names per-cell thresholds taken from fewer null rows than the budget quantile needs.</li>
+<li>A given <code>embedding</code> loses the trailing <code>-1</code> of its row names like every other barcode input, and a data.frame needs cell row names. An embedding without matching cells skips the kNN pools with a warning instead of stopping in <code><a href="../reference/knn_pools.html">knn_pools()</a></code>; too few null cells for random null pools skip those pooled calls with a warning instead of stopping in <code><a href="../reference/pooled_thresholds.html">pooled_thresholds()</a></code>; kNN pools that cannot be thresholded are noted.</li>
+<li>
+<code><a href="../reference/consolidate_calls.html">consolidate_calls()</a></code> nests calls without coordinates by name: in a <code>caller_normal(regions = NULL)</code> run a 1p and a 1q call of one cell are two events, and tiles no longer nest under an arm. Runs through <code><a href="../reference/call_scn.html">call_scn()</a></code> always had coordinates and are unchanged.</li>
+<li>
+<code><a href="../reference/caller_normal.html">caller_normal()</a></code> reads factor columns of the features as character. <code><a href="../reference/call_scn.html">call_scn()</a></code> shows each distinct warning once per run (the allelic-mask pass and the null selection check repeated those of the main run).</li>
+<li>
+<code><a href="../reference/scn_embedding.html">scn_embedding()</a></code> sets its default high-pass window from base pairs (2.1 Mb: still 21 bins at 100 kb, 43 at 50 kb), and <code><a href="../reference/cell_features.html">cell_features()</a></code> stops with a clear message on bins wider than 1 Mb.</li>
+<li>Tumour mode: a sample too small or too shallow for any clone to keep <code>min_size</code> confident members for the next round, or for any cell to reach <code>trunk_post</code>, stops with an error that names the cause and the options to change instead of an internal error (<code>object 'nA' not found</code>). New run notes name clones whose allelic overdispersion <code>rho</code> is at the top of its grid and, with <code>ploidy = "fit"</code>, clones whose baseline is the lowest or highest candidate. <code><a href="../reference/assign_cells.html">assign_cells()</a></code> checks that <code>par</code> covers every clone, <code><a href="../reference/discover_within.html">discover_within()</a></code> accepts a cell without a fragment count, and <code><a href="../reference/simulate_scn.html">simulate_scn()</a></code> works on a one-bin genome.</li>
+</ul></li>
+<li>
+<p>Files and command line:</p>
+<ul><li>
+<code><a href="../reference/write_scphasedcn.html">write_scphasedcn()</a></code>, <code><a href="../reference/write_bins_h5ad.html">write_bins_h5ad()</a></code> and <code><a href="../reference/write_alleles_h5ad.html">write_alleles_h5ad()</a></code> write to a temporary location and replace the previous output only when everything is written; a failure part-way left a mixed result directory with the previous result gone. The tumour-mode checkpoint is written the same way. <code><a href="../reference/write_fragments.html">write_fragments()</a></code> stops on a path that does not end in <code>.gz</code> (it deleted the table it had just written).</li>
+<li>The readers check the <code>format_version</code> that the extractor now writes to <code>summary.json</code>: a directory written by a newer extractor stops with a message, one without the stamp (every earlier extraction) is read as before, and a directory with <code>partials/</code> but no <code>summary.json</code> warns about an unfinished merge. <code><a href="../reference/write_sim_dataset.html">write_sim_dataset()</a></code> writes a stamped <code>summary.json</code>.</li>
+<li>The tabix path of <code><a href="../reference/read_votes.html">read_votes()</a></code> finds the fragment columns by the names of the table’s header line instead of fixed positions. A missing fragment table gives a clear error. <code><a href="../reference/read_bins_h5ad.html">read_bins_h5ad()</a></code> reads files with a dense <code>X</code>.</li>
+<li>
+<code><a href="../reference/cli_args.html">cli_args()</a></code> gains <code>strict = FALSE</code>. With <code>strict = TRUE</code> a missing or non-numeric value, a repeated flag and an unknown flag are errors, and <code>--key=value</code> is accepted. <code>call_scn.R</code> and <code>plot_cells.R</code> parse strictly (a flag without its value used to become <code>TRUE</code>: <code>--seed</code> alone ran with seed 1) and accept <code>--version</code>.</li>
+<li>
+<code>call_scn.R</code>: a sample <code>type</code> other than normal / tumour / tumor stops with a message (it silently ran normal mode). The command line is recorded in <code>NOTES.md</code>, and <code>session_info.txt</code> (R and package versions) is written (<code>write_scphasedcn(session_info = TRUE)</code>).</li>
+</ul></li>
+<li>
 <p>Simulator:</p>
 <ul><li>
 <code><a href="../reference/simulate_scn.html">simulate_scn()</a></code>: <code>seed</code> now controls the simulated data when the genome is the default or an inline <code><a href="../reference/sim_genome.html">sim_genome()</a></code>; before, every seed gave the same data. Seed 1 with the default genome gives the same data as before. With a genome table built beforehand (<code>g = sim_genome(); simulate_scn(genome = g)</code>) or a user’s own bins table, the simulated data differ from earlier versions at every seed, because the random stream now starts after the genome’s draws.</li>
@@ -157,6 +182,7 @@
 <code><a href="../reference/write_bins_h5ad.html">write_bins_h5ad()</a></code> / <code><a href="../reference/write_alleles_h5ad.html">write_alleles_h5ad()</a></code>: missing values in character columns are written as anndata categoricals and read back as <code>NA</code>, instead of as the string <code>"NA"</code>.</li>
 </ul></li>
 <li><p>Tests: the main normal-mode and tumour-mode simulations are also checked at three further seeds. Before the seed fix every simulated fixture was drawn from one random stream, whatever seed it named.</p></li>
+<li><p>Tests: the recall checks of the normal-mode simulation count singlet carriers (in a multiplet barcode one of two or three nuclei carries the event) and read the chr2 CN-LOH at the event’s own resolution; with these they also hold, and are checked, at the further seeds. Shared simulated inputs are built once per test process and only when used.</p></li>
 <li>
 <p>Extractor (Python):</p>
 <ul><li>
@@ -178,7 +204,25 @@
 <li>A FASTA without chrM, or with another chrM length, is a warning: chrM’s bins have no GC content.</li>
 <li>The bins file tag of a depth layer written by an older version follows that layer’s own bin size.</li>
 <li>The per-bin layers are built sparse, with identical output and far less memory at small bin sizes.</li>
+<li>
+<code>summary.json</code> and the h5ad outputs carry a <code>format_version</code>. The merged <code>params</code> describe the sample: the per-chromosome <code>chrom</code>, <code>region</code> and <code>command</code> are dropped, and counts and run time are summed over the chromosomes.</li>
+<li>
+<code>extract</code> and <code>run</code> check the BAM index before they read the BAM and stop on a missing index or one older than the BAM, as <code>index-check</code> does; <code>--allow-stale-index</code> accepts an older index with a warning (e.g. files copied with new modification times). <code>.csi</code> indexes are recognised.</li>
+<li>With <code>--snps</code>, the fragment table gets its haplotype votes also when the alleles layer is not requested (<code>--layers depth,fragments</code> wrote a table without votes).</li>
+<li>Mask BED files may be space-separated and use either contig naming (<code>chr1</code> / <code>1</code>, <code>chrM</code> / <code>MT</code>); they applied nothing, silently. A mask file that applies nothing because of its contig names is warned about.</li>
+<li>
+<code>merge</code> removes top-level outputs of a layer that its partials no longer have.</li>
+<li>
+<code>select-hets --sample</code> selects one sample of a multi-sample VCF and is required for one (the first sample was used silently). <code>select-hets</code> and <code>hybrid-phase</code> write the VCF and its index through temporary files.</li>
+<li>Clear messages instead of tracebacks for a bad <code>--binsize</code> or <code>--region</code>, problems in the sample yaml (with warnings for unknown keys), unindexed <code>select-hets</code> inputs and a malformed centromere table.</li>
 <li>Since 0.1.1: <code>--vote-ps</code> (one vote per phase set), input metadata in each partial with checks at <code>merge</code>, <code>--allow-missing</code>, an interruption-safe <code>merge</code>, and a report of barcode-map matches.</li>
+</ul></li>
+<li>
+<p>Packaging and documentation:</p>
+<ul><li>The container image installs <code>plot_cells.R</code> on the PATH, the image pushed for a release is the one that passed the smoke test, and each build records the resolved conda, pip and R package versions (<code>scphasedcn-image-lock.txt</code>, attached to the GitHub release). The smoke test runs the extractor on a small BAM, phased VCF and reference that it writes itself (<code>tools/smoke_test.sh --extract-only</code> for that part alone).</li>
+<li>
+<code>environment.yml</code> requires R &gt;= 4.2, as DESCRIPTION does; <code>tools/check_env.sh</code> keeps it in step with the R and Python dependencies. Continuous integration lints the extractor with ruff and runs a weekly wide matrix (macOS, R oldrel, Python 3.10 to 3.13).</li>
+<li>The phasing recipe’s clean BAM also drops QC-fail reads (<code>samtools view -F 0xf04</code>), as the extractor does. <code>sample_template.yaml</code> lists every key the extractor and the caller read. The extractor README has a table of all options per command, the coordinate conventions of the outputs and which outputs the R caller reads. The reference index of the documentation site is grouped by task. New <code>CONTRIBUTING.md</code> with the release checklist.</li>
 </ul></li>
 <li><p>Development versions are marked as such (R 0.1.1.9000, Python 0.1.2.dev0), and the extractor records its version in its output. Python packaging uses an SPDX license expression and needs setuptools &gt;= 77.</p></li>
 </ul></div>

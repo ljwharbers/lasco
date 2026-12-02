@@ -157,7 +157,9 @@ cell_features(
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md);
+  a partial list is completed with the defaults (keys it lacks take
+  their default)
 
 - verbose:
 

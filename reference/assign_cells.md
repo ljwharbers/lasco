@@ -75,7 +75,8 @@ assign_cells(
 
   data.table clone, c, a (from
   [`fit_clone_states()`](https://ljwharbers.github.io/scphasedcn/reference/fit_clone_states.md));
-  default c = a = 1
+  default c = a = 1. When given, it needs a row for every clone of
+  `clones` (`N0` excepted: filled in as below), else an error
 
 - prior:
 

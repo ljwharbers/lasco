@@ -18,7 +18,8 @@ write_fragments(fr, file, extra = NULL)
 
 - file:
 
-  output path ending in `.tsv.gz`
+  output path ending in `.gz` (e.g. `fragments.tsv.gz`; any other path
+  stops)
 
 - extra:
 

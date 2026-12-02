@@ -346,6 +346,103 @@
     current; `raster = TRUE` draws unrasterised points, with a message,
     where ggrastr cannot rasterise.
 
+- Input checks and clearer errors (results on valid input are
+  unchanged):
+
+  - [`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md)
+    and
+    [`cell_features()`](https://ljwharbers.github.io/scphasedcn/reference/cell_features.md)
+    complete a partial `params` list with the defaults (it stopped in
+    [`depth_stratum()`](https://ljwharbers.github.io/scphasedcn/reference/depth_stratum.md)).
+    The numeric caller parameters are checked for type and range at
+    every entry point, with a message that names the parameter and what
+    it means (e.g. `null_q` is the quantile 0.999, not the budget
+    0.001).
+  - Normal mode stops early with the cause when no cell is a null cell
+    (e.g. the `flat` column of `cell_meta` matches no cell of the data)
+    and points to `null_cells = "select"`; it used to stop with a
+    message about allele votes. The run notes count the `flat` cells
+    that are cells of the data. A run note (and, with very few rows, a
+    warning) names per-cell thresholds taken from fewer null rows than
+    the budget quantile needs.
+  - A given `embedding` loses the trailing `-1` of its row names like
+    every other barcode input, and a data.frame needs cell row names. An
+    embedding without matching cells skips the kNN pools with a warning
+    instead of stopping in
+    [`knn_pools()`](https://ljwharbers.github.io/scphasedcn/reference/knn_pools.md);
+    too few null cells for random null pools skip those pooled calls
+    with a warning instead of stopping in
+    [`pooled_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/pooled_thresholds.md);
+    kNN pools that cannot be thresholded are noted.
+  - [`consolidate_calls()`](https://ljwharbers.github.io/scphasedcn/reference/consolidate_calls.md)
+    nests calls without coordinates by name: in a
+    `caller_normal(regions = NULL)` run a 1p and a 1q call of one cell
+    are two events, and tiles no longer nest under an arm. Runs through
+    [`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md)
+    always had coordinates and are unchanged.
+  - [`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+    reads factor columns of the features as character.
+    [`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md)
+    shows each distinct warning once per run (the allelic-mask pass and
+    the null selection check repeated those of the main run).
+  - [`scn_embedding()`](https://ljwharbers.github.io/scphasedcn/reference/scn_embedding.md)
+    sets its default high-pass window from base pairs (2.1 Mb: still 21
+    bins at 100 kb, 43 at 50 kb), and
+    [`cell_features()`](https://ljwharbers.github.io/scphasedcn/reference/cell_features.md)
+    stops with a clear message on bins wider than 1 Mb.
+  - Tumour mode: a sample too small or too shallow for any clone to keep
+    `min_size` confident members for the next round, or for any cell to
+    reach `trunk_post`, stops with an error that names the cause and the
+    options to change instead of an internal error
+    (`object 'nA' not found`). New run notes name clones whose allelic
+    overdispersion `rho` is at the top of its grid and, with
+    `ploidy = "fit"`, clones whose baseline is the lowest or highest
+    candidate.
+    [`assign_cells()`](https://ljwharbers.github.io/scphasedcn/reference/assign_cells.md)
+    checks that `par` covers every clone,
+    [`discover_within()`](https://ljwharbers.github.io/scphasedcn/reference/discover_within.md)
+    accepts a cell without a fragment count, and
+    [`simulate_scn()`](https://ljwharbers.github.io/scphasedcn/reference/simulate_scn.md)
+    works on a one-bin genome.
+
+- Files and command line:
+
+  - [`write_scphasedcn()`](https://ljwharbers.github.io/scphasedcn/reference/write_scphasedcn.md),
+    [`write_bins_h5ad()`](https://ljwharbers.github.io/scphasedcn/reference/write_bins_h5ad.md)
+    and
+    [`write_alleles_h5ad()`](https://ljwharbers.github.io/scphasedcn/reference/write_alleles_h5ad.md)
+    write to a temporary location and replace the previous output only
+    when everything is written; a failure part-way left a mixed result
+    directory with the previous result gone. The tumour-mode checkpoint
+    is written the same way.
+    [`write_fragments()`](https://ljwharbers.github.io/scphasedcn/reference/write_fragments.md)
+    stops on a path that does not end in `.gz` (it deleted the table it
+    had just written).
+  - The readers check the `format_version` that the extractor now writes
+    to `summary.json`: a directory written by a newer extractor stops
+    with a message, one without the stamp (every earlier extraction) is
+    read as before, and a directory with `partials/` but no
+    `summary.json` warns about an unfinished merge.
+    [`write_sim_dataset()`](https://ljwharbers.github.io/scphasedcn/reference/write_sim_dataset.md)
+    writes a stamped `summary.json`.
+  - The tabix path of
+    [`read_votes()`](https://ljwharbers.github.io/scphasedcn/reference/read_votes.md)
+    finds the fragment columns by the names of the table’s header line
+    instead of fixed positions. A missing fragment table gives a clear
+    error.
+    [`read_bins_h5ad()`](https://ljwharbers.github.io/scphasedcn/reference/read_bins_h5ad.md)
+    reads files with a dense `X`.
+  - [`cli_args()`](https://ljwharbers.github.io/scphasedcn/reference/cli_args.md)
+    gains `strict = FALSE`. With `strict = TRUE` a missing or
+    non-numeric value, a repeated flag and an unknown flag are errors,
+    and `--key=value` is accepted. `call_scn.R` and `plot_cells.R` parse
+    strictly (a flag without its value used to become `TRUE`: `--seed`
+    alone ran with seed 1) and accept `--version`.
+  - `call_scn.R`: a sample `type` other than normal / tumour / tumor
+    stops with a message (it silently ran normal mode). The command line
+    is recorded in `NOTES.md`, and `session_info.txt` (R and package
+    versions) is written (`write_scphasedcn(session_info = TRUE)`).
+
 - Simulator:
 
   - [`simulate_scn()`](https://ljwharbers.github.io/scphasedcn/reference/simulate_scn.md):
@@ -369,6 +466,13 @@
 - Tests: the main normal-mode and tumour-mode simulations are also
   checked at three further seeds. Before the seed fix every simulated
   fixture was drawn from one random stream, whatever seed it named.
+
+- Tests: the recall checks of the normal-mode simulation count singlet
+  carriers (in a multiplet barcode one of two or three nuclei carries
+  the event) and read the chr2 CN-LOH at the event’s own resolution;
+  with these they also hold, and are checked, at the further seeds.
+  Shared simulated inputs are built once per test process and only when
+  used.
 
 - Extractor (Python):
 
@@ -410,9 +514,57 @@
     follows that layer’s own bin size.
   - The per-bin layers are built sparse, with identical output and far
     less memory at small bin sizes.
+  - `summary.json` and the h5ad outputs carry a `format_version`. The
+    merged `params` describe the sample: the per-chromosome `chrom`,
+    `region` and `command` are dropped, and counts and run time are
+    summed over the chromosomes.
+  - `extract` and `run` check the BAM index before they read the BAM and
+    stop on a missing index or one older than the BAM, as `index-check`
+    does; `--allow-stale-index` accepts an older index with a warning
+    (e.g. files copied with new modification times). `.csi` indexes are
+    recognised.
+  - With `--snps`, the fragment table gets its haplotype votes also when
+    the alleles layer is not requested (`--layers depth,fragments` wrote
+    a table without votes).
+  - Mask BED files may be space-separated and use either contig naming
+    (`chr1` / `1`, `chrM` / `MT`); they applied nothing, silently. A
+    mask file that applies nothing because of its contig names is warned
+    about.
+  - `merge` removes top-level outputs of a layer that its partials no
+    longer have.
+  - `select-hets --sample` selects one sample of a multi-sample VCF and
+    is required for one (the first sample was used silently).
+    `select-hets` and `hybrid-phase` write the VCF and its index through
+    temporary files.
+  - Clear messages instead of tracebacks for a bad `--binsize` or
+    `--region`, problems in the sample yaml (with warnings for unknown
+    keys), unindexed `select-hets` inputs and a malformed centromere
+    table.
   - Since 0.1.1: `--vote-ps` (one vote per phase set), input metadata in
     each partial with checks at `merge`, `--allow-missing`, an
     interruption-safe `merge`, and a report of barcode-map matches.
+
+- Packaging and documentation:
+
+  - The container image installs `plot_cells.R` on the PATH, the image
+    pushed for a release is the one that passed the smoke test, and each
+    build records the resolved conda, pip and R package versions
+    (`scphasedcn-image-lock.txt`, attached to the GitHub release). The
+    smoke test runs the extractor on a small BAM, phased VCF and
+    reference that it writes itself
+    (`tools/smoke_test.sh --extract-only` for that part alone).
+  - `environment.yml` requires R \>= 4.2, as DESCRIPTION does;
+    `tools/check_env.sh` keeps it in step with the R and Python
+    dependencies. Continuous integration lints the extractor with ruff
+    and runs a weekly wide matrix (macOS, R oldrel, Python 3.10 to
+    3.13).
+  - The phasing recipe’s clean BAM also drops QC-fail reads
+    (`samtools view -F 0xf04`), as the extractor does.
+    `sample_template.yaml` lists every key the extractor and the caller
+    read. The extractor README has a table of all options per command,
+    the coordinate conventions of the outputs and which outputs the R
+    caller reads. The reference index of the documentation site is
+    grouped by task. New `CONTRIBUTING.md` with the release checklist.
 
 - Development versions are marked as such (R 0.1.1.9000, Python
   0.1.2.dev0), and the extractor records its version in its output.

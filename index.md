@@ -31,13 +31,19 @@ apptainer pull docker://ghcr.io/ljwharbers/scphasedcn:0.1.1
 apptainer exec scphasedcn_0.1.1.sif scphasedcn --help
 ```
 
+This README and the documentation site describe the development version
+on `main`, which may have options that are newer than the latest release
+(here 0.1.1); the
+[NEWS](https://github.com/ljwharbers/scphasedcn/blob/main/NEWS.md) file
+lists what changed since each release.
+
 Conda (from a checkout):
 
 ``` bash
 git clone https://github.com/ljwharbers/scphasedcn && cd scphasedcn
 conda env create -f environment.yml && conda activate scphasedcn      # or micromamba
 pip install ./python && R CMD INSTALL .
-bash tools/smoke_test.sh                                            # end-to-end check on simulated data
+bash tools/smoke_test.sh                                            # end-to-end check (tiny BAM, simulated data)
 ```
 
 To reproduce results exactly, use the container of the release: per-cell
@@ -91,6 +97,11 @@ Scope: GRCh38 / hg38 with `chr` names; Linux and macOS.
 
 Please cite the SPLONGGET paper (reference to be added on publication)
 and the package: `citation("scphasedcn")`.
+
+## Contributing
+
+Development setup, tests, continuous integration and the release
+checklist: `CONTRIBUTING.md`.
 
 ## License
 

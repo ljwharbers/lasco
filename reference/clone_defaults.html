@@ -136,7 +136,10 @@ near-triploid or whole-genome-doubled clone is then fitted on a compressed scale
 at any baseline, 1:1 neutral), so a clone with a baseline above 2 has non-neutral segments, and per-cell calls, over
 most of its genome. <code>clones</code> reports <code>baseline</code> and <code>ploidy</code> (the mean autosomal copy number); the run notes list the
 fitted baselines and name every clone whose depth contrast <code>c</code> sits at the lower bound of its grid (its states can be
-off by one copy).
+off by one copy), whose baseline sits at the lowest or highest candidate (1.5 or 5; its scale may lie beyond them), or
+whose allelic overdispersion <code>rho</code> sits at the top of its grid (its allele counts are more dispersed than the fit
+allows). A sample too small or too shallow for any clone to keep <code>min_size</code> confident members (<code>member_post</code>) for the
+next EM round, or for any cell to reach <code>trunk_post</code>, stops with an error that names these options.
 Assignment: <code>mix_prior</code>, <code>mix_w</code>, <code>mix_margin</code>, <code>mix_rel</code>,
 <code>mix_min_dist</code> (mixture hypotheses only for clone pairs whose states differ allelically on &gt;= this many bp),
 <code>max_mix_prior</code>, <code>min_post</code> (confident), <code>member_post</code> (pseudobulk members), <code>em_rounds</code>, <code>same_dist</code> (clones whose

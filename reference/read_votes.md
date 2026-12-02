@@ -1,10 +1,10 @@
 # Molecule votes per cell, atom and phase set
 
 Per chromosome: `tabix <file> <chrom> | awk ... | cut -f2,3,4,7,11,13`
-(the awk filter keeps hap 1 / 2 with `ps > 0` before R sees the rows),
-run by `bash -c` under `set -o pipefail`
-([`system2()`](https://rdrr.io/r/base/system2.html)) into a temporary
-file that is read with
+(for the extractor's column order; the awk filter keeps hap 1 / 2 with
+`ps > 0` before R sees the rows), run by `bash -c` under
+`set -o pipefail` ([`system2()`](https://rdrr.io/r/base/system2.html))
+into a temporary file that is read with
 [`data.table::fread()`](https://rdrr.io/pkg/data.table/man/fread.html),
 or
 [`read_fragments()`](https://ljwharbers.github.io/scphasedcn/reference/read_fragments.md)
@@ -12,11 +12,15 @@ when the tabix binary or index is missing; fragments of `cells` with
 haplotype A / B and a phase set are collapsed into molecules
 ([`collapse_molecules()`](https://ljwharbers.github.io/scphasedcn/reference/collapse_molecules.md)),
 each molecule is assigned to the atom containing its start and the votes
-are aggregated per cell x atom x phase set. Memory stays per chromosome
-(integer cell indices, [`gc()`](https://rdrr.io/r/base/gc.html) between
-chromosomes). A failing tabix command stops with its error; a chromosome
-with atoms but no haplotype-assigned fragment of `cells` gives a
-warning.
+are aggregated per cell x atom x phase set. The tabix path finds the
+columns by the table's header line (the extractor's column order when it
+has none), as
+[`read_fragments()`](https://ljwharbers.github.io/scphasedcn/reference/read_fragments.md)
+does; a missing fragment table stops when a chromosome has atoms. Memory
+stays per chromosome (integer cell indices,
+[`gc()`](https://rdrr.io/r/base/gc.html) between chromosomes). A failing
+tabix command stops with its error; a chromosome with atoms but no
+haplotype-assigned fragment of `cells` gives a warning.
 
 ## Usage
 

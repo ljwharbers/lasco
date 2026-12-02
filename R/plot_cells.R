@@ -67,9 +67,9 @@ genome_layout = function(windows) {
 #'   clone (`orient = "clone"`, the confirmation's orientation) or of all cells (`"pseudobulk"`); `"none"` keeps
 #'   the phased haplotypes as they are (meaningful with chromosome-wide phasing). `"auto"`: `"clone"` in tumour mode,
 #'   `"none"` in normal mode with chromosome-wide phasing, else `"pseudobulk"`. With a phase-set cap (`phase_span`:
-#'   by default the one the tumour-mode run applied, `feature_info$phase_span` of the result) the phase sets of the
-#'   votes are first cut into chunks of that length ([cap_phase_span()]) for the `clone` / `pseudobulk` orientation,
-#'   as the caller oriented them; `"none"` is not affected.
+#'   by default the one the tumour-mode run applied, `feature_info$phase_span` of the result, on the chromosomes it
+#'   capped) the phase sets of the votes are first cut into chunks of that length ([cap_phase_span()]) for the
+#'   `clone` / `pseudobulk` orientation, as the caller oriented them; `"none"` is not affected.
 #' - `fit`: the fitted segments of each cell. Tumour mode: the segments of the cell's clone, with `source`
 #'   `confirmed` (a reportable call with `source` confirmed: one of the cell's events in the result's `events`),
 #'   `inherited` (a reportable call with `source` inherited: the clone's segment carried to the cell without its own
@@ -89,8 +89,9 @@ genome_layout = function(windows) {
 #' @param agg size of the aggregated windows (bp; depth points and BAF)
 #' @param orient phase-block orientation of the BAF (see Details)
 #' @param min_ref minimal reference pool size to reference the depth to the pool
-#' @param phase_span phase-set cap of the oriented BAF (bp): NULL = the span the result's run applied (none for a
-#'   result without one), a number overrides it, `Inf` = no cap
+#' @param phase_span phase-set cap of the oriented BAF (bp): NULL = the span the result's run applied, on the
+#'   chromosomes it applied it to (none for a result without one), a number overrides it on every chromosome, `Inf` =
+#'   no cap
 #' @return list of data.tables `depth` (cell, chrom, start, end, size, log2), `baf` (cell, chrom, start, end, nA,
 #'   n_hap, baf, se), `fit` (cell, clone, chrom, start, end, state, cn, label, source, ploidy, base, log2_exp,
 #'   f_exp), `meta` and `genome`; attributes `orient` and `mode`, and `phase_span` when the BAF used a cap
@@ -102,6 +103,7 @@ cell_tracks = function(features, result, cells = NULL, agg = 5e6, orient = c("au
   if (!is.null(phase_span) && !(is.numeric(phase_span) && length(phase_span) == 1L && !is.na(phase_span) && phase_span > 0))
     stop("cell_tracks: `phase_span` must be NULL or one number > 0 (bp; Inf = no cap)", call. = FALSE)
   span = phase_span %||% result$feature_info$phase_span$span
+  span_chroms = if (is.null(phase_span)) result$feature_info$phase_span$chroms     # "auto": the chromosomes it capped
   win = features$win
   if (is.null(win) || is.null(features$votes) || is.null(features$atoms))
     stop("cell_tracks: `features` needs `win`, `votes` and `atoms` (cell_features(keep_votes = TRUE))")
@@ -154,7 +156,7 @@ cell_tracks = function(features, result, cells = NULL, agg = 5e6, orient = c("au
   aw = as.data.table(wa$windows)[, .(region = window, chrom, start, end = start + agg)]
   votes = as.data.table(features$votes)
   capped = orient != "none" && !is.null(span) && is.finite(span)
-  if (capped) votes = cap_phase_span(votes, features$atoms, span)
+  if (capped) votes = cap_phase_span(votes, features$atoms, span, chroms = span_chroms)
   groups = NULL
   if (orient == "clone") groups = asg$clone[match(fcells, asg$cell)]
   if (orient == "none") {

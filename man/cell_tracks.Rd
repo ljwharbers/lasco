@@ -27,8 +27,9 @@ cell_tracks(
 
 \item{min_ref}{minimal reference pool size to reference the depth to the pool}
 
-\item{phase_span}{phase-set cap of the oriented BAF (bp): NULL = the span the result's run applied (none for a
-result without one), a number overrides it, \code{Inf} = no cap}
+\item{phase_span}{phase-set cap of the oriented BAF (bp): NULL = the span the result's run applied, on the
+chromosomes it applied it to (none for a result without one), a number overrides it on every chromosome, \code{Inf} =
+no cap}
 }
 \value{
 list of data.tables \code{depth} (cell, chrom, start, end, size, log2), \code{baf} (cell, chrom, start, end, nA,
@@ -53,9 +54,9 @@ Phase blocks are oriented with \code{\link[=orient_blocks]{orient_blocks()}} (ti
 clone (\code{orient = "clone"}, the confirmation's orientation) or of all cells (\code{"pseudobulk"}); \code{"none"} keeps
 the phased haplotypes as they are (meaningful with chromosome-wide phasing). \code{"auto"}: \code{"clone"} in tumour mode,
 \code{"none"} in normal mode with chromosome-wide phasing, else \code{"pseudobulk"}. With a phase-set cap (\code{phase_span}:
-by default the one the tumour-mode run applied, \code{feature_info$phase_span} of the result) the phase sets of the
-votes are first cut into chunks of that length (\code{\link[=cap_phase_span]{cap_phase_span()}}) for the \code{clone} / \code{pseudobulk} orientation,
-as the caller oriented them; \code{"none"} is not affected.
+by default the one the tumour-mode run applied, \code{feature_info$phase_span} of the result, on the chromosomes it
+capped) the phase sets of the votes are first cut into chunks of that length (\code{\link[=cap_phase_span]{cap_phase_span()}}) for the
+\code{clone} / \code{pseudobulk} orientation, as the caller oriented them; \code{"none"} is not affected.
 \item \code{fit}: the fitted segments of each cell. Tumour mode: the segments of the cell's clone, with \code{source}
 \code{confirmed} (a reportable call with \code{source} confirmed: one of the cell's events in the result's \code{events}),
 \code{inherited} (a reportable call with \code{source} inherited: the clone's segment carried to the cell without its own

@@ -17,8 +17,8 @@ named list (the keys of \code{\link[=caller_defaults]{caller_defaults()}}, plus 
 \description{
 \code{\link[=caller_defaults]{caller_defaults()}} updated from a YAML file (default \code{inst/config/caller.yaml} of the package: one key per
 default, named vectors as maps) and then from \code{overrides}. Values are coerced to the type of the default
-(numeric, logical, character; names kept for named vectors; numeric for a NULL default, e.g. \code{phase_span}). Empty
-strings and nulls keep the default
+(numeric, logical, character; names kept for named vectors; \code{phase_span} takes \code{"auto"}, \code{"off"} (also a yaml
+\code{off} / \code{false}) or a number, also as a string such as "100000"). Empty strings and nulls keep the default
 (e.g. \code{tabix: ""} = the \code{tabix} on the PATH); an empty list (\verb{[]}) is an empty vector (e.g. \verb{allelic_exclude: []}). Unknown keys in the file are ignored with a
 warning; unknown keys in \code{overrides} are added as-is.
 }

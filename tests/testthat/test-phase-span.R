@@ -52,7 +52,8 @@ ps_call = function(features, params = caller_defaults(), mode = "tumour", ...) {
 }
 ps_run_cap = function() ps_cached("run_cap", function() ps_call(ps_features(), ps_params()))
 ps_run_pre = function() ps_cached("run_pre", function() ps_call(ps_features_capped()))
-ps_run_off = function() ps_cached("run_off", function() ps_call(ps_features()))
+# the uncapped run: phase_span NULL pinned (the default "auto" caps these chromosome-scale phase sets)
+ps_run_off = function() ps_cached("run_off", function() ps_call(ps_features(), ps_params(NULL)))
 # data.tables without their secondary indices (which runs add to the tables they subset), also inside plain lists
 ps_plain = function(x) {
   if (is.data.table(x)) { x = copy(x); setattr(x, "index", NULL); return(x) }
@@ -273,7 +274,7 @@ test_that("tumour mode with phase_span recovers a clonal CN-LOH that chromosome-
 test_that("phase_span off: the tumour result is the one without the parameter", {
   o = ps_run_off()$r
   f = ps_features()
-  # a parameter list without the key (as before the parameter existed) and Inf give the same result as NULL
+  # Inf gives the same result as NULL; a parameter list without the key gets the default, "auto"
   p0 = caller_defaults(); p0$phase_span = NULL
   expect_false("phase_span" %in% names(p0))
   x = ps_call(f, ps_params(Inf))$r
@@ -285,9 +286,9 @@ test_that("phase_span off: the tumour result is the one without the parameter", 
   expect_null(o$params$phase_span)
   expect_true("phase_span" %in% names(o$params))
   expect_identical(o$feature_info$phasing, f$phasing)
-  # the key absent: the caller fills it in, the features reach the tumour caller unchanged (tested above)
+  # the key absent: the caller fills in the default
   expect_true("phase_span" %in% names(fill_params(p0)))
-  expect_null(fill_params(p0)$phase_span)
+  expect_identical(fill_params(p0)$phase_span, "auto")
 })
 
 test_that("normal mode ignores phase_span with one run note", {
@@ -300,6 +301,8 @@ test_that("normal mode ignores phase_span with one run note", {
   sn = grep("phase_span", a$notes, value = TRUE)
   expect_identical(sn, "phase_span 200000: used in tumour mode only; ignored in normal mode")
   expect_identical(setdiff(ps_notes(a), sn), ps_notes(b))
+  expect_false(any(grepl("phase_span|phase sets capped", b$notes)))           # the default ("auto") is silent in normal mode
+  expect_null(b$feature_info$phase_span)
   expect_null(a$feature_info$phase_span)
   expect_identical(a$feature_info$phasing, f$phasing)
 })
@@ -308,10 +311,10 @@ test_that("normal mode ignores phase_span with one run note", {
 
 test_that("phase_span: caller_defaults / caller.yaml, validation, yaml and override coercion", {
   expect_true("phase_span" %in% names(caller_defaults()))
-  expect_null(caller_defaults()$phase_span)
+  expect_identical(caller_defaults()$phase_span, "auto")
   pf = caller_params(system.file("config", "caller.yaml", package = "scphasedcn"))
   expect_true("phase_span" %in% names(pf))
-  expect_null(pf$phase_span)
+  expect_identical(pf$phase_span, "auto")
   # a number from the yaml (plain or as a string) and from overrides; null keeps the default
   tf = tempfile(fileext = ".yaml")
   writeLines("phase_span: 100000", tf)
@@ -320,11 +323,11 @@ test_that("phase_span: caller_defaults / caller.yaml, validation, yaml and overr
   expect_identical(caller_params(tf)$phase_span, 1e5)
   writeLines("phase_span: null", tf)
   expect_true("phase_span" %in% names(caller_params(tf)))
-  expect_null(caller_params(tf)$phase_span)
+  expect_identical(caller_params(tf)$phase_span, "auto")
   expect_identical(caller_params(tf, overrides = list(phase_span = "2e5"))$phase_span, 2e5)
   p = caller_params(tf, overrides = list(phase_span = NULL))
   expect_true("phase_span" %in% names(p))
-  expect_null(p$phase_span)
+  expect_identical(p$phase_span, "auto")
   # the parameter file of a run reads back
   writeLines(yaml_lines(ps_params(1e5)), tf)
   expect_identical(caller_params(tf)$phase_span, 1e5)

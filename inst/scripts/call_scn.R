@@ -70,8 +70,9 @@ usage = paste(
   "  --n-draws <n>           normal mode: null pool-regions per class for the pooled thresholds (overrides normal: n_draws)",
   "  --confirm-null <x>      tumour mode: matched | generic per-cell confirmation null (overrides tumour: confirm_null)",
   "  --split-pass <x>        tumour mode: FALSE | disagree final clone split pass (overrides tumour: split_pass)",
-  "  --phase-span <bp>       tumour mode: cap on the phase-set length, e.g. 1e5 for a hybrid phase (overrides the caller",
-  "                          config's phase_span; Inf = no cap; normal mode ignores it)",
+  "  --phase-span <bp>|auto|off  tumour mode: cap on the phase-set length (overrides the caller config's phase_span,",
+  "                          default auto: 1e5 on the chromosomes with chromosome-scale phasing; a number caps every",
+  "                          chromosome; off or Inf = no cap; normal mode ignores it)",
   "  --version               print the package version and exit",
   "Options take their value as --key value or --key=value; a misspelt, repeated or incomplete option stops the run.",
   sep = "\n")
@@ -96,8 +97,8 @@ for (k in c("seed", "n_draws")) {
   if (nzchar(a[[k]]) && !is.finite(suppressWarnings(as.numeric(a[[k]]))))
     fail(sprintf("--%s must be a number, got '%s'", gsub("_", "-", k), a[[k]]))
 }
-if (nzchar(a$phase_span) && !isTRUE(suppressWarnings(as.numeric(a$phase_span)) > 0))
-  fail(sprintf("--phase-span must be a number > 0 (bp; Inf = no cap), got '%s'", a$phase_span))
+if (nzchar(a$phase_span) && !(tolower(trimws(a$phase_span)) %in% c("auto", "off") || isTRUE(suppressWarnings(as.numeric(a$phase_span)) > 0)))
+  fail(sprintf("--phase-span must be a number > 0 (bp; Inf = no cap), auto or off, got '%s'", a$phase_span))
 if (!is.finite(a$cores) || a$cores < 0) fail("--cores must be a non-negative number")
 t0 = Sys.time()
 setDTthreads(as.integer(a$cores))
@@ -129,9 +130,9 @@ if (!is.null(sex)) sex = tryCatch(scphasedcn:::check_sex(sex, "--sex"), error = 
 events = if (nzchar(a$events)) scphasedcn:::parse_event_arg(a$events) else if (!is.null(s$events)) unlist(s$events) else NULL
 cen = if (nzchar(a$centromeres)) a$centromeres else cfg$reference$centromeres
 if (!is.null(cen) && !file.exists(cen)) fail("centromere table not found: ", cen)
-params = caller_params(if (nzchar(a$caller_config)) a$caller_config else NULL)
+params = caller_params(if (nzchar(a$caller_config)) a$caller_config else NULL,
+                       overrides = if (nzchar(a$phase_span)) list(phase_span = a$phase_span) else list())
 if (nzchar(a$seed)) params$seed = as.numeric(a$seed)
-if (nzchar(a$phase_span)) params$phase_span = as.numeric(a$phase_span)
 # caller arguments from the flags (over the caller config's normal: / tumour: blocks, merged in call_scn)
 caller_args = if (mode == "normal") {
   if (nzchar(a$n_draws)) list(n_draws = as.numeric(a$n_draws)) else list()

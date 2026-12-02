@@ -108,7 +108,12 @@ per row (e.g. per chromosome, <code><a href="rho_by_chrom.html">rho_by_chrom()</
 
 
 <dt id="arg-params">params<a class="anchor" aria-label="anchor" href="#arg-params"></a></dt>
-<dd><p><code><a href="caller_defaults.html">caller_defaults()</a></code> (<code>sd_floor</code>, <code>eps</code>)</p></dd>
+<dd><p><code><a href="caller_defaults.html">caller_defaults()</a></code> (<code>sd_floor</code>, <code>eps</code>)</p>
+<p>With <code>params$haploid_model</code> and a <code>ploidy</code> column, the rows with <code>ploidy</code> 1 (male chrX / chrY) take the depth term
+of the one-copy states (<code><a href="caller_states.html">caller_states()</a></code> <code>ploidy = 1</code>): shift <code>h</code> per row <code>log2((2^h e + 0.5) / (e + 0.5))</code> (the
+row's expected count <code>e</code>; <code>h</code> when <code>d</code> has no <code>e</code>), <code><a href="ll_depth_shift.html">ll_depth_shift()</a></code> with <code>one_sided = TRUE</code>; states without a
+one-copy row (CN-LOH) are excluded on those rows (<code>cl_&lt;state&gt;</code> = -Inf). A column <code>z_scale</code> (one-copy rows,
+<code><a href="haploid_z_scale.html">haploid_z_scale()</a></code>) widens their null: the depth term uses <code>z / z_scale</code> and <code>sd_null x z_scale</code>.</p></dd>
 
 
 <dt id="arg-keep-rows">keep_rows<a class="anchor" aria-label="anchor" href="#arg-keep-rows"></a></dt>

@@ -170,6 +170,11 @@ calls.
   : Null thresholds at the false-call budget
 - [`budget_threshold()`](https://ljwharbers.github.io/scphasedcn/reference/budget_threshold.md)
   : Threshold at a false-call budget from null scores
+- [`haploid_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/haploid_thresholds.md)
+  : Per-cell thresholds of the one-copy rows (haploid model)
+- [`haploid_z_scale()`](https://ljwharbers.github.io/scphasedcn/reference/haploid_z_scale.md)
+  : Null spread of the one-copy rows relative to the autosomes (haploid
+  model)
 - [`pooled_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/pooled_thresholds.md)
   : Null thresholds of pooled scores
 - [`apply_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/apply_thresholds.md)

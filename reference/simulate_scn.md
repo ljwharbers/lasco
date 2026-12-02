@@ -43,7 +43,8 @@ simulate_scn(
 
 - sex:
 
-  "male" (chrX one copy, hap A) or "female"
+  "male" (chrX and chrY one copy, hap A) or "female" (no chrY: a chrY in
+  the genome gets 0 copies)
 
 - cell_types:
 

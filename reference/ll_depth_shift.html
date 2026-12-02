@@ -63,7 +63,7 @@ the depth part (<code>dl_loss</code>, <code>dl_gain</code>) of the region score 
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">ll_depth_shift</span><span class="op">(</span><span class="va">z</span>, <span class="va">mu</span>, tpar <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">ll_depth_shift</span><span class="op">(</span><span class="va">z</span>, <span class="va">mu</span>, tpar <span class="op">=</span> <span class="cn">NULL</span>, one_sided <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -82,10 +82,23 @@ the depth part (<code>dl_loss</code>, <code>dl_gain</code>) of the region score 
 <dd><p>NULL (Gaussian) or the t parameters: a list / 1-row data.table
 with <code>t_m</code>, <code>t_s</code>, <code>t_df</code>, or the same columns with one value per row</p></dd>
 
+
+<dt id="arg-one-sided">one_sided<a class="anchor" aria-label="anchor" href="#arg-one-sided"></a></dt>
+<dd><p>composite one-sided alternative beyond the shift (FALSE: the plain location shift)</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>numeric vector (length of z)</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>Under the t null this LLR falls back towards 0 for z far beyond the shift (a robustness to artefact outliers that
+the default keeps). <code>one_sided = TRUE</code> (the one-copy rows of <code>params$haploid_model</code>) uses a composite alternative
+instead: for z beyond the hypothesised shift (<code>z - t_m</code> more extreme than <code>mu</code> in the direction of <code>mu</code>; Gaussian:
+<code>z</code> beyond <code>mu</code>) the alternative density is taken at its mode, <code>log f0(t_m) - log f0(z)</code> (Gaussian: <code>z^2 / 2</code>),
+which equals the usual expression at <code>z = t_m + mu</code> and grows monotonically beyond it; up to the shift it is the
+default. A complete loss of a one-copy region then scores at least as high as a loss of exactly the shift.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

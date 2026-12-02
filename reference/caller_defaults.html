@@ -99,6 +99,25 @@ is always added, so <code>normal_att</code> contains the rows of <code>normal</c
 <li><p><code>n_folds</code> cross-validation folds of the null thresholds (4);</p></li>
 <li><p><code>n_pool</code> cells per pool (20);</p></li>
 <li><p><code>chrx_centromere</code> chrX centromere (bp, hg38) for female chrX arms;</p></li>
+<li><p><code>haploid_model</code> opt-in one-copy model of the male sex chromosomes in normal mode (FALSE; ignored for females
+and in tumour mode): the usable chrY bins enter the features (depth only, expected depth from the same-sample
+pseudobulk with the cell's size factor of the other bins, so one copy is neutral), regions of male chrX / chrY
+get <code>ploidy</code> 1 and are scored with <code>haploid_shifts</code> and a one-sided depth term (<code><a href="ll_depth_shift.html">ll_depth_shift()</a></code>
+<code>one_sided</code>), and their per-cell thresholds come from the autosomal null rows scored the same way (<code>haploid_thr</code>). Loss of Y and male X
+gains / losses become callable per cell. chrY has chromosome and tile regions only (the bundled centromere
+table has no chrY row, and Yp is mostly PAR1 / X-transposed sequence);</p></li>
+<li><p><code>haploid_shifts</code> log2 depth shifts of a complete loss (1 -&gt; 0 copies, -6.16) and a gain (1 -&gt; 2 copies, +0.98) on a
+one-copy region: the theoretical copy ratios 0 and 2 attenuated as the diploid <code>shifts</code> are (a diploid shift
+s of theoretical ratio r gives the fraction a = (2^s - 1) / (r - 1); a = 0.986 for loss, 0.969 for gain;
+haploid shift = log2(1 + a (r_haploid - 1))). Per row the shift is the log2 ratio of the expected count at that
+shift with the pseudocount of the features, <code>log2((2^h e + 0.5) / (e + 0.5))</code>, so a complete loss of a region
+with few expected fragments still reaches it;</p></li>
+<li><p><code>haploid_thr</code> with <code>haploid_model</code>: the per-cell thresholds of the one-copy rows come from the autosomal null rows
+scored depth-only as one-copy rows (same t null, one-sided term; <code><a href="haploid_thresholds.html">haploid_thresholds()</a></code>); FALSE: the autosomal
+<code>s_comb</code> thresholds, which do not fit depth-only rows (TRUE);</p></li>
+<li><p><code>haploid_scale</code> with <code>haploid_model</code>: the one-copy rows are scored on the autosomal null scale, their z divided
+by the robust ratio of their null spread to the autosomal one per sex chromosome x <code>sd_class</code>
+(<code><a href="haploid_z_scale.html">haploid_z_scale()</a></code>; half the fragments and chrY mappability widen it) (TRUE);</p></li>
 <li><p><code>acrocentric_p</code> arms without unique sequence, never regions;</p></li>
 <li><p><code>min_null_rows</code> fewer null rows than this in a class x stratum fall back to the pooled threshold (5000);</p></li>
 <li><p><code>tabix</code> path of the tabix binary ("" = the <code>tabix</code> on the PATH; none = the R fallback); <code>seed</code> RNG seed (1);</p></li>

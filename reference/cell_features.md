@@ -6,7 +6,8 @@ with a `qc_pass` column of `cell_meta` a cell must also have `qc_pass`
 TRUE; `cells` restricts the run to a set of cells instead, without QC),
 annotates arms, filters bins (default:
 [`bin_filter()`](https://ljwharbers.github.io/scphasedcn/reference/bin_filter.md)
-on the kept cells, chr1-22 and chrX), normalises depth
+on the kept cells, chr1-22 and chrX; with `params$haploid_model` and a
+male sample also the chrY bins that pass the filter), normalises depth
 ([`normalise_depth()`](https://ljwharbers.github.io/scphasedcn/reference/normalise_depth.md):
 `celltype` for normal tissue, `model` for tumours), builds the regions
 ([`region_set()`](https://ljwharbers.github.io/scphasedcn/reference/region_set.md)),
@@ -182,4 +183,19 @@ cell_features(
 the notes name chromosomes whose regime differs from `detected`),
 `win_allelic` (the windowed allele term, when computed: `rho`, `f_grid`,
 `windows`, `note`, and `f_gain` with `params$win_f_gain` (by default
-2/3, 3/4, 0.8), whose columns `wag_f<fff>` are then in `long`)
+2/3, 3/4, 0.8), whose columns `wag_f<fff>` are then in `long`), `use_y`
+(the chrY bins of the one-copy model; absent without it)
+
+## Details
+
+One-copy model (`params$haploid_model = TRUE`, male, normalisation `loo`
+or `celltype`): the chrY bins of `use` (default: those passing
+[`bin_filter()`](https://ljwharbers.github.io/scphasedcn/reference/bin_filter.md);
+the ENCODE blacklist removes the chrY centromere and Yq12
+heterochromatin / PAR2, and reads in PAR1 / ampliconic sequence map with
+MAPQ \< 30 and fail the coverage filter) are normalised after the other
+bins, with the same reference cells and each cell's size factor of the
+other bins, so the autosomal and chrX features are unchanged; the
+regions and the long table get a `ploidy` column (1 on chrX / chrY).
+`use_y` in the result marks the added chrY bins. Ignored with a note for
+females and for `model`.

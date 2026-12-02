@@ -14,7 +14,7 @@ score of
 ## Usage
 
 ``` r
-ll_depth_shift(z, mu, tpar = NULL)
+ll_depth_shift(z, mu, tpar = NULL, one_sided = FALSE)
 ```
 
 ## Arguments
@@ -32,6 +32,24 @@ ll_depth_shift(z, mu, tpar = NULL)
   NULL (Gaussian) or the t parameters: a list / 1-row data.table with
   `t_m`, `t_s`, `t_df`, or the same columns with one value per row
 
+- one_sided:
+
+  composite one-sided alternative beyond the shift (FALSE: the plain
+  location shift)
+
 ## Value
 
 numeric vector (length of z)
+
+## Details
+
+Under the t null this LLR falls back towards 0 for z far beyond the
+shift (a robustness to artefact outliers that the default keeps).
+`one_sided = TRUE` (the one-copy rows of `params$haploid_model`) uses a
+composite alternative instead: for z beyond the hypothesised shift
+(`z - t_m` more extreme than `mu` in the direction of `mu`; Gaussian:
+`z` beyond `mu`) the alternative density is taken at its mode,
+`log f0(t_m) - log f0(z)` (Gaussian: `z^2 / 2`), which equals the usual
+expression at `z = t_m + mu` and grows monotonically beyond it; up to
+the shift it is the default. A complete loss of a one-copy region then
+scores at least as high as a loss of exactly the shift.

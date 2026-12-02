@@ -28,7 +28,8 @@ best row (two-sided), its depth LLR the row's log2 shift.
 ``` r
 caller_states(
   set = c("normal", "normal_att", "tumour"),
-  params = caller_defaults()
+  params = caller_defaults(),
+  ploidy = 2
 )
 ```
 
@@ -42,7 +43,22 @@ caller_states(
 
   [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
 
+- ploidy:
+
+  copies of the region in a normal cell: 2 (default) or 1 (the one-copy
+  table)
+
 ## Value
 
 data.table state, row_id, nA, nB, cn, shift (log2), f (major-haplotype
 fraction); the first row is `neutral`
+
+## Details
+
+`ploidy = 1` (normal sets only) is the state table of a one-copy region
+(male chrX / chrY with `params$haploid_model`): neutral 1:0 (shift 0),
+loss 0:0 (a complete loss, `params$haploid_shifts["loss"]`), gain 2:0
+(`params$haploid_shifts["gain"]`); `f` is NA (no allele test: one-copy
+regions are depth-only) and purely allelic states (CN-LOH) have no row.
+[`score_cells()`](https://ljwharbers.github.io/scphasedcn/reference/score_cells.md)
+uses its shifts on the rows with `ploidy` 1.

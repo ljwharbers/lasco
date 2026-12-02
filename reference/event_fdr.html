@@ -136,7 +136,10 @@ cells with a higher allelic overdispersion than modelled), so for cells like tho
 the tail model extrapolates a truncated distribution: in such a sample many rows can reach a small q with the
 exponential tail and none with <code>tail = "none"</code>. Compare the two when the null is in doubt.
 Rows on chromosomes without null rows (chrX, whose rows are never null rows in normal mode) are compared with the
-autosomal null of their class x stratum, as their thresholds are (<code>null_borrowed = TRUE</code>).</p>
+autosomal null of their class x stratum, as their thresholds are (<code>null_borrowed = TRUE</code>). With the one-copy model
+(<code>params$haploid_model</code>) the rows with <code>ploidy</code> 1 (male chrX / chrY) have thresholds of their own
+(<code><a href="haploid_thresholds.html">haploid_thresholds()</a></code>) and are not tested: <code>p</code>, <code>q</code> and <code>null_borrowed</code> are NA on them. Since <code>q</code> is computed
+over all tested rows, the <code>q</code> of the other rows then differs from a run without the model; their <code>p</code> does not.</p>
 <p><strong>Named events.</strong> A class without null rows (named <code>event</code> regions) takes the thresholds of its <code>sd_class</code>
 (<code><a href="budget_thresholds.html">budget_thresholds()</a></code>), and its p-values are calibrated on the same rows: the null rows of the sd_class group
 (and folds) its threshold was trained on, each scored as an event row would be (<code>s_comb</code> when its best state is

@@ -67,6 +67,20 @@ score_cells(
   [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
   (`sd_floor`, `eps`)
 
+  With `params$haploid_model` and a `ploidy` column, the rows with
+  `ploidy` 1 (male chrX / chrY) take the depth term of the one-copy
+  states
+  ([`caller_states()`](https://ljwharbers.github.io/scphasedcn/reference/caller_states.md)
+  `ploidy = 1`): shift `h` per row `log2((2^h e + 0.5) / (e + 0.5))`
+  (the row's expected count `e`; `h` when `d` has no `e`),
+  [`ll_depth_shift()`](https://ljwharbers.github.io/scphasedcn/reference/ll_depth_shift.md)
+  with `one_sided = TRUE`; states without a one-copy row (CN-LOH) are
+  excluded on those rows (`cl_<state>` = -Inf). A column `z_scale`
+  (one-copy rows,
+  [`haploid_z_scale()`](https://ljwharbers.github.io/scphasedcn/reference/haploid_z_scale.md))
+  widens their null: the depth term uses `z / z_scale` and
+  `sd_null x z_scale`.
+
 - keep_rows:
 
   also return per-row allelic LLRs `ar_<row_id>` (and per-row depth LLRs

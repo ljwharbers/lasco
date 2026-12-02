@@ -124,7 +124,7 @@ pooled ones only with <code>pool_events</code>)</td>
 <tr class="even">
 <td><code>regions.tsv</code></td>
 <td>the regions scored (arms, chromosomes, 5-50 Mb tiles, events; tumour
-mode also clone pieces)</td>
+mode also clone pieces); see below</td>
 </tr>
 <tr class="odd">
 <td><code>null_fit.tsv</code></td>
@@ -363,6 +363,52 @@ rows</td>
 </tr>
 </tbody>
 </table>
+</div>
+<div class="section level2">
+<h2 id="regions-features-and-thresholds-of-male-sex-chromosomes">Regions, features and thresholds of male sex chromosomes<a class="anchor" aria-label="anchor" href="#regions-features-and-thresholds-of-male-sex-chromosomes"></a>
+</h2>
+<p><code>regions.tsv</code> holds one row per scored region:
+<code>region</code>, <code>class</code>, <code>sd_class</code> (the
+class whose null regions give the cell’s null SD), <code>chrom</code>,
+<code>start</code>, <code>end</code>, <code>n_bins</code> /
+<code>n_use</code> (all / usable 100 kb bins inside),
+<code>eligible</code>, <code>null_region</code> (autosomal arm,
+chromosome and tile regions that give null rows) and
+<code>allelic_ok</code> (FALSE on a male’s chrX / chrY, which are
+depth-only). The features table (<code>features.tsv.gz</code>) repeats
+these per cell with the depth (<code>x</code>, <code>e</code>,
+<code>log2ratio</code>, <code>sd_null</code>, <code>z</code>) and allele
+(<code>nA</code>, <code>nB</code>, <code>n_hap</code>,
+<code>n_blocks</code>, <code>f</code>, <code>orient</code>) columns.</p>
+<p>With the opt-in one-copy model of normal mode
+(<code>params$haploid_model = TRUE</code>, males) the usable chrY bins
+are scored too (chromosome and tile regions; the bundled hg38 centromere
+table has no chrY row, so no chrY arms), and both tables get a column
+<code>ploidy</code>: 1 on chrX / chrY (one copy is the neutral state
+there), 2 elsewhere. Rows with <code>ploidy</code> 1 are scored with a
+complete loss and a 1 -&gt; 2 gain (<code>params$haploid_shifts</code>)
+and a one-sided depth term, so loss of Y and male X gains / losses are
+called per cell. Their per-cell thresholds have their own rows in
+<code>thresholds.tsv</code>: column <code>sexgrp</code> is
+<code>X</code> / <code>Y</code> for them and <code>A</code> for the
+autosomal rows (pooled thresholds use the same column for their sex
+groups), and <code>null_source</code> says where they come from:
+<code>autosomal_depth_only</code> (the autosomal null rows scored
+depth-only as one-copy rows; <code>params$haploid_thr</code>, the
+default) or <code>autosomal</code> (the autosomal <code>s_comb</code>
+thresholds). Rows with <code>ploidy</code> 1 are depth-only
+(<code>allelic_ok</code> FALSE): the LOH labels, the nested label
+inheritance and the window gain rule (below) leave their loss / gain
+calls as scored (<code>config</code> NA), and they are not tested by
+<code><a href="../reference/event_fdr.html">event_fdr()</a></code> (<code>p</code>, <code>q</code> and
+<code>null_borrowed</code> NA; because <code>q</code> is computed over
+all tested rows, the <code>q</code> of the other rows differs from a run
+without the option, while everything else on the autosomes is
+identical). chrY is not pooled, and the chrX pools keep the two-copy
+scores. With the opt-in <code>gain_gate: "z"</code> the depth gate of a
+one-copy row uses its one-copy gain shift on its scaled z. Without the
+option there is no <code>ploidy</code> column, no chrY region and no
+<code>sexgrp</code> on the per-cell thresholds.</p>
 </div>
 <div class="section level2">
 <h2 id="loh-labels-normal-mode">LOH labels (normal mode)<a class="anchor" aria-label="anchor" href="#loh-labels-normal-mode"></a>

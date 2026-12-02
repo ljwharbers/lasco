@@ -136,7 +136,13 @@ exponential tail and none with `tail = "none"`. Compare the two when the
 null is in doubt. Rows on chromosomes without null rows (chrX, whose
 rows are never null rows in normal mode) are compared with the autosomal
 null of their class x stratum, as their thresholds are
-(`null_borrowed = TRUE`).
+(`null_borrowed = TRUE`). With the one-copy model
+(`params$haploid_model`) the rows with `ploidy` 1 (male chrX / chrY)
+have thresholds of their own
+([`haploid_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/haploid_thresholds.md))
+and are not tested: `p`, `q` and `null_borrowed` are NA on them. Since
+`q` is computed over all tested rows, the `q` of the other rows then
+differs from a run without the model; their `p` does not.
 
 **Named events.** A class without null rows (named `event` regions)
 takes the thresholds of its `sd_class`

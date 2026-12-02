@@ -6,14 +6,18 @@ usable bin are dropped. Columns follow vignette(&quot;scphasedcn-outputs&quot;, 
 bins under the containment rule; tiles are eligible when n_bins &amp;gt;= 0.9 * size / bin width and
 n_use &amp;gt;= 0.7 * n_bins (the eligibility rule of the spike-in calibration), other regions when they
 have a usable bin; null_region = arm, chrom and tile regions on autosomes not in null_exclude
-(chromosome or region names); allelic_ok is FALSE on male chrX / chrY; sd_class by sd_class_of()."><meta property="og:description" content="Arms (arm_table()), whole chromosomes (first to last bin), tiles of params$tile_sizes
+(chromosome or region names); allelic_ok is FALSE on male chrX / chrY; sd_class by sd_class_of(). With
+haploid = TRUE (params$haploid_model) a column ploidy is added: 1 on male chrX / chrY (one copy, the regions
+the one-copy model scores), 2 elsewhere; without it the table has no ploidy column."><meta property="og:description" content="Arms (arm_table()), whole chromosomes (first to last bin), tiles of params$tile_sizes
 (one per window_ids() window, named by tile_name(), end = min(start + size, chromosome end))
 and named events, on the chromosomes that have usable bins (chrY only for males). Regions without a
 usable bin are dropped. Columns follow vignette(&quot;scphasedcn-outputs&quot;, package = &quot;scphasedcn&quot;): n_bins / n_use count all / usable
 bins under the containment rule; tiles are eligible when n_bins &amp;gt;= 0.9 * size / bin width and
 n_use &amp;gt;= 0.7 * n_bins (the eligibility rule of the spike-in calibration), other regions when they
 have a usable bin; null_region = arm, chrom and tile regions on autosomes not in null_exclude
-(chromosome or region names); allelic_ok is FALSE on male chrX / chrY; sd_class by sd_class_of()."></head><body>
+(chromosome or region names); allelic_ok is FALSE on male chrX / chrY; sd_class by sd_class_of(). With
+haploid = TRUE (params$haploid_model) a column ploidy is added: 1 on male chrX / chrY (one copy, the regions
+the one-copy model scores), 2 elsewhere; without it the table has no ploidy column."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -61,7 +65,9 @@ usable bin are dropped. Columns follow <code><a href="../articles/scphasedcn-out
 bins under the containment rule; tiles are <code>eligible</code> when <code>n_bins &gt;= 0.9 * size / bin width</code> and
 <code>n_use &gt;= 0.7 * n_bins</code> (the eligibility rule of the spike-in calibration), other regions when they
 have a usable bin; <code>null_region</code> = arm, chrom and tile regions on autosomes not in <code>null_exclude</code>
-(chromosome or region names); <code>allelic_ok</code> is FALSE on male chrX / chrY; <code>sd_class</code> by <code><a href="sd_class_of.html">sd_class_of()</a></code>.</p>
+(chromosome or region names); <code>allelic_ok</code> is FALSE on male chrX / chrY; <code>sd_class</code> by <code><a href="sd_class_of.html">sd_class_of()</a></code>. With
+<code>haploid = TRUE</code> (<code>params$haploid_model</code>) a column <code>ploidy</code> is added: 1 on male chrX / chrY (one copy, the regions
+the one-copy model scores), 2 elsewhere; without it the table has no <code>ploidy</code> column.</p>
     </div>
 
     <div class="section level2">
@@ -74,7 +80,8 @@ have a usable bin; <code>null_region</code> = arm, chrom and tile regions on aut
 <span>  sex <span class="op">=</span> <span class="st">"female"</span>,</span>
 <span>  null_exclude <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">character</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  use <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  params <span class="op">=</span> <span class="fu"><a href="caller_defaults.html">caller_defaults</a></span><span class="op">(</span><span class="op">)</span></span>
+<span>  params <span class="op">=</span> <span class="fu"><a href="caller_defaults.html">caller_defaults</a></span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  haploid <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -116,6 +123,10 @@ warning.</p></dd>
 
 <dt id="arg-params">params<a class="anchor" aria-label="anchor" href="#arg-params"></a></dt>
 <dd><p><code><a href="caller_defaults.html">caller_defaults()</a></code></p></dd>
+
+
+<dt id="arg-haploid">haploid<a class="anchor" aria-label="anchor" href="#arg-haploid"></a></dt>
+<dd><p>add the <code>ploidy</code> column (the one-copy model of <code>params$haploid_model</code>)</p></dd>
 
 </dl></div>
     <div class="section level2">

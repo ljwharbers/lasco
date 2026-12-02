@@ -19,6 +19,9 @@ arm, chrom and tile regions on autosomes not in `null_exclude`
 (chromosome or region names); `allelic_ok` is FALSE on male chrX / chrY;
 `sd_class` by
 [`sd_class_of()`](https://ljwharbers.github.io/scphasedcn/reference/sd_class_of.md).
+With `haploid = TRUE` (`params$haploid_model`) a column `ploidy` is
+added: 1 on male chrX / chrY (one copy, the regions the one-copy model
+scores), 2 elsewhere; without it the table has no `ploidy` column.
 
 ## Usage
 
@@ -31,7 +34,8 @@ region_set(
   sex = "female",
   null_exclude = character(),
   use = NULL,
-  params = caller_defaults()
+  params = caller_defaults(),
+  haploid = FALSE
 )
 ```
 
@@ -80,6 +84,10 @@ region_set(
 - params:
 
   [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+
+- haploid:
+
+  add the `ploidy` column (the one-copy model of `params$haploid_model`)
 
 ## Value
 

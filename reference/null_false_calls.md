@@ -9,7 +9,7 @@ called state.
 ## Usage
 
 ``` r
-null_false_calls(scores)
+null_false_calls(scores, calls = NULL)
 ```
 
 ## Arguments
@@ -20,7 +20,39 @@ null_false_calls(scores)
   ([`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)'s
   `scores`)
 
+- calls:
+
+  optional calls table: the state of a null row is then the `state` of
+  its cell-level call row where it has one (the labels of
+  [`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+  with `loh_label = "z"`, the default, or the window gain rule), else
+  its best-scoring state `state_comb`
+
 ## Value
 
-list(rates = data.table class, stratum, n_null, n_called, per_1000;
-events = data.table state, n_cells, arm_calls_per_cell, frac_cells)
+list(rates = data.table class, stratum, n_null, n_called, per_1000 (+
+n_window_gain, n_window_gain2, window_gain_per_1000); events =
+data.table state, n_cells, arm_calls_per_cell, frac_cells)
+
+## Details
+
+With the window gain rule
+([`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+`gain_rule = "auto"`, the default, on features with gain window columns,
+or `"window"`; the scores' `window_gain` column) the rates also give
+`n_window_gain` and `window_gain_per_1000`, the null rows that pass the
+rule
+([`resolve_window_gain()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_window_gain.md),
+either tier): its realised false rate per class x stratum and per 1,000
+null rows (`n_called` and `per_1000` stay those of the combined score),
+and `n_window_gain2`, those of them that pass the second tier
+(chromosome gains of the combined score with window support; from the
+`resolved` text of their call rows, so NA without `calls`); a null row
+passing it counts as a call in `events`, under the label of its call row
+when `calls` are given (gain, or the label a larger LOH row of the cell
+gave it with `loh_label = "z"`,
+[`inherit_loh_label()`](https://ljwharbers.github.io/scphasedcn/reference/inherit_loh_label.md)),
+else as a gain. The null cells are selected on the score rule
+([`select_null_cells()`](https://ljwharbers.github.io/scphasedcn/reference/select_null_cells.md)),
+so a cell with a real gain that the scores do not call can be a null
+cell; its window gains then count here, and the rate is an upper bound.

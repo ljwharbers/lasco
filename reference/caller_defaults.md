@@ -209,6 +209,23 @@ named list:
   gain fractions are not specific at window level
   ([`win_f_grid()`](https://ljwharbers.github.io/scphasedcn/reference/win_f_grid.md));
 
+- `win_f_gain` gain fractions of a separate windowed term (columns
+  `wag_f<fff>`,
+  [`win_gain_grid()`](https://ljwharbers.github.io/scphasedcn/reference/win_gain_grid.md)),
+  used only by the per-cell window gain rule of normal mode
+  (`caller_normal(gain_rule = "auto")`, the default, or `"window"`;
+  [`resolve_window_gain()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_window_gain.md)):
+  `c(0.667, 0.75, 0.8)` by default, the fractions of 2:1, 3:1 and 4:1 (a
+  value within 0.0005 of the fraction `a / (a + b)` of a copy-number
+  configuration a:b is taken as that exact fraction, so 0.667 is 2/3),
+  computed whenever the windowed term is (chromosome-scale phasing);
+  empty ([`numeric()`](https://rdrr.io/r/base/numeric.html), yaml `[]`)
+  = not computed, as in earlier versions (the gain rule `"auto"` then
+  falls back to the score rule). Tumour mode
+  ([`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md))
+  never computes them. The `wal_f<fff>` columns, the scores and the
+  null-cell guard do not use it;
+
 - `win_bias_max`, `win_bias_min_n` windows whose haplotype fraction
   pooled over all cells is off 0.5 by more than `win_bias_max` (0.1) on
   at least `win_bias_min_n` (50) votes are left out (shared allelic

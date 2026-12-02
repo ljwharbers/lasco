@@ -51,7 +51,7 @@ autosomal arm null rows per null cell), overall and per called state.</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">null_false_calls</span><span class="op">(</span><span class="va">scores</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">null_false_calls</span><span class="op">(</span><span class="va">scores</span>, calls <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -61,11 +61,32 @@ autosomal arm null rows per null cell), overall and per called state.</p>
 <dl><dt id="arg-scores">scores<a class="anchor" aria-label="anchor" href="#arg-scores"></a></dt>
 <dd><p>scored table with <code>call_s_comb</code> (<code><a href="caller_normal.html">caller_normal()</a></code>'s <code>scores</code>)</p></dd>
 
+
+<dt id="arg-calls">calls<a class="anchor" aria-label="anchor" href="#arg-calls"></a></dt>
+<dd><p>optional calls table: the state of a null row is then the <code>state</code> of its cell-level call row where it
+has one (the labels of <code><a href="caller_normal.html">caller_normal()</a></code> with <code>loh_label = "z"</code>, the default, or the window gain rule), else its
+best-scoring state <code>state_comb</code></p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>list(rates = data.table class, stratum, n_null, n_called, per_1000; events = data.table state,
-n_cells, arm_calls_per_cell, frac_cells)</p>
+    <p>list(rates = data.table class, stratum, n_null, n_called, per_1000 (+ n_window_gain, n_window_gain2,
+window_gain_per_1000);
+events = data.table state, n_cells, arm_calls_per_cell, frac_cells)</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>With the window gain rule (<code><a href="caller_normal.html">caller_normal()</a></code> <code>gain_rule = "auto"</code>, the default, on features with gain window
+columns, or <code>"window"</code>; the scores' <code>window_gain</code>
+column) the rates also give <code>n_window_gain</code> and <code>window_gain_per_1000</code>, the null rows that pass the rule
+(<code><a href="resolve_window_gain.html">resolve_window_gain()</a></code>, either tier): its realised false rate per class x stratum and per 1,000 null rows
+(<code>n_called</code> and <code>per_1000</code> stay those of the combined score), and <code>n_window_gain2</code>, those of them that pass the
+second tier (chromosome gains of the combined score with window support; from the <code>resolved</code> text of their call
+rows, so NA without <code>calls</code>); a null row passing it counts as a call in <code>events</code>, under the label
+of its call row when <code>calls</code> are given (gain, or the label a larger LOH row of the cell gave it with
+<code>loh_label = "z"</code>, <code><a href="inherit_loh_label.html">inherit_loh_label()</a></code>), else as a gain. The null
+cells are selected on the score rule (<code><a href="select_null_cells.html">select_null_cells()</a></code>), so a cell with a real gain that the scores do not
+call can be a null cell; its window gains then count here, and the rate is an upper bound.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

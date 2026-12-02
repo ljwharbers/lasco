@@ -30,4 +30,7 @@ consolidate_calls(calls, regions = NULL, reportable_only = TRUE)
 ## Value
 
 data.table cell, chrom, start, end, state, top_region, score, level,
-top_class, n_regions
+top_class, n_regions; plus `config` (that of the top region) when the
+calls have a `config` column
+([`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+with `loh_label = "z"` or `gain_rule = "window"`)

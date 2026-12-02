@@ -85,6 +85,7 @@
 <url><loc>https://ljwharbers.github.io/scphasedcn/reference/hg38_centromeres.html</loc></url>
 <url><loc>https://ljwharbers.github.io/scphasedcn/reference/imbalance_states.html</loc></url>
 <url><loc>https://ljwharbers.github.io/scphasedcn/reference/index.html</loc></url>
+<url><loc>https://ljwharbers.github.io/scphasedcn/reference/inherit_loh_label.html</loc></url>
 <url><loc>https://ljwharbers.github.io/scphasedcn/reference/knn_pools.html</loc></url>
 <url><loc>https://ljwharbers.github.io/scphasedcn/reference/ll_allelic.html</loc></url>
 <url><loc>https://ljwharbers.github.io/scphasedcn/reference/ll_depth_shift.html</loc></url>
@@ -127,7 +128,9 @@
 <url><loc>https://ljwharbers.github.io/scphasedcn/reference/region_features.html</loc></url>
 <url><loc>https://ljwharbers.github.io/scphasedcn/reference/region_set.html</loc></url>
 <url><loc>https://ljwharbers.github.io/scphasedcn/reference/regions_from_features.html</loc></url>
+<url><loc>https://ljwharbers.github.io/scphasedcn/reference/resolve_loh_label.html</loc></url>
 <url><loc>https://ljwharbers.github.io/scphasedcn/reference/resolve_nested.html</loc></url>
+<url><loc>https://ljwharbers.github.io/scphasedcn/reference/resolve_window_gain.html</loc></url>
 <url><loc>https://ljwharbers.github.io/scphasedcn/reference/rho_by_chrom.html</loc></url>
 <url><loc>https://ljwharbers.github.io/scphasedcn/reference/rho_rows.html</loc></url>
 <url><loc>https://ljwharbers.github.io/scphasedcn/reference/robust_rho.html</loc></url>
@@ -155,7 +158,10 @@
 <url><loc>https://ljwharbers.github.io/scphasedcn/reference/vote_bins.html</loc></url>
 <url><loc>https://ljwharbers.github.io/scphasedcn/reference/win_col.html</loc></url>
 <url><loc>https://ljwharbers.github.io/scphasedcn/reference/win_f_grid.html</loc></url>
+<url><loc>https://ljwharbers.github.io/scphasedcn/reference/win_gain_col.html</loc></url>
+<url><loc>https://ljwharbers.github.io/scphasedcn/reference/win_gain_grid.html</loc></url>
 <url><loc>https://ljwharbers.github.io/scphasedcn/reference/window_allelic_features.html</loc></url>
+<url><loc>https://ljwharbers.github.io/scphasedcn/reference/window_gain_extent.html</loc></url>
 <url><loc>https://ljwharbers.github.io/scphasedcn/reference/window_ids.html</loc></url>
 <url><loc>https://ljwharbers.github.io/scphasedcn/reference/window_matrices.html</loc></url>
 <url><loc>https://ljwharbers.github.io/scphasedcn/reference/window_table.html</loc></url>

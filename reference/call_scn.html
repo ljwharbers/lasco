@@ -184,7 +184,16 @@ about doubles the scoring time), stored as <code>null_check</code> and written a
 
 <dt id="arg-caller-args">caller_args<a class="anchor" aria-label="anchor" href="#arg-caller-args"></a></dt>
 <dd><p>extra arguments for <code><a href="caller_normal.html">caller_normal()</a></code> / <code><a href="caller_tumour.html">caller_tumour()</a></code> (e.g. <code>n_draws</code>, <code>opts</code>); they take
-precedence over <code>params$normal</code> / <code>params$tumour</code> (tumour: <code>opts</code> merged key by key)</p></dd>
+precedence over <code>params$normal</code> / <code>params$tumour</code> (tumour: <code>opts</code> merged key by key). Normal mode: the features
+built here carry the gain window columns of <code>params$win_f_gain</code> (default 2/3, 3/4, 0.8) whenever the windowed
+allele term is computed (chromosome-scale phasing), and the default <code>gain_rule = "auto"</code> then applies the window
+gain rule (with its second tier for chromosome gains of the combined score, <code>gain_window_min2</code>); on block
+phasing (also with the columns computed there by a forced <code>win_allelic</code>), or with precomputed features without
+these columns (an earlier version, or <code>win_f_gain: []</code>), it falls back to the score rule with a run note. With <code>gain_rule = "window"</code> and an empty
+<code>params$win_f_gain</code> the gain fractions are set to <code>c(2/3, 0.75, 0.8)</code> (run note). The allelic mask keeps the
+features' own gain columns (none when they have none). Tumour mode does not compute the gain columns. The
+parameters of earlier versions: <code>params$win_f_gain = numeric()</code> and <code>loh_label = "score"</code>, <code>gain_rule = "score"</code>
+(yaml: <code>win_f_gain: []</code>; <code>loh_label: "score"</code>, <code>gain_rule: "score"</code> in the <code>normal:</code> block)</p></dd>
 
 
 <dt id="arg-phasing">phasing<a class="anchor" aria-label="anchor" href="#arg-phasing"></a></dt>

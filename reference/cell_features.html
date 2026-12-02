@@ -189,7 +189,9 @@ cell: the pseudobulk groups of the block orientation (NA = all-cell pseudobulk)<
     <p><code>scn_features</code> list: <code>long</code> (features, keyed by cell and region), <code>regions</code>, <code>cells</code> (row order =
 the votes' cell index), <code>votes</code>, <code>atoms</code>, <code>win</code> (<code><a href="window_matrices.html">window_matrices()</a></code>), <code>params</code>, <code>notes</code>, <code>use</code>, <code>phasing</code>
 (<code>detected</code>, <code>orientation</code>), <code>phasing_chrom</code> (the per-chromosome regimes, <code><a href="phasing_by_chrom.html">phasing_by_chrom()</a></code>; the notes name
-chromosomes whose regime differs from <code>detected</code>)</p>
+chromosomes whose regime differs from <code>detected</code>), <code>win_allelic</code> (the windowed allele term, when computed: <code>rho</code>,
+<code>f_grid</code>, <code>windows</code>, <code>note</code>, and <code>f_gain</code> with <code>params$win_f_gain</code> (by default 2/3, 3/4, 0.8), whose columns
+<code>wag_f&lt;fff&gt;</code> are then in <code>long</code>)</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

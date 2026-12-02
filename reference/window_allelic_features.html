@@ -78,7 +78,8 @@ but not at gain fractions, see <code><a href="win_f_grid.html">win_f_grid()</a><
 <span>  <span class="va">regions</span>,</span>
 <span>  params <span class="op">=</span> <span class="fu"><a href="caller_defaults.html">caller_defaults</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  rho <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  exclude_atoms <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  exclude_atoms <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  rho_gain <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -110,12 +111,21 @@ a value</p></dd>
 <dt id="arg-exclude-atoms">exclude_atoms<a class="anchor" aria-label="anchor" href="#arg-exclude-atoms"></a></dt>
 <dd><p>NULL or atom ids whose votes are dropped (allelic mask)</p></dd>
 
+
+<dt id="arg-rho-gain">rho_gain<a class="anchor" aria-label="anchor" href="#arg-rho-gain"></a></dt>
+<dd><p>NULL (the gain columns use <code>rho</code>, fitted or given) or the overdispersion of the gain columns
+<code>wag_f&lt;fff&gt;</code> only (<code><a href="update_allelic_features.html">update_allelic_features()</a></code> passes the unmasked fit, so that the absolute thresholds of the
+window gain rule keep their scale under an allelic mask); the <code>wal_f&lt;fff&gt;</code> columns always use <code>rho</code></p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>data.table <code>cell</code> (index), <code>region</code>, <code>n_win</code> (units with n &gt;= 2), one <code>wal_f&lt;fff&gt;</code> column per fraction of
-<code><a href="win_f_grid.html">win_f_grid()</a></code> (<code><a href="win_col.html">win_col()</a></code>); regions without a unit of the cell are absent. Attributes: <code>rho</code>, <code>windows</code> (the
-subwindows with their pooled <code>nA</code>, <code>n</code>, <code>f</code> and <code>masked</code>), <code>f_grid</code>, <code>regions</code> (the regions in scope)</p>
+<code><a href="win_f_grid.html">win_f_grid()</a></code> (<code><a href="win_col.html">win_col()</a></code>), then one <code>wag_f&lt;fff&gt;</code> column per fraction of <code><a href="win_gain_grid.html">win_gain_grid()</a></code> (none with
+<code>win_f_gain</code> empty);
+regions without a unit of the cell are absent. Attributes: <code>rho</code>, <code>windows</code> (the
+subwindows with their pooled <code>nA</code>, <code>n</code>, <code>f</code> and <code>masked</code>), <code>f_grid</code>, <code>regions</code> (the regions in scope), and
+<code>f_gain</code> (the gain fractions) when they are set (with <code>rho_gain</code> given also <code>rho_gain</code>)</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -126,6 +136,11 @@ Subwindows whose votes over all cells have a shared allelic bias (<code>|f - 0.5
 LOH that more than about <code>2 x win_bias_max</code> (20 %) of the cells carry in one orientation of the population phase:
 acceptable in normal mode, whose window term is for events of single cells (shared events are the pools' job). Only autosomes are scored
 unless <code>params$win_chrx</code> (female chrX carries X-inactivation driven imbalance).</p>
+<p>With <code>params$win_f_gain</code> set (<code><a href="win_gain_grid.html">win_gain_grid()</a></code>; 2/3, 3/4, 0.8 by default) the same units, rho and mask also give
+<code>W(f)</code> at these gain fractions, in separate columns <code>wag_f&lt;fff&gt;</code> (<code><a href="win_gain_col.html">win_gain_col()</a></code>) for the per-cell window gain rule
+of <code><a href="caller_normal.html">caller_normal()</a></code> (<code>gain_rule = "auto"</code> or <code>"window"</code>, <code><a href="resolve_window_gain.html">resolve_window_gain()</a></code>): one more LLR evaluation per
+fraction. The
+<code>wal_f&lt;fff&gt;</code> columns are the same with or without them.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

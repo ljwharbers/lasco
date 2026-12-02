@@ -32,7 +32,8 @@ window_allelic_features(
   regions,
   params = caller_defaults(),
   rho = NULL,
-  exclude_atoms = NULL
+  exclude_atoms = NULL,
+  rho_gain = NULL
 )
 ```
 
@@ -67,15 +68,28 @@ window_allelic_features(
 
   NULL or atom ids whose votes are dropped (allelic mask)
 
+- rho_gain:
+
+  NULL (the gain columns use `rho`, fitted or given) or the
+  overdispersion of the gain columns `wag_f<fff>` only
+  ([`update_allelic_features()`](https://ljwharbers.github.io/scphasedcn/reference/update_allelic_features.md)
+  passes the unmasked fit, so that the absolute thresholds of the window
+  gain rule keep their scale under an allelic mask); the `wal_f<fff>`
+  columns always use `rho`
+
 ## Value
 
 data.table `cell` (index), `region`, `n_win` (units with n \>= 2), one
 `wal_f<fff>` column per fraction of
 [`win_f_grid()`](https://ljwharbers.github.io/scphasedcn/reference/win_f_grid.md)
-([`win_col()`](https://ljwharbers.github.io/scphasedcn/reference/win_col.md));
-regions without a unit of the cell are absent. Attributes: `rho`,
-`windows` (the subwindows with their pooled `nA`, `n`, `f` and
-`masked`), `f_grid`, `regions` (the regions in scope)
+([`win_col()`](https://ljwharbers.github.io/scphasedcn/reference/win_col.md)),
+then one `wag_f<fff>` column per fraction of
+[`win_gain_grid()`](https://ljwharbers.github.io/scphasedcn/reference/win_gain_grid.md)
+(none with `win_f_gain` empty); regions without a unit of the cell are
+absent. Attributes: `rho`, `windows` (the subwindows with their pooled
+`nA`, `n`, `f` and `masked`), `f_grid`, `regions` (the regions in
+scope), and `f_gain` (the gain fractions) when they are set (with
+`rho_gain` given also `rho_gain`)
 
 ## Details
 
@@ -91,3 +105,15 @@ acceptable in normal mode, whose window term is for events of single
 cells (shared events are the pools' job). Only autosomes are scored
 unless `params$win_chrx` (female chrX carries X-inactivation driven
 imbalance).
+
+With `params$win_f_gain` set
+([`win_gain_grid()`](https://ljwharbers.github.io/scphasedcn/reference/win_gain_grid.md);
+2/3, 3/4, 0.8 by default) the same units, rho and mask also give `W(f)`
+at these gain fractions, in separate columns `wag_f<fff>`
+([`win_gain_col()`](https://ljwharbers.github.io/scphasedcn/reference/win_gain_col.md))
+for the per-cell window gain rule of
+[`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+(`gain_rule = "auto"` or `"window"`,
+[`resolve_window_gain()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_window_gain.md)):
+one more LLR evaluation per fraction. The `wal_f<fff>` columns are the
+same with or without them.

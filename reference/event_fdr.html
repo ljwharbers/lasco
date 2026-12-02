@@ -99,7 +99,9 @@ elsewhere), <code>events</code> (the result's events with <code>null_cell</code>
 NA for pool events), <code>expected_false</code> (class, state, chrom_group, null_borrowed, n_rows, n_tested, n_called,
 n_events, n_null, n_null_called, n_null_events, null_per_1000, expected_false_calls (+ <code>_lo</code>, <code>_hi</code>),
 expected_false_events (+ <code>_lo</code>, <code>_hi</code>), false_frac_calls, false_frac_events), <code>groups</code> (per calibration group:
-class, stratum, n_null, p_floor = 1 / (n + 1), borrowed) and <code>info</code> (m, tail, tail_n, alpha, the gain gate)</p>
+class, stratum, n_null, p_floor = 1 / (n + 1), borrowed) and <code>info</code> (m, tail, tail_n, alpha, the gain gate;
+<code>gain_rule</code>, the run's <code>null_fit$gain_rule</code>, when the window gain rule was applied; <code>resolved_gain_rule</code>, the
+run's <code>null_fit$resolved_gain_rule</code>, when it ran with <code>gain_rule = "auto"</code>)</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -164,6 +166,36 @@ lower bounds of the false load. chrX rows borrow the autosomal rate (<code>null_
 X-inactivation driven allelic imbalance. A class without null rows (named events) takes the rate of its
 sd_class's null rows called as event rows (per sd_class x stratum; that call rate also stands for its events).
 <code><a href="null_selection_check.html">null_selection_check()</a></code> measures how much the selection lowers the rate.</p>
+<p><strong>LOH labels.</strong> With <code>caller_normal(loh_label = "z")</code> (the default; recorded as <code>null_fit$loh_label</code>) the calls and
+events carry the depth-consistent labels of <code><a href="resolve_loh_label.html">resolve_loh_label()</a></code>. A relabelled row keeps its score and reportable
+flag, so its p- and q-value are those of the row under the score-based labels (<code>loh_label = "score"</code>); the expected false calls / events are
+counted per state of the new labels (a relabelled null row counts under its new state), and the null rows that a
+named event borrows are labelled by the same rule. The same holds for the labels that nested rows take from a larger
+LOH row of the cell (<code><a href="inherit_loh_label.html">inherit_loh_label()</a></code>); a borrowed null row is a single row and inherits nothing.</p>
+<p><strong>Window gain rule.</strong> When <code><a href="caller_normal.html">caller_normal()</a></code> applied the window gain rule (<code>gain_rule = "auto"</code>, the default, on
+features with gain window columns, or <code>"window"</code>; recorded as <code>null_fit$gain_rule</code>, which a run that resolved
+<code>"auto"</code> to the score rule does not have) the
+per-cell gains of chromosomes, arms, 50 Mb and 20 Mb tiles in the rule's scope are reportable only as window gains
+(<code><a href="resolve_window_gain.html">resolve_window_gain()</a></code>, <code><a href="call_policy.html">call_policy()</a></code> <code>gain_rule</code>): the tested rows then also include the 20 Mb rows (which
+raises m and so every q of the run), an uncalled gain in scope counts as not reportable, and a window gain is
+tested by the model p-value of the rule, <code>p = (1 - q) x min(1, n_f x exp(-Wg))</code> (q the null quantile of its depth
+condition, n_f the number of gain fractions, Wg its windowed gain LLR): under the null the depth condition passes
+with probability about <code>1 - q</code> and, independently, <code>P(max_f W(f) &gt;= Wg) &lt;= n_f exp(-Wg)</code>. It is a model bound, not
+a calibration against the null cells (the exp(-t) bound assumes independent votes inside a window); the realised
+rate of the rule on the null rows is in <code>expected_false</code> (window gains of the null cells are reportable gain calls)
+and in <code><a href="null_false_calls.html">null_false_calls()</a></code>. Window gains leave the conformal statistic of the other rows, also as null rows. A
+window gain keeps the model p-value when a larger LOH row of the cell gave it its label (<code><a href="inherit_loh_label.html">inherit_loh_label()</a></code>). A
+second-tier gain (a chromosome gain called by the combined score, with the depth condition and the weak windowed
+support of <code>gain_window_min2</code>; <code>resolved</code> <code>"score gain, window support"</code>) is a call of the score rule: it is tested
+by the conformal p-value of its score, not by the model p-value, and as a null row it is part of the conformal
+statistic as every reportable call. A
+chromosome window gain reported at an arm's extent (not reportable, <code><a href="resolve_window_gain.html">resolve_window_gain()</a></code>) has <code>p = 1</code>, as every
+row that is not reportable, and its arm carries the event.
+Named events, chrX and depth-only rows keep the score rule and its gate. The chrX row of the chromosome gains in
+<code>expected_false</code> borrows the autosomal null rate of chromosome gains, which is now the window rule's, while chrX
+gains keep the score rule; arm / 50 Mb / 20 Mb gains have no chrX row. The null cells are selected on the score
+rule (<code><a href="select_null_cells.html">select_null_cells()</a></code>), so a cell with a real gain that the scores do not call stays a null cell, and its
+window gains count in this null rate: on data with such cells the rate is an upper bound that includes real gains.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

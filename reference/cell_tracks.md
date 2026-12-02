@@ -42,14 +42,19 @@ Builds, for a set of cells, the data behind
   `clone` (neutral, or a clone segment without a reportable call in the
   cell). Normal mode: the cell's events (nominal states of their labels:
   loss 1:0, cnloh 2:0, gain 2:1, gain_as 3:0, amp 3:1, del 0:0; on a
-  haploid chromosome loss 0:0, gain 2:0, amp 3:0) on a neutral baseline;
-  events without coordinates take those of their `top_region`, else the
-  whole chromosome. Expected log2 `c * log2(max(cn, 0.2) / base)` (`c`
-  the clone's depth contrast, 1 in normal mode or when the result has
-  none) and expected major fraction `0.5 + a * (f - 0.5)` (`a` the
-  clone's orientation attenuation, likewise 1). Haploid chromosomes are
-  the chrX / chrY rows with `allelic_ok` FALSE in the result's regions;
-  a result without that column is treated as diploid throughout.
+  haploid chromosome loss 0:0, gain 2:0, amp 3:0; a gain event with
+  `config` 3:0,
+  [`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+  with `loh_label = "z"` or the window gain rule, as gain_as; other gain
+  configurations, e.g. 2:1, 3:1 or 4:1 of a window gain, as an ordinary
+  gain) on a neutral baseline; events without coordinates take those of
+  their `top_region`, else the whole chromosome. Expected log2
+  `c * log2(max(cn, 0.2) / base)` (`c` the clone's depth contrast, 1 in
+  normal mode or when the result has none) and expected major fraction
+  `0.5 + a * (f - 0.5)` (`a` the clone's orientation attenuation,
+  likewise 1). Haploid chromosomes are the chrX / chrY rows with
+  `allelic_ok` FALSE in the result's regions; a result without that
+  column is treated as diploid throughout.
 
 - `meta`: one row per cell (clone, posterior, assigned, n_frag, number
   of confirmed / inherited segments).

@@ -179,4 +179,7 @@ cell_features(
 `params`, `notes`, `use`, `phasing` (`detected`, `orientation`),
 `phasing_chrom` (the per-chromosome regimes,
 [`phasing_by_chrom()`](https://ljwharbers.github.io/scphasedcn/reference/phasing_by_chrom.md);
-the notes name chromosomes whose regime differs from `detected`)
+the notes name chromosomes whose regime differs from `detected`),
+`win_allelic` (the windowed allele term, when computed: `rho`, `f_grid`,
+`windows`, `note`, and `f_gain` with `params$win_f_gain` (by default
+2/3, 3/4, 0.8), whose columns `wag_f<fff>` are then in `long`)

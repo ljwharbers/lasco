@@ -72,7 +72,9 @@ null_per_1000, expected_false_calls (+ `_lo`, `_hi`),
 expected_false_events (+ `_lo`, `_hi`), false_frac_calls,
 false_frac_events), `groups` (per calibration group: class, stratum,
 n_null, p_floor = 1 / (n + 1), borrowed) and `info` (m, tail, tail_n,
-alpha, the gain gate)
+alpha, the gain gate; `gain_rule`, the run's `null_fit$gain_rule`, when
+the window gain rule was applied; `resolved_gain_rule`, the run's
+`null_fit$resolved_gain_rule`, when it ran with `gain_rule = "auto"`)
 
 ## Details
 
@@ -187,3 +189,61 @@ rate of its sd_class's null rows called as event rows (per sd_class x
 stratum; that call rate also stands for its events).
 [`null_selection_check()`](https://ljwharbers.github.io/scphasedcn/reference/null_selection_check.md)
 measures how much the selection lowers the rate.
+
+**LOH labels.** With `caller_normal(loh_label = "z")` (the default;
+recorded as `null_fit$loh_label`) the calls and events carry the
+depth-consistent labels of
+[`resolve_loh_label()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_loh_label.md).
+A relabelled row keeps its score and reportable flag, so its p- and
+q-value are those of the row under the score-based labels
+(`loh_label = "score"`); the expected false calls / events are counted
+per state of the new labels (a relabelled null row counts under its new
+state), and the null rows that a named event borrows are labelled by the
+same rule. The same holds for the labels that nested rows take from a
+larger LOH row of the cell
+([`inherit_loh_label()`](https://ljwharbers.github.io/scphasedcn/reference/inherit_loh_label.md));
+a borrowed null row is a single row and inherits nothing.
+
+**Window gain rule.** When
+[`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+applied the window gain rule (`gain_rule = "auto"`, the default, on
+features with gain window columns, or `"window"`; recorded as
+`null_fit$gain_rule`, which a run that resolved `"auto"` to the score
+rule does not have) the per-cell gains of chromosomes, arms, 50 Mb and
+20 Mb tiles in the rule's scope are reportable only as window gains
+([`resolve_window_gain()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_window_gain.md),
+[`call_policy()`](https://ljwharbers.github.io/scphasedcn/reference/call_policy.md)
+`gain_rule`): the tested rows then also include the 20 Mb rows (which
+raises m and so every q of the run), an uncalled gain in scope counts as
+not reportable, and a window gain is tested by the model p-value of the
+rule, `p = (1 - q) x min(1, n_f x exp(-Wg))` (q the null quantile of its
+depth condition, n_f the number of gain fractions, Wg its windowed gain
+LLR): under the null the depth condition passes with probability about
+`1 - q` and, independently, `P(max_f W(f) >= Wg) <= n_f exp(-Wg)`. It is
+a model bound, not a calibration against the null cells (the exp(-t)
+bound assumes independent votes inside a window); the realised rate of
+the rule on the null rows is in `expected_false` (window gains of the
+null cells are reportable gain calls) and in
+[`null_false_calls()`](https://ljwharbers.github.io/scphasedcn/reference/null_false_calls.md).
+Window gains leave the conformal statistic of the other rows, also as
+null rows. A window gain keeps the model p-value when a larger LOH row
+of the cell gave it its label
+([`inherit_loh_label()`](https://ljwharbers.github.io/scphasedcn/reference/inherit_loh_label.md)).
+A second-tier gain (a chromosome gain called by the combined score, with
+the depth condition and the weak windowed support of `gain_window_min2`;
+`resolved` `"score gain, window support"`) is a call of the score rule:
+it is tested by the conformal p-value of its score, not by the model
+p-value, and as a null row it is part of the conformal statistic as
+every reportable call. A chromosome window gain reported at an arm's
+extent (not reportable,
+[`resolve_window_gain()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_window_gain.md))
+has `p = 1`, as every row that is not reportable, and its arm carries
+the event. Named events, chrX and depth-only rows keep the score rule
+and its gate. The chrX row of the chromosome gains in `expected_false`
+borrows the autosomal null rate of chromosome gains, which is now the
+window rule's, while chrX gains keep the score rule; arm / 50 Mb / 20 Mb
+gains have no chrX row. The null cells are selected on the score rule
+([`select_null_cells()`](https://ljwharbers.github.io/scphasedcn/reference/select_null_cells.md)),
+so a cell with a real gain that the scores do not call stays a null
+cell, and its window gains count in this null rate: on data with such
+cells the rate is an upper bound that includes real gains.

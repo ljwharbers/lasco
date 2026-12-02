@@ -194,7 +194,23 @@ call_scn(
   /
   [`caller_tumour()`](https://ljwharbers.github.io/scphasedcn/reference/caller_tumour.md)
   (e.g. `n_draws`, `opts`); they take precedence over `params$normal` /
-  `params$tumour` (tumour: `opts` merged key by key)
+  `params$tumour` (tumour: `opts` merged key by key). Normal mode: the
+  features built here carry the gain window columns of
+  `params$win_f_gain` (default 2/3, 3/4, 0.8) whenever the windowed
+  allele term is computed (chromosome-scale phasing), and the default
+  `gain_rule = "auto"` then applies the window gain rule (with its
+  second tier for chromosome gains of the combined score,
+  `gain_window_min2`); on block phasing (also with the columns computed
+  there by a forced `win_allelic`), or with precomputed features without
+  these columns (an earlier version, or `win_f_gain: []`), it falls back
+  to the score rule with a run note. With `gain_rule = "window"` and an
+  empty `params$win_f_gain` the gain fractions are set to
+  `c(2/3, 0.75, 0.8)` (run note). The allelic mask keeps the features'
+  own gain columns (none when they have none). Tumour mode does not
+  compute the gain columns. The parameters of earlier versions:
+  `params$win_f_gain = numeric()` and `loh_label = "score"`,
+  `gain_rule = "score"` (yaml: `win_f_gain: []`; `loh_label: "score"`,
+  `gain_rule: "score"` in the `normal:` block)
 
 - phasing:
 

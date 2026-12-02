@@ -98,7 +98,13 @@ events (<code><a href="consolidate_calls.html">consolidate_calls()</a></code>). 
 <span>  pool_loo <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  pool_standardize <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  null_chroms <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"chr"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">22</span><span class="op">)</span>,</span>
-<span>  phasing <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  phasing <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  loh_label <span class="op">=</span> <span class="st">"z"</span>,</span>
+<span>  loh_label_q <span class="op">=</span> <span class="fl">0.8</span>,</span>
+<span>  gain_rule <span class="op">=</span> <span class="st">"auto"</span>,</span>
+<span>  gain_window_q <span class="op">=</span> <span class="fl">0.99</span>,</span>
+<span>  gain_window_min <span class="op">=</span> <span class="fl">15</span>,</span>
+<span>  gain_window_min2 <span class="op">=</span> <span class="fl">3</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -194,14 +200,54 @@ same construction) before the per-class pooled thresholds</p></dd>
 <dd><p>the features' phasing record (<code>features$phasing</code> of <code><a href="cell_features.html">cell_features()</a></code>, named <code>detected</code>,
 <code>orientation</code>; <code><a href="call_scn.html">call_scn()</a></code> passes it) or NULL; used by <code>params$states_normal = "auto"</code> only</p></dd>
 
+
+<dt id="arg-loh-label">loh_label<a class="anchor" aria-label="anchor" href="#arg-loh-label"></a></dt>
+<dd><p>labels of the called per-cell LOH rows: <code>"z"</code> (default: relabelled by depth z,
+<code><a href="resolve_loh_label.html">resolve_loh_label()</a></code>, and nested rows take the label of the larger LOH row they lie in, <code><a href="inherit_loh_label.html">inherit_loh_label()</a></code>;
+see Details) or <code>"score"</code> (the best-scoring state, the rule of earlier versions)</p></dd>
+
+
+<dt id="arg-loh-label-q">loh_label_q<a class="anchor" aria-label="anchor" href="#arg-loh-label-q"></a></dt>
+<dd><p>null quantile of the depth bounds of <code>loh_label = "z"</code> (0.80: about 20 % of true CN-LOH rows
+with null depth are labelled gain or loss by depth)</p></dd>
+
+
+<dt id="arg-gain-rule">gain_rule<a class="anchor" aria-label="anchor" href="#arg-gain-rule"></a></dt>
+<dd><p>per-cell gains: <code>"auto"</code> (default: <code>"window"</code> when the features carry the gain window columns,
+else <code>"score"</code>, with a run note), <code>"window"</code> (depth and the windowed gain LLR, <code><a href="resolve_window_gain.html">resolve_window_gain()</a></code>, with the
+arm extent of chromosome gains, <code><a href="window_gain_extent.html">window_gain_extent()</a></code>; falls back to <code>"score"</code> with a warning without the
+columns) or <code>"score"</code> (the combined score, chromosome gains reportable: the rule of earlier versions); see Details</p></dd>
+
+
+<dt id="arg-gain-window-q">gain_window_q<a class="anchor" aria-label="anchor" href="#arg-gain-window-q"></a></dt>
+<dd><p>null quantile of the depth condition of <code>gain_rule = "window"</code> (0.99)</p></dd>
+
+
+<dt id="arg-gain-window-min">gain_window_min<a class="anchor" aria-label="anchor" href="#arg-gain-window-min"></a></dt>
+<dd><p>threshold of the windowed gain LLR of <code>gain_rule = "window"</code> (15)</p></dd>
+
+
+<dt id="arg-gain-window-min-">gain_window_min2<a class="anchor" aria-label="anchor" href="#arg-gain-window-min-"></a></dt>
+<dd><p>threshold of the windowed gain LLR of the second tier of the window rule (3): chromosome
+gains called by the combined score that pass the depth condition need only this weak orientation-free support,
+which artefacts of the oriented allele term mostly lack (<code><a href="resolve_window_gain.html">resolve_window_gain()</a></code>). A lower value recovers more
+small 2:1 chromosome gains when the population phase is right and admits more score-called gains without
+orientation-free support (the null windowed LLR of such rows exceeds 3 about four times as often as 5); 5 is the
+stricter setting. <code>gain_window_min</code> or more, or <code>Inf</code>, switches the tier off</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p><code>scphasedcn</code> (mode normal) with <code>scores</code>, <code>thresholds</code> (column <code>level</code>:
 cell (folds 0 to <code>n_folds</code>), pool_type, pool_knn (fold 0 only)), <code>calls</code> (cell and pool level; <code>resolved</code>
-for gains changed by <code><a href="resolve_nested.html">resolve_nested()</a></code>; with <code>gain_gate = "z"</code> also its <code>gate_z</code>, <code>gate_thr</code>), <code>events</code>,
+for gains changed by <code><a href="resolve_nested.html">resolve_nested()</a></code>; with <code>gain_gate = "z"</code> also its <code>gate_z</code>, <code>gate_thr</code>; with
+<code>loh_label = "z"</code> (default) also <code>label_z_dn</code>, <code>label_z_up</code>, <code>config</code>, and <code>resolved</code> of the relabelled rows; when
+the window gain rule ran also <code>wg</code>, <code>wg_f</code>, <code>gate_z</code>, <code>gate_thr</code>, <code>config</code>), <code>events</code>
+(with <code>loh_label = "z"</code> or the window gain rule also <code>config</code>),
 <code>pools</code>, <code>null_fit = list(tpar, rho, null_cells, selection, state_set, pool_scale, sex, vote_bins, rho_chrom)</code> (<code>vote_bins</code>: the <code><a href="vote_bins.html">vote_bins()</a></code> table with <code>params$calib = "votes"</code>; <code>rho_chrom</code>: the
-<code><a href="rho_by_chrom.html">rho_by_chrom()</a></code> table with <code>params$calib_rho = "chrom"</code>)</p>
+<code><a href="rho_by_chrom.html">rho_by_chrom()</a></code> table with <code>params$calib_rho = "chrom"</code>; with <code>loh_label = "z"</code> also
+<code>loh_label = list(rule, q)</code>; with the window gain rule applied also <code>gain_rule = list(rule, q, w, f, gain_gate, w2)</code>;
+with <code>gain_rule = "auto"</code> also <code>resolved_gain_rule = list(requested, rule, reason)</code>)</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -209,7 +255,9 @@ for gains changed by <code><a href="resolve_nested.html">resolve_nested()</a></c
 and null rows are autosomal (<code><a href="select_null_cells.html">select_null_cells()</a></code> <code>chroms</code>, <code>null_chroms</code>);
 per-cell chromosome gains need depth support and lose to a stronger nested
 loss / CN-LOH (<code><a href="resolve_nested.html">resolve_nested()</a></code>, <code>resolve_gains</code>; opt-in <code>gain_gate = "z"</code> gates on a null quantile of z
-instead of the sign of the gain depth LLR); pooled state scores are
+instead of the sign of the gain depth LLR), and on chromosome-scale phasing the per-cell gains of chromosomes,
+arms, 50 Mb and 20 Mb tiles are then decided by the window gain rule (<code>gain_rule = "auto"</code>, below); pooled state
+scores are
 standardised per region by the median / MAD of the null pools of the same
 construction (<code><a href="pool_scale.html">pool_scale()</a></code>, <code>pool_standardize</code>), and a pooled call must
 survive dropping its most influential cell (<code>pool_loo</code>: pools are called on
@@ -233,6 +281,69 @@ thresholds computed under the same set). With a set other than <code>normal</cod
 The windowed allele term (<code>params$win_score</code>) applies to the allelic rows whose fraction has a window column
 (<code>1 - eps</code>, always in the <code>normal_att</code> grid), so under <code>normal_att</code> the 0.98 loss / CN-LOH rows take the better of
 the oriented and the windowed LLR and the attenuated rows stay oriented; <code>f_state</code> is taken after that substitution.</p>
+<p>Labels of LOH rows (<code>loh_label</code>): with <code>"score"</code> (the rule of earlier versions) a called LOH row takes the label of
+its best-scoring state. Loss (1:0) and CN-LOH (2:0) share their allelic rows, so loss vs CN-LOH is decided by the
+sign of the loss depth term, and the normal state set has no allele-specific gain: complete LOH with clearly raised
+depth (3:0 and more) is labelled CN-LOH. With <code>"z"</code> (the default) the called per-cell loss / CN-LOH rows that carry
+allele votes are relabelled after <code><a href="resolve_nested.html">resolve_nested()</a></code> by their depth z against the depth null of their class x stratum
+(<code><a href="resolve_loh_label.html">resolve_loh_label()</a></code>: <code>gain</code> above the larger of the gain midpoint and the <code>loh_label_q</code> null quantile, <code>loss</code>
+below the smaller of the loss midpoint and the lower null quantile, else <code>cnloh</code>). No call is added or removed and
+scores, thresholds, <code>called</code> and <code>reportable</code> stay as they are; pools keep their labels (the step is per cell).
+About <code>1 - loh_label_q</code> of true CN-LOH rows with null depth are labelled gain (and as many loss), so the default
+<code>loh_label_q = 0.80</code> trades labels of null-depth CN-LOH rows for the labels of real 3:0 gains and losses with a weak
+depth contrast (benchmarked on real data); a true loss whose z is not beyond the lower bound (a noisy cell, a weak
+depth contrast) is labelled CN-LOH.
+The calls then carry <code>label_z_dn</code>, <code>label_z_up</code> (the bounds used) and <code>config</code>, the nominal copy-number
+configuration of the label of each called per-cell row: <code>1:0</code> loss, <code>2:0</code> cnloh, <code>3:0</code> a gain relabelled from an
+LOH row (complete LOH with raised depth: three or more copies of one haplotype), and for other gains the gain row
+with the better allelic fit (<code>2:1</code> or <code>3:1</code>). The events carry the <code>config</code> of their top region.
+Each row is labelled on its own z, so the nested rows of one cell and chromosome can disagree (a 20 Mb tile labelled
+gain under a chromosome-wide CN-LOH); as the last label step, the called rows of the LOH family (loss 1:0, CN-LOH
+2:0, gain 3:0) nested in a larger called, reportable LOH-family row of the cell take its label and configuration
+(<code><a href="inherit_loh_label.html">inherit_loh_label()</a></code>), except an arm / 50 Mb row whose own loss / gain label is decisive (z beyond the 0.99 null
+quantile); a run note counts the inherited labels.</p>
+<p>Order of the per-cell steps (each step only with its option): <code><a href="resolve_nested.html">resolve_nested()</a></code>, the window gain rule
+(<code><a href="resolve_window_gain.html">resolve_window_gain()</a></code>), the LOH labels (<code><a href="resolve_loh_label.html">resolve_loh_label()</a></code>), the extent of the chromosome window gains
+(<code><a href="window_gain_extent.html">window_gain_extent()</a></code>: after the LOH labels, so that an arm labelled gain by its z counts as carrying the gain),
+the configurations (<code>label_config()</code>) and the label inheritance (<code><a href="inherit_loh_label.html">inherit_loh_label()</a></code>). The inheritance changes
+no <code>reportable</code> flag and its parents must be reportable, so a chromosome gain reported at arm level passes no label
+on and the inheritance cannot undo the extent rule; the extent rule changes no label. The extent rule and the
+inheritance decide per cell x chromosome on sorted rows, so their result does not depend on the row order.</p>
+<p>Per-cell gains (<code>gain_rule</code>): with the score rule (<code>"score"</code>, the rule of earlier versions) a per-cell gain is a row
+whose best-scoring state is gain and whose combined score passes its threshold; on chromosome-scale phasing the
+oriented allele term of a large gain is pulled towards 0.5 by switch errors of the population phase and vetoes it,
+and only chromosome gains are reportable per cell. With the window rule and gain window columns in the features
+(<code>wag_f&lt;fff&gt;</code>: <code><a href="cell_features.html">cell_features()</a></code> with <code>params$win_f_gain</code>, by default <code>c(0.667, 0.75, 0.8)</code>, i.e. 2/3, 3/4, 4/5,
+computed with the windowed allele term on chromosome-scale phasing) the per-cell gains of chromosomes, arms,
+50 Mb and 20 Mb tiles (autosomal, allele channel) are
+decided after <code><a href="resolve_nested.html">resolve_nested()</a></code> by <code><a href="resolve_window_gain.html">resolve_window_gain()</a></code>: a gain when z exceeds the larger of the gain midpoint
+and the <code>gain_window_q</code> quantile of the depth null and the windowed gain LLR exceeds <code>gain_window_min</code>. A second
+tier confirms whole-chromosome gains that the combined score calls: a chromosome row called as a gain by the score
+rule (the oriented allele term) whose z passes the same depth condition and whose windowed gain LLR exceeds
+<code>gain_window_min2</code> (default 3) is also a reportable gain (<code>resolved</code> <code>"score gain, window support"</code>). On small
+chromosomes with a correct population phase the windowed LLR of a 2:1 gain stays below <code>gain_window_min</code> while the
+oriented term calls it clearly; score-called chromosome gains that are artefacts of the oriented term rarely have
+even this weak orientation-free support. Arms and tiles have no second tier. Passing
+rows are called, reportable gains (also rows whose best state was neutral, loss or CN-LOH); called gains in scope
+that pass neither tier are no longer reportable. A chromosome window gain with exactly one passing arm, whose other arm
+shows no gain, is reported at the arm's extent (<code><a href="window_gain_extent.html">window_gain_extent()</a></code>: the chromosome row stays called,
+not reportable; the run note counts them). Scores, thresholds, null cells and pools are not changed; chrX,
+depth-only rows and named events keep the score rule. The calls then carry <code>wg</code>, <code>wg_f</code>, <code>gate_z</code>, <code>gate_thr</code> and
+<code>config</code> (as with <code>loh_label = "z"</code>; a window gain is <code>3:0</code> when its LOH window term is above <code>win_min</code>, else the
+configuration of the best gain fraction), the scores <code>wg</code>, <code>wg_f</code> and <code>window_gain</code> (the rule's verdict, NA out of
+scope), <code>null_fit$gain_rule</code> records the rule and a run note counts the window gains by class and the score-based
+gains it switched off. The rule needs chromosome-scale phasing, and its recall is limited by the per-cell depth
+noise. <code>gain_rule = "auto"</code> (the default) applies the window rule when the features carry gain window columns
+computed on chromosome-scale orientation (<code>phasing</code> <code>orientation</code> <code>"chromosome"</code>, else the features' <code>orient</code>
+labels <code>"anchored"</code>; the condition under which <code>params$win_allelic = "auto"</code> computes the windowed term; without
+either record the columns suffice) and the score rule otherwise (block phasing, also with <code>win_allelic = TRUE</code>
+forced there, where the 1 Mb x phase-set units hold one or two molecules and the windowed term has little power;
+<code>win_allelic = FALSE</code>, features built with <code>win_f_gain</code> empty or by an earlier version), without a warning; a run note says which rule ran and why, and <code>null_fit$resolved_gain_rule</code>
+records <code>requested</code> ("auto"), the resolved <code>rule</code> and the <code>reason</code> (<code>null_fit$gain_rule</code> is there only when the
+window rule ran). <code>"window"</code> asked for explicitly falls back to the score rule with a run note and a warning.</p>
+<p>Results of earlier versions: <code>loh_label = "score"</code>, <code>gain_rule = "score"</code> and features built with
+<code>params$win_f_gain = numeric()</code> (yaml: <code>loh_label: "score"</code> and <code>gain_rule: "score"</code> in the <code>normal:</code> block,
+<code>win_f_gain: []</code>) give the calls, events, thresholds, null cells and scores of the version before these defaults.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

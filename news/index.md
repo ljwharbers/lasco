@@ -2,6 +2,79 @@
 
 ## scphasedcn (development version)
 
+- **Normal mode: depth-based LOH labels and a window gain rule are the
+  new defaults.** Upgrading changes the per-cell labels, gains and
+  events; scores, thresholds, null cells and pooled calls are unchanged,
+  and so is tumour mode.
+
+  - **LOH labels**
+    ([`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+    `loh_label = "z"`, `loh_label_q = 0.80`). Loss (1:0) and CN-LOH
+    (2:0) share their allelic rows and the normal state set has no
+    allele-specific gain, so complete LOH with raised depth was labelled
+    CN-LOH. Each called per-cell loss / CN-LOH row is now relabelled by
+    its depth z against the depth null: gain (`config` `3:0`) above the
+    larger of the gain midpoint and the null quantile, loss below the
+    mirrored bound, else CN-LOH. No call is added or removed. Rows
+    nested in a larger called LOH row of the cell take its label, unless
+    an arm or 50 Mb row’s own loss or gain label is decisive (z beyond
+    the 0.99 null quantile).
+  - **Window gain rule** (`gain_rule = "auto"`: on chromosome-scale
+    phasing; `win_f_gain`, `gain_window_q`, `gain_window_min`,
+    `gain_window_min2`). A per-cell gain row scored the bounded depth
+    LLR plus the oriented allele term, which phase switches pull to
+    balance over a large region and which allelic overdispersion of
+    small chromosomes inflates. A chromosome, arm, 50 Mb or 20 Mb row is
+    now a reportable gain when its depth z exceeds the larger of the
+    gain midpoint and the 0.99 null quantile and its windowed,
+    orientation-free allele LLR at the gain fractions 2/3, 3/4, 0.8
+    exceeds 15; a whole-chromosome gain called by the combined score
+    needs the same depth bound and a windowed LLR above 3 (5 is the
+    stricter setting). Arm and sub-arm gains are reportable per cell for
+    the first time; score-called gains that the rule does not confirm
+    are no longer reportable (`resolved` = `no window gain`). A
+    chromosome gain with one passing arm whose other arm shows no gain
+    is reported at arm level. On block phasing, or with features
+    computed by an earlier version, the score rule applies and a run
+    note says so.
+  - **How it was judged.** On a COLO829BL (lymphoblastoid) sample with
+    hybrid phasing, against 293 events of an independent caller that are
+    supported by raw depth and a phase-switch-tolerant allelic test: 160
+    are matched (same state, at least half of the event covered; 135
+    before; gains 24 of 61, before 2), and of the reportable autosomal
+    cell events 43 of 321 have no raw support (76 of 345 before). On a
+    normal thyroid sample (4,105 cells) the reportable cell events fall
+    from 131 to 40 (gains per null cell 0.0158 -\> 0.0033) at unchanged
+    loss / CN-LOH rates and null false-call rates. Samples without the
+    windowed term keep their gains and change only in labels. The
+    thresholds of both rules were chosen on this one sample and this one
+    windowed control, so these numbers are in-sample; they have not been
+    confirmed on a second data set.
+  - **Limits.** The depth bound uses the per-cell depth noise, so gains
+    in noisy or heavily rearranged cells are missed (about half of the
+    supported gains of the benchmark); a 2:1 gain of a small chromosome
+    with few votes can miss both tiers; nothing below 20 Mb is reported
+    per cell.
+  - New columns: calls `config`, `label_z_dn`, `label_z_up`, and with
+    the window rule `wg`, `wg_f`, `gate_z`, `gate_thr`; events `config`;
+    features `wag_f667`, `wag_f750`, `wag_f800`; `false_calls.tsv`
+    `n_window_gain`, `n_window_gain2`, `window_gain_per_1000`. The
+    result records the resolved rule (`null_fit$resolved_gain_rule`, a
+    comment in `params.yaml`).
+    [`event_fdr()`](https://ljwharbers.github.io/scphasedcn/reference/event_fdr.md)
+    gives window gains a model p-value (second-tier gains keep the
+    p-value of their score).
+    [`call_policy()`](https://ljwharbers.github.io/scphasedcn/reference/call_policy.md)
+    gains a trailing `gain_rule` argument. With the allelic mask the
+    gain window columns keep the window overdispersion of the unmasked
+    fit;
+    [`update_allelic_features()`](https://ljwharbers.github.io/scphasedcn/reference/update_allelic_features.md)
+    keeps the gain columns the features already have.
+  - To restore the results of the previous version exactly:
+    `win_f_gain: []` and, in the `normal:` block, `loh_label: "score"`
+    and `gain_rule: "score"` (in R: `params$win_f_gain = numeric()`,
+    `caller_args = list(loh_label = "score", gain_rule = "score")`).
+
 - **Tumour mode fits the clone baseline (ploidy) by default**
   ([`clone_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/clone_defaults.md)
   `ploidy = "fit"`). Up to now the median depth of every clone was taken

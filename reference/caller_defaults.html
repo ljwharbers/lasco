@@ -141,6 +141,13 @@ stops;</p></li>
 <li><p><code>win_size</code> window size of that term (1e6 bp): the phase is trusted only inside one window x phase set;</p></li>
 <li><p><code>win_f</code> fractions of the windowed term in addition to <code>1 - eps</code> (the loss / CN-LOH rows, always included); 0.98
 by default (= <code>1 - eps</code>); gain fractions are not specific at window level (<code><a href="win_f_grid.html">win_f_grid()</a></code>);</p></li>
+<li><p><code>win_f_gain</code> gain fractions of a separate windowed term (columns <code>wag_f&lt;fff&gt;</code>, <code><a href="win_gain_grid.html">win_gain_grid()</a></code>), used only by
+the per-cell window gain rule of normal mode (<code>caller_normal(gain_rule = "auto")</code>, the default, or <code>"window"</code>;
+<code><a href="resolve_window_gain.html">resolve_window_gain()</a></code>): <code>c(0.667, 0.75, 0.8)</code> by default, the fractions of 2:1, 3:1 and 4:1 (a value within
+0.0005 of the fraction <code>a / (a + b)</code> of a copy-number configuration a:b is taken as that exact fraction, so 0.667
+is 2/3), computed whenever the windowed term is (chromosome-scale phasing); empty (<code><a href="https://rdrr.io/r/base/numeric.html" class="external-link">numeric()</a></code>, yaml <code>[]</code>) = not
+computed, as in earlier versions (the gain rule <code>"auto"</code> then falls back to the score rule). Tumour mode
+(<code><a href="call_scn.html">call_scn()</a></code>) never computes them. The <code>wal_f&lt;fff&gt;</code> columns, the scores and the null-cell guard do not use it;</p></li>
 <li><p><code>win_bias_max</code>, <code>win_bias_min_n</code> windows whose haplotype fraction pooled over all cells is off 0.5 by more than
 <code>win_bias_max</code> (0.1) on at least <code>win_bias_min_n</code> (50) votes are left out (shared allelic bias);</p></li>
 <li><p><code>win_chrx</code> also score chrX with the windowed term (FALSE: female X-inactivation gives per-cell imbalance);</p></li>

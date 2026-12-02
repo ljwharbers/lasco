@@ -15,7 +15,9 @@ all inherited / confirmed rows in tumour mode), `pooled_calls.tsv`
 `call_scn(null_check = TRUE)`), tumour mode: `clones.tsv`,
 `assignments.tsv`, `clone_segments.tsv`, `clone_profiles.tsv.gz`,
 `reference_pool.txt`; `regions.tsv`; `result.rds` (the object without
-scores and features), `params.yaml`, `summary.tsv`
+scores and features), `params.yaml` (normal mode with
+`gain_rule: "auto"`: a comment on that line names the rule it resolved
+to, `null_fit$resolved_gain_rule`), `summary.tsv`
 ([`scphasedcn_summary()`](https://ljwharbers.github.io/scphasedcn/reference/scphasedcn_summary.md))
 and `NOTES.md`. Optional: `scores.tsv.gz`, `features.tsv.gz`,
 `session_info.txt`. The new files are first written into a temporary

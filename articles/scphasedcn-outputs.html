@@ -240,7 +240,12 @@ the clone)</td>
 threshold and <code>score &gt; max(thr, 0)</code>: a call needs both the
 threshold and a positive score, so a negative null threshold (possible
 in classes with many allele votes) never calls a row on which neutral is
-at least as likely; <code>thr</code> is the null quantile itself</td>
+at least as likely; <code>thr</code> is the null quantile itself.
+Exception: a window gain (the window gain rule, the default on
+chromosome-scale phasing, see <a href="#per-cell-gains-by-depth-and-the-windowed-allele-term-normal-mode">below</a>)
+is called because it passed that rule; its <code>score</code> /
+<code>thr</code> stay the combined score and its threshold, which it
+need not exceed</td>
 </tr>
 <tr class="odd">
 <td><code>level</code></td>
@@ -267,7 +272,19 @@ row (NA = unchanged): <code>no_depth</code> (a chromosome / event gain
 without depth support), <code>nested &lt;region&gt; &lt;state&gt;</code>
 (a gain explained by a stronger nested loss / CN-LOH),
 <code>replaces &lt;region&gt; gain</code> (the nested call made
-reportable in its place)</td>
+reportable in its place); with <code>loh_label: "z"</code> (the default)
+also <code>label &lt;old&gt; &gt; &lt;new&gt;</code> (an LOH row
+relabelled by depth, appended with <code>;</code> to an earlier text);
+with the window gain rule also <code>window gain</code>
+(<code>window gain (was &lt;state&gt;)</code> when the row was called as
+another state), <code>score gain, window support</code> (a chromosome
+gain of the combined score confirmed by the rule’s second tier),
+<code>no window gain</code> (a called gain that neither tier confirms:
+not reportable) and <code>extent &lt;arm&gt;</code> (a chromosome window
+gain, or a tile across the arm boundary, reported at an arm’s extent:
+not reportable); with <code>loh_label: "z"</code> also
+<code>label &lt;old&gt; &gt; &lt;new&gt; (nested in &lt;region&gt;)</code>
+(a label taken from a larger LOH row of the cell, see <a href="#loh-labels-normal-mode">LOH labels</a>)</td>
 </tr>
 <tr class="odd">
 <td>
@@ -280,22 +297,57 @@ the midpoint between neutral and the gain shift and the
 support when <code>gate_z &gt; gate_thr</code>. With the default
 <code>gain_gate: "dl"</code> the gate is the sign of the gain depth
 log-likelihood ratio (z above the midpoint) and these columns are
-absent</td>
+absent. With the window gain rule they hold the depth condition of that
+rule (at <code>gain_window_q</code>) on every row in its scope</td>
 </tr>
 <tr class="even">
+<td>
+<code>wg</code>, <code>wg_f</code>
+</td>
+<td>normal mode with the window gain rule
+(<code>gain_rule: "auto"</code>, the default, on features with the gain
+window columns, or <code>"window"</code>): on the rows in the rule’s
+scope, the windowed gain LLR (the largest over the gain fractions) and
+the fraction that gives it; NA on other rows, absent under the score
+rule</td>
+</tr>
+<tr class="odd">
+<td>
+<code>label_z_dn</code>, <code>label_z_up</code>
+</td>
+<td>normal mode with <code>loh_label: "z"</code> (the default): on the
+called per-cell loss / CN-LOH rows with allele votes, the depth bounds
+of their label (see <a href="#loh-labels-normal-mode">LOH labels</a>);
+NA on other rows, absent with <code>loh_label: "score"</code>
+</td>
+</tr>
+<tr class="even">
+<td><code>config</code></td>
+<td>normal mode with <code>loh_label: "z"</code> (the default) or the
+window gain rule: the nominal copy-number configuration of the label of
+a called per-cell row: <code>1:0</code> loss, <code>2:0</code> cnloh,
+<code>3:0</code> a gain relabelled from an LOH row or a window gain with
+complete LOH, <code>2:1</code> / <code>3:1</code> / <code>4:1</code> a
+window gain by its best gain fraction (2/3, 3/4, 0.8), <code>2:1</code>
+/ <code>3:1</code> (the gain row with the better allelic fit) another
+gain; NA on uncalled rows, pools and depth-only regions (male chrX /
+chrY). Events carry the <code>config</code> of their top region. Absent
+with <code>loh_label: "score"</code> under the score gain rule</td>
+</tr>
+<tr class="odd">
 <td>
 <code>z</code>, <code>f</code>, <code>n_hap</code>
 </td>
 <td>normal mode, cell rows: depth z, major-haplotype fraction and
 molecule votes of the cell in the region (not in tumour mode)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>stratum</code></td>
 <td>normal mode, cell rows: the cell’s depth stratum (clean fragments;
 <code>&lt;20k</code>, <code>20-50k</code>, <code>&gt;=50k</code>; not in
 tumour mode)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>
 <code>p</code>, <code>q</code>, <code>null_borrowed</code>
 </td>
@@ -305,7 +357,7 @@ false discovery rate, not a filter) and whether the row’s chromosome
 (chrX) or class has no null rows of its own (see below); NA on other
 rows</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>confident</code></td>
 <td>tumour mode: the cell’s clone assignment is confident</td>
 </tr>
@@ -313,12 +365,262 @@ rows</td>
 </table>
 </div>
 <div class="section level2">
+<h2 id="loh-labels-normal-mode">LOH labels (normal mode)<a class="anchor" aria-label="anchor" href="#loh-labels-normal-mode"></a>
+</h2>
+<p>In the normal state set, loss (1:0) and CN-LOH (2:0) are scored on
+the same near-complete-LOH allelic row, so with
+<code>loh_label: "score"</code> (the rule of earlier versions) the label
+of an LOH call is the sign of the loss depth term, and there is no
+allele-specific gain state: a region with complete LOH and clearly
+raised depth (3:0 or more) is reported as CN-LOH. By default
+(<code>loh_label: "z"</code>, a <code>normal:</code> key of the caller
+config, or <code>caller_normal(loh_label = )</code>), each called
+per-cell loss / CN-LOH row with allele votes is relabelled by its depth
+z against the depth null of its class and depth stratum
+(<code><a href="../reference/resolve_loh_label.html">resolve_loh_label()</a></code>):</p>
+<ul>
+<li>
+<code>gain</code> when z is above <code>label_z_up</code>, the
+larger of the midpoint between neutral and the gain shift and the
+<code>loh_label_q</code> (0.80) quantile of the depth null; its
+<code>config</code> is <code>3:0</code>, complete LOH with raised depth:
+three or more copies of one haplotype;</li>
+<li>
+<code>loss</code> when z is below <code>label_z_dn</code>, the
+smaller of the midpoint between neutral and the loss shift and the
+<code>1 - loh_label_q</code> quantile;</li>
+<li>
+<code>cnloh</code> otherwise.</li>
+</ul>
+<p>The step adds and removes no call: scores, thresholds,
+<code>called</code>, <code>reportable</code>, <code>p</code> and
+<code>q</code> stay as they are (a relabelled arm or 50 Mb gain stays
+reportable). Labels, events (grouped by label), the per-state false
+events and the expected false calls / events follow the new labels. It
+works per cell: pooled calls keep their labels, and depth-only regions
+(male chrX / chrY) and rows without votes are not relabelled. Up to
+<code>1 - loh_label_q</code> of true CN-LOH rows with null depth are
+labelled gain by chance, and as many loss (20 % each at the default
+0.80, fewer where the midpoint to the gain or loss shift is the larger
+bound); the default was chosen on real data. On the other side, a true
+loss whose z is not below <code>label_z_dn</code> (a cell with a large
+null spread, e.g. a highly aneuploid cell, or a weak depth contrast) is
+labelled CN-LOH. The run notes count the relabelled rows per
+direction.</p>
+<p>Each row is labelled on its own z, so the nested rows of one event
+could disagree: the z of a small region is noisier and, for regions
+picked for their allelic signal, biased upwards, so under a
+chromosome-wide CN-LOH some 20 Mb tiles would be labelled gain and one
+event reported as several. The last label step therefore lets nested
+rows inherit (<code><a href="../reference/inherit_loh_label.html">inherit_loh_label()</a></code>). The LOH family is the
+called per-cell rows of chromosomes, arms, 50 Mb and 20 Mb tiles whose
+label and <code>config</code> are <code>loss</code> 1:0,
+<code>cnloh</code> 2:0 or <code>gain</code> 3:0 (a relabelled LOH row,
+or a window gain with complete LOH). Per cell and chromosome, from the
+largest row down, a family row that lies within a larger called,
+reportable family row (nested as for the events: coordinates contained,
+a row without coordinates only in its chromosome) takes the label and
+<code>config</code> of the smallest such row, which was decided before
+it. The exception is a decisive sub-event: an arm or 50 Mb row whose own
+label is loss or gain and whose z passes the bound of that label at the
+stricter null quantile 0.99 (an arm loss within a chromosome-wide
+CN-LOH) keeps its label, and the tiles within it follow it. A 20 Mb row
+always inherits. <code>resolved</code> gets
+<code>label &lt;old&gt; &gt; &lt;new&gt; (nested in &lt;region&gt;)</code>;
+a row relabelled by its own z and changed back carries both texts.
+Scores, <code>called</code> and <code>reportable</code> stay as they
+are, so the events then carry one label per event. A run note counts the
+inherited labels and the decisive rows kept. Because the larger row
+decides, a chromosome labelled gain by chance (about
+<code>1 - loh_label_q</code> of null-depth CN-LOH chromosomes) passes
+that label to its arms and tiles: the event is one gain instead of a
+CN-LOH with some gain tiles.</p>
+</div>
+<div class="section level2">
+<h2 id="per-cell-gains-by-depth-and-the-windowed-allele-term-normal-mode">Per-cell gains by depth and the windowed allele term (normal
+mode)<a class="anchor" aria-label="anchor" href="#per-cell-gains-by-depth-and-the-windowed-allele-term-normal-mode"></a>
+</h2>
+<p>Under the score rule (<code>gain_rule: "score"</code>, the rule of
+earlier versions) a per-cell gain is a row whose best state is gain and
+whose combined score (depth plus the oriented allele term at f 2/3 or
+3/4) passes its threshold, and only chromosome gains are reportable per
+cell. On chromosome-scale phasing the switch errors of the population
+phase pull the oriented allele fraction of a large region towards 0.5,
+so a gain with clear depth support scores far below its threshold; and
+the bounded Student-t depth term falls again for large z. By default
+(<code>gain_rule: "auto"</code>, a <code>normal:</code> key of the
+caller config, or <code>caller_normal(gain_rule = )</code>) a run whose
+features carry the gain window columns (chromosome-scale phasing, below)
+uses the window rule instead (<code>gain_rule: "window"</code> asks for
+it explicitly): a per-cell row of a chromosome, arm, 50 Mb or 20 Mb tile
+(autosomal, with allele votes) is a reportable gain when both</p>
+<ul>
+<li>its depth z is above <code>gate_thr</code>, the larger of the
+midpoint between neutral and the gain shift and the
+<code>gain_window_q</code> (0.99) quantile of the depth null of its
+class and depth stratum, and</li>
+<li>its windowed gain LLR <code>wg</code> is above
+<code>gain_window_min</code> (15): the mirrored beta-binomial LLR of the
+1 Mb window x phase-set units, as for <code>wal_f980</code> below, at
+the gain fractions 2/3, 3/4 and 0.8 (columns <code>wag_f667</code>,
+<code>wag_f750</code>, <code>wag_f800</code> of the features), the
+largest of the three.</li>
+</ul>
+<p>No empirical threshold is involved. Such a row becomes a called,
+reportable gain whatever its best state was (neutral rows are added to
+the calls; complete LOH with raised depth, called CN-LOH, becomes a gain
+with <code>config</code> <code>3:0</code>).</p>
+<p>A second tier confirms whole-chromosome gains that the combined score
+calls. The windowed LLR sums one mirrored LLR per window; at f 2/3 each
+window carries little information, so a 2:1 gain of a small chromosome
+(20-30 Mb, a few hundred votes) reaches a <code>wg</code> of only a few
+units even when the oriented allele term, with a correct population
+phase, calls it clearly. Score-called chromosome gains on real data, on
+the other hand, are mostly artefacts of the oriented term: on a normal
+control few of those that pass the depth bound had any windowed support.
+A chromosome row is therefore also a reportable gain
+(<code>resolved</code> <code>score gain, window support</code>) when all
+of</p>
+<ul>
+<li>the combined score calls it a gain (best state gain, score above
+<code>max(thr, 0)</code>: the oriented allele term),</li>
+<li>its depth z is above the same <code>gate_thr</code>, and</li>
+<li>its <code>wg</code> is above <code>gain_window_min2</code> (3): weak
+orientation-free support, which an artefact of the oriented term mostly
+does not have.</li>
+</ul>
+<p>Two allelic witnesses (oriented and windowed) and the depth bound are
+needed; arms and tiles have no second tier (on real controls it would
+let many unsupported score calls through).
+<code>gain_window_min2: 15</code> (the value of
+<code>gain_window_min</code>) or <code>Inf</code> switches the tier off.
+A lower <code>gain_window_min2</code> recovers more small 2:1 chromosome
+gains when the population phase is right and admits more score-called
+gains without orientation-free support (the null windowed LLR of such
+rows exceeds 3 about four times as often as 5); 5 is the stricter
+setting. A second-tier gain has the <code>config</code> of a window gain
+(the fraction of its <code>wg</code>, or <code>3:0</code> by its LOH
+window term). A called gain in the rule’s scope that passes neither tier
+is no longer reportable (<code>resolved</code>
+<code>no window gain</code>). This replaces the reportable chromosome
+gains of the score rule and the depth gate of the nesting rule
+(<code>resolve_gains</code>, <code>gain_gate</code>) for them; with the
+window rule, arm, 50 Mb and 20 Mb gains are reportable per cell, through
+this rule only. chrX, depth-only rows and named events keep the score
+rule. Scores, thresholds, null cells and pools do not change.</p>
+<p>The gain fractions are a parameter of the features,
+<code>win_f_gain</code> (default <code>[0.667, 0.75, 0.8]</code>: a
+value within 0.0005 of the fraction <code>a / (a + b)</code> of a
+copy-number configuration is taken as that exact fraction, so these are
+2/3, 3/4 and 0.8). <code><a href="../reference/cell_features.html">cell_features()</a></code> computes their columns
+with the windowed allele term, i.e. on chromosome-scale phasing (tumour
+mode does not compute them). Without them (block phasing,
+<code>win_allelic: false</code>, <code>win_f_gain: []</code>, or
+precomputed features built by an earlier version)
+<code>gain_rule: "auto"</code> uses the score rule, without a warning;
+so it does when the features carry the columns but their orientation is
+not the chromosome-scale one (<code>win_allelic: true</code> forced on
+block phasing, where a 1 Mb x phase-set unit holds one or two molecules
+and the windowed term has almost no power). The orientation is the
+features’ phasing record (<code>orientation</code>
+<code>chromosome</code>, the condition under which
+<code>win_allelic: "auto"</code> computes the windowed term), else their
+<code>orient</code> labels (<code>anchored</code>). The run notes say
+which rule ran and why
+(<code>per-cell gain rule "window" (gain_rule "auto": ...)</code>), the
+result records it in <code>null_fit$resolved_gain_rule</code>
+(requested, resolved rule, reason), and <code>params.yaml</code> keeps
+the requested <code>"auto"</code> with the resolved rule as a comment on
+that line. <code>gain_rule: "window"</code> asked for explicitly falls
+back the same way, with a warning; with <code>win_f_gain: []</code>
+<code><a href="../reference/call_scn.html">call_scn()</a></code> then sets <code>[2/3, 0.75, 0.8]</code> itself
+when it builds the features.</p>
+<p>Under the null model of the windowed LLR,
+<code>P(W &gt; t) &lt;= exp(-t)</code> per fraction, so a null row
+passes with probability at most about
+<code>(1 - gain_window_q) x 3 x exp(-15)</code>;
+<code><a href="../reference/event_fdr.html">event_fdr()</a></code> gives a window gain the p-value
+<code>(1 - gain_window_q) x min(1, 3 exp(-wg))</code>, and the 20 Mb
+rows then count among the tested rows. A second-tier gain is a call of
+the combined score: it keeps the conformal p-value of its score. The
+model bound assumes independent votes inside a window, which mild
+allelic skews of normal cells at gain fractions can break, so the
+realised rate on the null rows is reported as well:
+<code>false_calls.tsv</code> <code>n_window_gain</code> (either tier; of
+them <code>n_window_gain2</code> of the second tier) and
+<code>window_gain_per_1000</code> per class and depth stratum,
+<code>summary.tsv</code>
+<code>false_calls | &lt;class&gt;|window_gain_per_1000</code>, and the
+gain rows of <code>expected_false.tsv</code>. The null cells are
+selected on the combined scores, so a cell with a real gain that the
+scores do not call can be a null cell, and its window gains then count
+in these rates: on such data they are upper bounds that include real
+gains. The run notes count the window gains by class, the second-tier
+chromosome gains, the score-based gains the rule switched off and the
+chromosome gains reported at arm level (below). A window gain keeps its
+combined <code>score</code> and <code>thr</code>, so its
+<code>score</code> (and that of an event whose top region it is) can be
+below <code>thr</code>, even negative.</p>
+<p>Extent: a gain of one arm also passes on the whole chromosome row,
+and the event (the largest called region) would extend over the
+chromosome. A chromosome window gain (of either tier) is therefore not
+reportable (it stays called; <code>resolved</code> gets
+<code>extent &lt;arm&gt;</code>,
+e.g. <code>window gain; extent chr2q</code>) when exactly one of its two
+arm rows passes the rule and the other arm shows no gain: its z is not
+above its own bound of the depth condition, (with
+<code>loh_label: "z"</code>) it was not labelled gain by its z as an LOH
+row, and no passing 50 Mb / 20 Mb window gain lies within it. The
+passing arm then reports the gain, and passing 50 Mb / 20 Mb tiles
+across the arm boundary (overlapping the arm, not within it) are
+switched off with the chromosome, so the gain is one event. When the
+other arm carries a depth gain but fails only the allele condition
+(e.g. few votes), or has no usable row (an acrocentric or ineligible p
+arm), the chromosome stays reportable. The step
+(<code><a href="../reference/window_gain_extent.html">window_gain_extent()</a></code>) runs after the LOH labels and before
+the label inheritance, which takes labels only from reportable rows and
+changes no <code>reportable</code> flag, so neither undoes the other. A
+chromosome reported at arm level has <code>p = 1</code> in
+<code><a href="../reference/event_fdr.html">event_fdr()</a></code>, as any row that is not reportable. The rule is
+not applied between an arm and its 50 Mb tiles, which are not aligned
+with the arms.</p>
+<p>Limits: the rule needs chromosome-scale phasing (without the windowed
+term there are no gain columns); its recall is limited by the per-cell
+depth noise (the depth condition) and, for 2:1 gains of a few tens of
+Mb, by the votes per window.</p>
+</div>
+<div class="section level2">
+<h2 id="results-of-earlier-versions-normal-mode">Results of earlier versions (normal mode)<a class="anchor" aria-label="anchor" href="#results-of-earlier-versions-normal-mode"></a>
+</h2>
+<p>The depth labels of LOH calls and the window gain rule are the
+defaults: on real data they recovered more events with independent
+support (raw depth, a phase-switch-tolerant allelic test) and reported
+fewer events without it, and on a normal control fewer per-cell events
+at unchanged loss / CN-LOH rates. Three options restore the per-cell
+calls of earlier versions: in a copy of <code>caller.yaml</code>
+(<code>--caller-config</code>) <code>win_f_gain: []</code> and, in its
+<code>normal:</code> block, <code>loh_label: "score"</code> and
+<code>gain_rule: "score"</code>; in R
+<code>params$win_f_gain = numeric()</code> and
+<code>caller_args = list(loh_label = "score", gain_rule = "score")</code>
+for <code><a href="../reference/call_scn.html">call_scn()</a></code> (or the two arguments of
+<code><a href="../reference/caller_normal.html">caller_normal()</a></code>). The calls, events, thresholds, null cells
+and scores are then those of the earlier version, without the
+<code>config</code>, <code>label_z_*</code>, <code>wg</code> /
+<code>wg_f</code> columns and the <code>wag_f*</code> feature columns.
+With precomputed features that carry the gain window columns,
+<code>loh_label: "score"</code> and <code>gain_rule: "score"</code> give
+the earlier calls (the columns are then not used; the scores keep them
+as extra columns).</p>
+</div>
+<div class="section level2">
 <h2 id="windowed-allele-term-normal-mode">Windowed allele term (normal mode)<a class="anchor" aria-label="anchor" href="#windowed-allele-term-normal-mode"></a>
 </h2>
 <p>With chromosome-scale (hybrid) phasing, <code><a href="../reference/cell_features.html">cell_features()</a></code>
-adds two columns to the features (<code>features.tsv.gz</code>, and the
-scores in <code>scores.tsv.gz</code>), on the autosomal regions that
-have allele votes:</p>
+adds five columns (two with <code>win_f_gain: []</code>) to the features
+(<code>features.tsv.gz</code>, and the scores in
+<code>scores.tsv.gz</code>), on the autosomal regions that have allele
+votes:</p>
 <table class="table">
 <colgroup>
 <col width="50%">
@@ -342,6 +644,17 @@ region is strongly negative; 0 = no unit with two or more votes</td>
 <tr class="even">
 <td><code>n_win</code></td>
 <td>units with at least two votes</td>
+</tr>
+<tr class="odd">
+<td>
+<code>wag_f667</code>, <code>wag_f750</code>,
+<code>wag_f800</code>
+</td>
+<td>with <code>win_f_gain</code> (the default; none with
+<code>win_f_gain: []</code>), for the window gain rule: the same
+windowed LLR at the gain fractions 2/3, 3/4 and 0.8, from the same
+units, overdispersion and masked windows; the scores and the null-cell
+guard do not use them</td>
 </tr>
 </tbody>
 </table>
@@ -374,11 +687,11 @@ term.</p>
 <p>Normal mode calls a cell-region when its score exceeds the 1 / 1,000
 quantile of the null rows of its class and depth stratum
 (<code>null_q</code>). The budget is per cell-region, and a cell has
-about a hundred reportable rows (chromosomes, arms, 50 Mb tiles), so
-among thousands of cells a run carries a predictable number of false
-per-cell events. <code><a href="../reference/event_fdr.html">event_fdr()</a></code> (run by
-<code><a href="../reference/call_scn.html">call_scn()</a></code>) makes that number visible; it changes no call,
-threshold or score.</p>
+about a hundred reportable rows (chromosomes, arms, 50 Mb tiles; with
+the window gain rule also 20 Mb gains), so among thousands of cells a
+run carries a predictable number of false per-cell events.
+<code><a href="../reference/event_fdr.html">event_fdr()</a></code> (run by <code><a href="../reference/call_scn.html">call_scn()</a></code>) makes that
+number visible; it changes no call, threshold or score.</p>
 <p><strong>Expected false calls and events</strong>
 (<code>expected_false.tsv</code>, one row per class x state x chromosome
 group):</p>
@@ -473,11 +786,12 @@ group), <code>events | expected_false_cell_event_fraction</code>,
 <code>calls | expected_false_reportable_cell_calls</code>.</p>
 <p><strong>p- and q-values.</strong> For every tested per-cell row
 (classes reportable per cell, plus 20 Mb rows promoted by the nesting
-rule) <code>p</code> compares the score of a <em>reportable</em> call
-(the score when the row would be reportable if called, else minus
-infinity) with the same statistic on the null rows of the row’s
-threshold group, in the cross-validation folds its threshold was trained
-on: <code>p = (1 + #{null &gt;= score}) / (n + 1)</code> (a conformal
+rule, and with the window gain rule the 20 Mb rows) <code>p</code>
+compares the score of a <em>reportable</em> call (the score when the row
+would be reportable if called, else minus infinity) with the same
+statistic on the null rows of the row’s threshold group, in the
+cross-validation folds its threshold was trained on:
+<code>p = (1 + #{null &gt;= score}) / (n + 1)</code> (a conformal
 p-value). A named <code>event</code> region borrows the thresholds of
 its <code>sd_class</code>, and its rows are compared with the same null
 rows (those of the sd_class group and folds), scored as event rows would
@@ -715,8 +1029,9 @@ looks like a doublet of two clones (<code>doublet_like</code>,
 </tr>
 <tr class="even">
 <td><code>null_fit</code></td>
-<td>depth t parameters, rho, the null cells and how they were
-selected</td>
+<td>depth t parameters, rho, the null cells and how they were selected,
+the LOH label and gain rules as applied (<code>loh_label</code>,
+<code>gain_rule</code>, <code>resolved_gain_rule</code>)</td>
 <td>depth t parameters, rho, reference pool, clone discovery
 details</td>
 </tr>
@@ -758,8 +1073,17 @@ autosomal 5 Mb tile on their votes (<code><a href="../reference/allelic_noisy_ti
 and leaves the votes of the masked tiles out of the allele features
 before calling (depth is untouched). The two rules can be used alone or
 together (the union is masked); the run notes give the number of tiles
-each rule masked. <code>null_fit$allelic_mask</code> holds the per-tile
-table:</p>
+each rule masked. The windowed allele term is recomputed without the
+masked votes: its LOH columns (<code>wal_f*</code>) with the window
+overdispersion refitted on the remaining votes, its gain columns
+(<code>wag_f*</code>) with the overdispersion of the unmasked fit.
+<code>gain_window_min</code> and <code>gain_window_min2</code> are
+absolute LLR cuts on the scale of that unmasked fit, and the mask must
+not rescale them: the gain columns, and so the window gain verdicts, of
+chromosomes without a masked tile are those of the run without the mask.
+(Features without a record of their window overdispersion fall back to
+the refitted one, with a note.) <code>null_fit$allelic_mask</code> holds
+the per-tile table:</p>
 <table class="table">
 <colgroup>
 <col width="50%">

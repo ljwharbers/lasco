@@ -89,7 +89,7 @@ lazy_cached("sim_norm_m", function() simulate_scn(
   genome = sim_genome(c(chr1 = 60e6, chr2 = 40e6, chr8 = 30e6, chr21 = 20e6, chr22 = 20e6, chrX = 40e6, chrY = 20e6)),
   cell_types = c(epi = 0.4, fib = 0.35, imm = 0.25),
   depth = c(meanlog = log(15000), sdlog = 0.35), events = sim_norm_m_events(), private_frac = 0.05,
-  multiplet_rate = 0.05, phase_block_mean = 1e9, switch_rate = 2e-6, block_flip_prob = 0, seed = 105))
+  multiplet_rate = 0.05, phase_block_mean = 1e9, switch_rate = 2e-6, block_flip_prob = 0, seed = 1))
 
 # Clone truth of the tumour simulation: `type` = the cell type (clone) that carries the event. The
 # simulator applies one event row to one cell type, so the trunk event (chr8 distal 3:1 in both clones)

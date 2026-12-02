@@ -237,7 +237,8 @@ warn_once = function() {
 # Validation of the numeric caller parameters (type, length, range), called by the entry points after fill_params()
 # (call_scn(), cell_features(), caller_normal(), select_null_cells(), pooled_thresholds(), null_selection_check()).
 # Stops naming the parameter, what it means and the value given; returns `params` invisibly. Keys a list lacks are not
-# checked, and `strata_labels`, `win_min`, `win_size`, `win_f_gain` may be NULL (generated labels; the code's defaults). The string
+# checked, and `strata_labels`, `win_min`, `win_size`, `win_f_gain` may be NULL (generated labels; the code's defaults). The
+# logical options of the one-copy model (haploid_model, haploid_thr, haploid_scale) must be TRUE or FALSE. The string
 # options (calib, calib_rho, pool_events, states_normal, win_score, win_allelic, gc_method) keep their own checks where
 # they are read.
 check_params = function(params, where = "caller") {
@@ -288,6 +289,14 @@ check_params = function(params, where = "caller") {
   rule("tile_sizes", function(v) is.numeric(v) && (!length(v) || (!is.null(names(v)) && all(names(v) %in% tiles) &&
                                                                     !anyDuplicated(names(v)) && all(is.finite(v) & v > 0))),
        sprintf("tile sizes (bp, > 0) named by tile class (%s)", paste(tiles, collapse = ", ")))
+  # the one-copy model of the male sex chromosomes (normal mode, opt-in)
+  flag = function(v) is.logical(v) && length(v) == 1L && !is.na(v)
+  rule("haploid_model", flag, "TRUE or FALSE: the opt-in one-copy model of male chrX / chrY in normal mode (FALSE)")
+  rule("haploid_shifts", function(v) is.numeric(v) && all(c("loss", "gain") %in% names(v)) && all(is.finite(v[c("loss", "gain")])) &&
+         v[["loss"]] < 0 && v[["gain"]] > 0,
+       "a numeric vector named loss and gain with loss < 0 < gain: the log2 depth shifts of a one-copy region (loss -6.16, gain 0.98)")
+  rule("haploid_thr", flag, "TRUE or FALSE: one-copy thresholds from the autosomal null rows scored depth-only (TRUE)")
+  rule("haploid_scale", flag, "TRUE or FALSE: one-copy rows scored on the autosomal null scale (TRUE)")
   invisible(params)
 }
 

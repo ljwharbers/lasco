@@ -544,6 +544,19 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
     if (mode == "tumour" && gm_f != gm_p)
       warning(sprintf("call_scn: the features were built with gc_method \"%s\"; gc_method \"%s\" needs features recomputed by cell_features()",
                       gm_f, gm_p), call. = FALSE)
+    # the one-copy model (normal mode) is partly a feature option (chrY bins, `ploidy`): features built with it scored
+    # without it put two-copy states on one-copy rows, features built without it have no one-copy rows to score
+    if (mode == "normal") {
+      f_hap = "ploidy" %in% names(features$long) && any(features$long$ploidy %in% 1)
+      f_male = "allelic_ok" %in% names(features$regions) && any(features$regions$allelic_ok %in% FALSE)
+      if (f_hap && !isTRUE(params$haploid_model))
+        warning(paste("call_scn: the features were built with haploid_model (one-copy rows, `ploidy` 1); without it their male",
+                      "chrX / chrY rows are scored with the two-copy states: set params$haploid_model or recompute the features"),
+                call. = FALSE)
+      if (!f_hap && f_male && isTRUE(params$haploid_model))
+        warning(paste("call_scn: the features were built without haploid_model (no `ploidy` column, no chrY bins); the one-copy",
+                      "model needs features recomputed by cell_features() with it"), call. = FALSE)
+    }
     # arguments of the feature step that precomputed features make unused
     dots = names(Filter(Negate(is.null), list(...)))
     cm_unused = if (is.null(cm)) character() else setdiff(names(cm), c("cell", if (mode == "normal") "cell_type"))

@@ -120,6 +120,22 @@ reference for events shared by a clone, and it does not need the
 population phase: the junction flips of statistical phasing (below)
 would only add switch errors that the clone orientation has to undo.
 
+A hybrid extraction can still be used for tumour mode: the caller
+parameter `phase_span` (default `"auto"`) cuts the phase sets of every
+chromosome with chromosome-scale phasing into 100 kb chunks before
+tumour mode orients them, so the population phase is trusted over at
+most that length, as the read-backed blocks would be. Chromosomes still
+in blocks (e.g. chrX left in blocks) and block-phased extractions are
+not changed. The run notes name the capped chromosomes and the phasing
+regime before and after the cap. A number sets the span and caps every
+chromosome (`phase_span: 200000` in the caller yaml,
+`--phase-span 200000` of `call_scn.R`; 2e5 also works); `"off"`
+(`--phase-span off`) switches the cap off and gives the uncapped results
+of earlier versions, in which clone discovery on a hybrid phase usually
+collapses. The cap recovers what the read-backed blocks give, not more,
+and the right span depends on the switch-error rate of the population
+phase.
+
 Limits:
 
 - Statistical phasing flips a fraction of the block junctions (switch

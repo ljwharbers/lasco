@@ -32,7 +32,13 @@ Builds, for a set of cells, the data behind
   (`"pseudobulk"`); `"none"` keeps the phased haplotypes as they are
   (meaningful with chromosome-wide phasing). `"auto"`: `"clone"` in
   tumour mode, `"none"` in normal mode with chromosome-wide phasing,
-  else `"pseudobulk"`.
+  else `"pseudobulk"`. With a phase-set cap (`phase_span`: by default
+  the one the tumour-mode run applied, `feature_info$phase_span` of the
+  result, on the chromosomes it capped) the phase sets of the votes are
+  first cut into chunks of that length
+  ([`cap_phase_span()`](https://ljwharbers.github.io/scphasedcn/reference/cap_phase_span.md))
+  for the `clone` / `pseudobulk` orientation, as the caller oriented
+  them; `"none"` is not affected.
 
 - `fit`: the fitted segments of each cell. Tumour mode: the segments of
   the cell's clone, with `source` `confirmed` (a reportable call with
@@ -70,7 +76,8 @@ cell_tracks(
   cells = NULL,
   agg = 5e+06,
   orient = c("auto", "clone", "pseudobulk", "none"),
-  min_ref = 30
+  min_ref = 30,
+  phase_span = NULL
 )
 ```
 
@@ -105,9 +112,17 @@ cell_tracks(
 
   minimal reference pool size to reference the depth to the pool
 
+- phase_span:
+
+  phase-set cap of the oriented BAF (bp): NULL = the span the result's
+  run applied, on the chromosomes it applied it to (none for a result
+  without one), a number overrides it on every chromosome, `Inf` = no
+  cap
+
 ## Value
 
 list of data.tables `depth` (cell, chrom, start, end, size, log2), `baf`
 (cell, chrom, start, end, nA, n_hap, baf, se), `fit` (cell, clone,
 chrom, start, end, state, cn, label, source, ploidy, base, log2_exp,
-f_exp), `meta` and `genome`; attributes `orient` and `mode`
+f_exp), `meta` and `genome`; attributes `orient` and `mode`, and
+`phase_span` when the BAF used a cap

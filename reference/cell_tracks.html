@@ -14,7 +14,10 @@ baf: per cell and agg window the oriented haplotype-A fraction nA / (nA + nB) of
 Phase blocks are oriented with orient_blocks() (ties dropped) by a leave-one-out pseudobulk: of the cell's
 clone (orient = &quot;clone&quot;, the confirmation's orientation) or of all cells (&quot;pseudobulk&quot;); &quot;none&quot; keeps
 the phased haplotypes as they are (meaningful with chromosome-wide phasing). &quot;auto&quot;: &quot;clone&quot; in tumour mode,
-&quot;none&quot; in normal mode with chromosome-wide phasing, else &quot;pseudobulk&quot;.
+&quot;none&quot; in normal mode with chromosome-wide phasing, else &quot;pseudobulk&quot;. With a phase-set cap (phase_span:
+by default the one the tumour-mode run applied, feature_info$phase_span of the result, on the chromosomes it
+capped) the phase sets of the votes are first cut into chunks of that length (cap_phase_span()) for the
+clone / pseudobulk orientation, as the caller oriented them; &quot;none&quot; is not affected.
 fit: the fitted segments of each cell. Tumour mode: the segments of the cell's clone, with source
 confirmed (a reportable call with source confirmed: one of the cell's events in the result's events),
 inherited (a reportable call with source inherited: the clone's segment carried to the cell without its own
@@ -44,7 +47,10 @@ baf: per cell and agg window the oriented haplotype-A fraction nA / (nA + nB) of
 Phase blocks are oriented with orient_blocks() (ties dropped) by a leave-one-out pseudobulk: of the cell's
 clone (orient = &quot;clone&quot;, the confirmation's orientation) or of all cells (&quot;pseudobulk&quot;); &quot;none&quot; keeps
 the phased haplotypes as they are (meaningful with chromosome-wide phasing). &quot;auto&quot;: &quot;clone&quot; in tumour mode,
-&quot;none&quot; in normal mode with chromosome-wide phasing, else &quot;pseudobulk&quot;.
+&quot;none&quot; in normal mode with chromosome-wide phasing, else &quot;pseudobulk&quot;. With a phase-set cap (phase_span:
+by default the one the tumour-mode run applied, feature_info$phase_span of the result, on the chromosomes it
+capped) the phase sets of the votes are first cut into chunks of that length (cap_phase_span()) for the
+clone / pseudobulk orientation, as the caller oriented them; &quot;none&quot; is not affected.
 fit: the fitted segments of each cell. Tumour mode: the segments of the cell's clone, with source
 confirmed (a reportable call with source confirmed: one of the cell's events in the result's events),
 inherited (a reportable call with source inherited: the clone's segment carried to the cell without its own
@@ -114,7 +120,10 @@ states), <code>base</code> is scaled by B / 2 for the cell's clone (NA or no col
 Phase blocks are oriented with <code><a href="orient_blocks.html">orient_blocks()</a></code> (ties dropped) by a leave-one-out pseudobulk: of the cell's
 clone (<code>orient = "clone"</code>, the confirmation's orientation) or of all cells (<code>"pseudobulk"</code>); <code>"none"</code> keeps
 the phased haplotypes as they are (meaningful with chromosome-wide phasing). <code>"auto"</code>: <code>"clone"</code> in tumour mode,
-<code>"none"</code> in normal mode with chromosome-wide phasing, else <code>"pseudobulk"</code>.</p></li>
+<code>"none"</code> in normal mode with chromosome-wide phasing, else <code>"pseudobulk"</code>. With a phase-set cap (<code>phase_span</code>:
+by default the one the tumour-mode run applied, <code>feature_info$phase_span</code> of the result, on the chromosomes it
+capped) the phase sets of the votes are first cut into chunks of that length (<code><a href="cap_phase_span.html">cap_phase_span()</a></code>) for the
+<code>clone</code> / <code>pseudobulk</code> orientation, as the caller oriented them; <code>"none"</code> is not affected.</p></li>
 <li><p><code>fit</code>: the fitted segments of each cell. Tumour mode: the segments of the cell's clone, with <code>source</code>
 <code>confirmed</code> (a reportable call with <code>source</code> confirmed: one of the cell's events in the result's <code>events</code>),
 <code>inherited</code> (a reportable call with <code>source</code> inherited: the clone's segment carried to the cell without its own
@@ -138,7 +147,8 @@ result without that column is treated as diploid throughout.</p></li>
 <span>  cells <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  agg <span class="op">=</span> <span class="fl">5e+06</span>,</span>
 <span>  orient <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"auto"</span>, <span class="st">"clone"</span>, <span class="st">"pseudobulk"</span>, <span class="st">"none"</span><span class="op">)</span>,</span>
-<span>  min_ref <span class="op">=</span> <span class="fl">30</span></span>
+<span>  min_ref <span class="op">=</span> <span class="fl">30</span>,</span>
+<span>  phase_span <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -169,12 +179,18 @@ result without that column is treated as diploid throughout.</p></li>
 <dt id="arg-min-ref">min_ref<a class="anchor" aria-label="anchor" href="#arg-min-ref"></a></dt>
 <dd><p>minimal reference pool size to reference the depth to the pool</p></dd>
 
+
+<dt id="arg-phase-span">phase_span<a class="anchor" aria-label="anchor" href="#arg-phase-span"></a></dt>
+<dd><p>phase-set cap of the oriented BAF (bp): NULL = the span the result's run applied, on the
+chromosomes it applied it to (none for a result without one), a number overrides it on every chromosome, <code>Inf</code> =
+no cap</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>list of data.tables <code>depth</code> (cell, chrom, start, end, size, log2), <code>baf</code> (cell, chrom, start, end, nA,
 n_hap, baf, se), <code>fit</code> (cell, clone, chrom, start, end, state, cn, label, source, ploidy, base, log2_exp,
-f_exp), <code>meta</code> and <code>genome</code>; attributes <code>orient</code> and <code>mode</code></p>
+f_exp), <code>meta</code> and <code>genome</code>; attributes <code>orient</code> and <code>mode</code>, and <code>phase_span</code> when the BAF used a cap</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

@@ -214,7 +214,9 @@ chromosome-scale phasing (read-based blocks, oriented per clone, are preferable 
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p><code>scphasedcn</code> with <code>features</code> (the long table), <code>feature_info</code> (path, cells, phasing, phasing_chrom (the
-per-chromosome phasing regimes, <code><a href="phasing_by_chrom.html">phasing_by_chrom()</a></code>), notes), <code>scores</code>
+per-chromosome phasing regimes, <code><a href="phasing_by_chrom.html">phasing_by_chrom()</a></code>), notes; tumour mode with a phase-set cap: <code>phase_span</code>, a
+list of the span, the value asked for (<code>requested</code>: <code>"auto"</code> or the number), the capped chromosomes (<code>chroms</code>; NULL
+= all) and the regime and orientation before and after the cap, which <code><a href="cell_tracks.html">cell_tracks()</a></code> reads), <code>scores</code>
 (normal, <code>keep_scores</code>), <code>thresholds</code>, <code>calls</code>, <code>events</code>, <code>pools</code>, <code>null_fit</code>, <code>false_calls</code> (normal:
 <code><a href="null_false_calls.html">null_false_calls()</a></code>), normal mode: <code>p</code>, <code>q</code>, <code>null_borrowed</code> on the per-cell calls and <code>null_cell</code>, <code>p</code>, <code>q</code>,
 <code>null_borrowed</code> on the events (<code><a href="event_fdr.html">event_fdr()</a></code>; <code>q</code> is descriptive: not a false discovery rate, not a filter),
@@ -222,6 +224,25 @@ per-chromosome phasing regimes, <code><a href="phasing_by_chrom.html">phasing_by
 components (tumour), <code>params</code> (the caller parameters plus the
 arguments used: <code>normal</code> = every <code><a href="caller_normal.html">caller_normal()</a></code> argument of the run, <code>tumour</code> = the full tumour options) and
 <code>notes</code> (run time, host, inputs, git revision)</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>Tumour mode caps the phase sets (<code>params$phase_span</code>, <code><a href="caller_defaults.html">caller_defaults()</a></code>): by default (<code>"auto"</code>) the phase sets of the
+chromosomes whose own phasing regime is chromosome-scale (<code><a href="phasing_by_chrom.html">phasing_by_chrom()</a></code> of the features, computed from the
+votes for features of an earlier version without it) are cut into 1e5 bp chunks (<code><a href="cap_phase_span.html">cap_phase_span()</a></code>); block-phased
+chromosomes keep their phase sets, and a run on block-phased input is exactly the run without a cap (no run note).
+A number caps every chromosome at that span; <code>"off"</code>, NULL or <code>Inf</code> switch the cap off. With a cap, the phasing
+regime, the allele features of the long table (oriented as <code><a href="cell_features.html">cell_features()</a></code> orients such votes: leave-one-out by
+the pseudobulk of the run's <code>groups</code> when the capped votes are block-phased, so a hybrid phase is re-oriented per
+clone; the windowed allele term only where <code><a href="cell_features.html">cell_features()</a></code> would compute it) and every later step (input null,
+clone discovery, merge / split tests, clone profiles and states, assignment, per-cell confirmation) use the capped
+phase sets. This applies to computed and precomputed <code>features</code> alike (with precomputed features, <code>groups</code> is used
+for this re-orientation, and the orientation is the one the features record, or <code>auto</code> when that is what <code>auto</code>
+gives for their regime); the features object given is not changed and the capped votes are not stored. The cap is
+for a chromosome-scale (hybrid) phase in tumour mode, whose population phase has switch errors that make clone
+discovery collapse; see <code><a href="../articles/scphasedcn-inputs.html">vignette("scphasedcn-inputs")</a></code>. The run notes give the span, the chromosomes (with
+<code>"auto"</code>) and the regime before and after the cap; normal mode ignores <code>phase_span</code> (an explicit number with a run
+note).</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

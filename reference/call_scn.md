@@ -241,7 +241,12 @@ call_scn(
 `scphasedcn` with `features` (the long table), `feature_info` (path,
 cells, phasing, phasing_chrom (the per-chromosome phasing regimes,
 [`phasing_by_chrom()`](https://ljwharbers.github.io/scphasedcn/reference/phasing_by_chrom.md)),
-notes), `scores` (normal, `keep_scores`), `thresholds`, `calls`,
+notes; tumour mode with a phase-set cap: `phase_span`, a list of the
+span, the value asked for (`requested`: `"auto"` or the number), the
+capped chromosomes (`chroms`; NULL = all) and the regime and orientation
+before and after the cap, which
+[`cell_tracks()`](https://ljwharbers.github.io/scphasedcn/reference/cell_tracks.md)
+reads), `scores` (normal, `keep_scores`), `thresholds`, `calls`,
 `events`, `pools`, `null_fit`, `false_calls` (normal:
 [`null_false_calls()`](https://ljwharbers.github.io/scphasedcn/reference/null_false_calls.md)),
 normal mode: `p`, `q`, `null_borrowed` on the per-cell calls and
@@ -258,3 +263,38 @@ every
 [`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
 argument of the run, `tumour` = the full tumour options) and `notes`
 (run time, host, inputs, git revision)
+
+## Details
+
+Tumour mode caps the phase sets (`params$phase_span`,
+[`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)):
+by default (`"auto"`) the phase sets of the chromosomes whose own
+phasing regime is chromosome-scale
+([`phasing_by_chrom()`](https://ljwharbers.github.io/scphasedcn/reference/phasing_by_chrom.md)
+of the features, computed from the votes for features of an earlier
+version without it) are cut into 1e5 bp chunks
+([`cap_phase_span()`](https://ljwharbers.github.io/scphasedcn/reference/cap_phase_span.md));
+block-phased chromosomes keep their phase sets, and a run on
+block-phased input is exactly the run without a cap (no run note). A
+number caps every chromosome at that span; `"off"`, NULL or `Inf` switch
+the cap off. With a cap, the phasing regime, the allele features of the
+long table (oriented as
+[`cell_features()`](https://ljwharbers.github.io/scphasedcn/reference/cell_features.md)
+orients such votes: leave-one-out by the pseudobulk of the run's
+`groups` when the capped votes are block-phased, so a hybrid phase is
+re-oriented per clone; the windowed allele term only where
+[`cell_features()`](https://ljwharbers.github.io/scphasedcn/reference/cell_features.md)
+would compute it) and every later step (input null, clone discovery,
+merge / split tests, clone profiles and states, assignment, per-cell
+confirmation) use the capped phase sets. This applies to computed and
+precomputed `features` alike (with precomputed features, `groups` is
+used for this re-orientation, and the orientation is the one the
+features record, or `auto` when that is what `auto` gives for their
+regime); the features object given is not changed and the capped votes
+are not stored. The cap is for a chromosome-scale (hybrid) phase in
+tumour mode, whose population phase has switch errors that make clone
+discovery collapse; see
+[`vignette("scphasedcn-inputs")`](https://ljwharbers.github.io/scphasedcn/articles/scphasedcn-inputs.md).
+The run notes give the span, the chromosomes (with `"auto"`) and the
+regime before and after the cap; normal mode ignores `phase_span` (an
+explicit number with a run note).

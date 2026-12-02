@@ -251,7 +251,31 @@ named list:
   ([`select_null_cells()`](https://ljwharbers.github.io/scphasedcn/reference/select_null_cells.md)):
   cells with a windowed allele LLR above the `exp(-t)` bound at the
   selection quantile on a chromosome or arm row are never null cells
-  (TRUE).
+  (TRUE);
+
+- `phase_span` tumour mode: cap on the length of the phase sets.
+  [`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md)
+  in tumour mode replaces each phase set of the capped chromosomes by
+  its chunks of that length
+  ([`cap_phase_span()`](https://ljwharbers.github.io/scphasedcn/reference/cap_phase_span.md))
+  before the phasing regime is detected and the allele features are
+  oriented, so that the phase of a chromosome-scale (hybrid) phase set
+  is trusted over at most that length: its population phase has switch
+  errors, which a chromosome-wide orientation turns into a loss of
+  allelic signal and clone discovery into one clone. Values: `"auto"`
+  (the default) caps at 1e5 bp (about the size of read-backed blocks)
+  the chromosomes whose own phasing regime is chromosome-scale
+  ([`phasing_by_chrom()`](https://ljwharbers.github.io/scphasedcn/reference/phasing_by_chrom.md):
+  at most 2 phase sets hold 90 % of the chromosome's votes) and leaves
+  block-phased chromosomes as they are, so block-phased input is not
+  changed; a chromosome with so few votes that at most 2 phase sets hold
+  90 % of them counts as chromosome-scale and is capped too. One
+  positive number caps every chromosome at that span (bp). `"off"`,
+  `NULL` or `Inf`: no cap (the behaviour before the parameter; `"off"`
+  is the yaml and command-line form, since a yaml `null` keeps the
+  default, and a list without the key, e.g. after
+  `params$phase_span = NULL`, is filled with the default `"auto"`).
+  Normal mode ignores it (an explicit number gives a run note).
 
 The guard bound (about 9.2) is below `win_min` (15), so the windowed
 term never raises a selected null cell's chromosome or arm row: the

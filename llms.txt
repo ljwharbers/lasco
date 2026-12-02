@@ -259,6 +259,8 @@ Per-cell, per-region depth and allele features
   : Phasing regime of a votes table
 - [`phasing_by_chrom()`](https://ljwharbers.github.io/scphasedcn/reference/phasing_by_chrom.md)
   : Phasing regime per chromosome
+- [`cap_phase_span()`](https://ljwharbers.github.io/scphasedcn/reference/cap_phase_span.md)
+  : Cap the length of the phase sets of molecule votes
 - [`feature_windows()`](https://ljwharbers.github.io/scphasedcn/reference/feature_windows.md)
   : 1 Mb window depth of a precomputed features object
 - [`regions_from_features()`](https://ljwharbers.github.io/scphasedcn/reference/regions_from_features.md)

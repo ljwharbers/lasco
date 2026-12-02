@@ -2066,3 +2066,38 @@ test_that("haploid_z_scale: robust null spread of one-copy rows vs the autosomes
   expect_equal(a[chrom == "chrX", dl_gain], b[chrom == "chrX", dl_gain])
   expect_identical(a[chrom != "chrX", s_comb], b[chrom != "chrX", s_comb])
 })
+
+test_that("depth_null_bounds: one-copy rows use their one-copy shifts on z / z_scale only with haploid_model", {
+  rows = data.table(cell = c("a", "b", "c"), region = "r", class = "chrom", stratum = "<20k", z = c(2, -30, 1.5),
+                    sd_null = c(0.2, 0.3, 0.1), e = c(400, 50, 800), ploidy = c(2L, 1L, 1L), z_scale = c(NA, 1.5, 2))
+  tp = data.table(class = "chrom", stratum = "<20k", t_m = 0.1, t_s = 1.1, t_df = 6)
+  p0 = caller_defaults()
+  p1 = modifyList(p0, list(haploid_model = TRUE))
+  b0 = depth_null_bounds(rows, NULL, 0.95, tp, p0)
+  # off: the ploidy column is ignored (the two-copy bounds of every row, as without the column)
+  expect_identical(b0, depth_null_bounds(rows[, !c("ploidy", "e", "z_scale")], NULL, 0.95, tp, p0))
+  b1 = depth_null_bounds(rows, NULL, 0.95, tp, p1)
+  expect_identical(b1$z[1], b0$z[1]); expect_identical(b1$up[1], b0$up[1]); expect_identical(b1$dn[1], b0$dn[1])
+  # on: z / z_scale and the per-row one-copy shifts over pmax(sd_null, sd_floor) x z_scale, as score_cells() scores them
+  k = c(1.5, 2); sdp = pmax(rows$sd_null[2:3], p1$sd_floor) * k
+  mg = one_copy_shift(p1$haploid_shifts[["gain"]], rows$e[2:3]) / sdp
+  ml = one_copy_shift(p1$haploid_shifts[["loss"]], rows$e[2:3]) / sdp
+  qq = 0.1 + 1.1 * qt(0.95, 6)
+  expect_equal(b1$z[2:3], rows$z[2:3] / k)
+  expect_equal(b1$up[2:3], pmax(0.1 + mg / 2, qq))
+  expect_equal(b1$dn[2:3], pmin(0.1 + ml / 2, 0.1 - 1.1 * qt(0.95, 6)))
+  # one_copy_shift: the shift itself without an expected count, 0 at e = 0 (pseudocount only), towards it with e
+  expect_equal(one_copy_shift(-6.16, c(NA, 0, 100)), c(-6.16, 0, log2((2^-6.16 * 100 + 0.5) / 100.5)))
+})
+
+test_that("check_params: the parameters of the one-copy model", {
+  p = caller_defaults()
+  expect_silent(check_params(p))
+  for (k in c("haploid_model", "haploid_thr", "haploid_scale")) {
+    expect_error(check_params(modifyList(p, setNames(list(NA), k))), k)
+    expect_error(check_params(modifyList(p, setNames(list("yes"), k))), k)
+  }
+  expect_error(check_params(modifyList(p, list(haploid_shifts = c(loss = 1, gain = 0.98)))), "haploid_shifts")
+  expect_error(check_params(modifyList(p, list(haploid_shifts = c(-6, 1)))), "haploid_shifts")
+  expect_silent(check_params(modifyList(p, list(haploid_shifts = c(loss = -5, gain = 0.9)))))
+})

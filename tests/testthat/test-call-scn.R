@@ -1051,8 +1051,8 @@ test_that("scn_embedding leaves the caller's RNG state as it found it", {
 tum_result = function(params = caller_defaults()) {
   s = sim_tum2
   cm = data.table(cell = s$scn$cells$cell, group = s$scn$cells$cell_type)
-  call_scn(sim_dir("sim_tum2"), "tumour", cell_meta = cm, cells = cm$cell, sex = "male", groups = "group", verbose = FALSE,
-           centromeres = cs_centromeres(s$scn$bins), params = params)
+  call_w(sim_dir("sim_tum2"), "tumour", cell_meta = cm, cells = cm$cell, sex = "male", groups = "group", verbose = FALSE,
+         centromeres = cs_centromeres(s$scn$bins), params = params)
 }
 male_result = function(haploid) {
   key = paste0("male_", haploid)
@@ -1118,9 +1118,13 @@ test_that("haploid_model = TRUE: loss of Y and male X gains are called per cell;
   fr_y = length(intersect(gy, non_y)) / length(non_y); fr_x = length(intersect(gx, non_x)) / length(non_x)
   message(sprintf("haploid_model on sim_norm_m: loss of Y recall %.2f (%d singlet carriers), false %.3f; chrX gain recall %.2f (%d), false %.3f",
                   rec_y, length(car$single[[1]]), fr_y, rec_x, length(car$single[[2]]), fr_x))
-  expect_gte(rec_y, 0.8); expect_gte(rec_x, 0.8)
-  expect_lte(fr_y, 0.01); expect_lte(fr_x, 0.01)
+  # every singlet carrier is called (6 with loss of Y, 12 with the chrX gain), and no non-carrier has a chrX / chrY call
+  expect_equal(lengths(car$single)[1:2], c(6L, 12L))
+  expect_equal(rec_y, 1); expect_equal(rec_x, 1)
+  expect_equal(fr_y, 0); expect_equal(fr_x, 0)
   expect_equal(cl[chrom %in% c("chrX", "chrY") & !cell %in% c(car$all[[1]], car$all[[2]]), .N], 0L)
+  # the window gain rule ran on these features (chromosome-scale phasing), so the round-5 label and gain steps are live
+  expect_identical(r1$null_fit$resolved_gain_rule$rule, "window")
   # without the option loss of Y is not callable (no chrY rows)
   expect_equal(r0$calls[chrom == "chrY", .N], 0L)
   # one-copy rows have thresholds of their own (the autosomal null scored depth-only as one-copy rows); their realised
@@ -1132,7 +1136,11 @@ test_that("haploid_model = TRUE: loss of Y and male X gains are called per cell;
   expect_setequal(hz$sexgrp, c("X", "Y"))
   expect_true(all(hz$scale >= 1))
   sc = r1$scores[ploidy == 1 & null_cell == TRUE & !(chrom == "chrY" & cell %in% car$all[[1]]) & !(chrom == "chrX" & cell %in% car$all[[2]])]
-  expect_lte(mean(sc$call_s_comb), 0.01)
+  # at most 8 false calls per 1,000 one-copy null rows in every class
+  nr = sc[, .(n = .N, per_1000 = 1000 * mean(call_s_comb)), by = .(chrom, class)]
+  message(sprintf("haploid_model on sim_norm_m: one-copy null calls per 1,000: %s",
+                  paste(nr[, sprintf("%s %s %.2f (%d)", chrom, class, per_1000, n)], collapse = ", ")))
+  expect_true(all(nr$per_1000 <= 8))
   # autosomes: features, scores, thresholds, cell and pooled calls identical to the run without the option
   auto = function(x) x[!chrom %in% c("chrX", "chrY")]
   key = c("cell", "region")
@@ -1146,12 +1154,23 @@ test_that("haploid_model = TRUE: loss of Y and male X gains are called per cell;
   cn = setdiff(names(t0), "sexgrp")
   expect_identical(t1[level == "cell", cn, with = FALSE], t0[level == "cell", cn, with = FALSE])
   expect_identical(t1[level != "cell", names(t0), with = FALSE], t0[level != "cell"])
+  # calls and events: identical but for the descriptive BH q, which is computed over all tested rows (the one-copy rows
+  # are not tested, event_fdr()); q is the only column that moves, p does not
   c0 = r0$calls[!chrom %in% c("chrX", "chrY") | level == "pool"]; c1 = r1$calls[!chrom %in% c("chrX", "chrY") | level == "pool"]
-  expect_identical(c1, c0)                                                 # incl. the chrX pooled calls (two-copy model)
+  expect_identical(names(c1), names(c0))
+  expect_identical(c1[, !"q"], c0[, !"q"])                                 # incl. the chrX pooled calls (two-copy model)
   expect_identical(r1$embedding, r0$embedding)
   expect_identical(r1$pools, r0$pools)
   ev = function(x) x[!chrom %in% c("chrX", "chrY")]
-  expect_identical(ev(r1$events), ev(r0$events))
+  expect_identical(names(r1$events), names(r0$events))
+  expect_identical(ev(r1$events)[, !"q"], ev(r0$events)[, !"q"])
+  expect_identical(r1$false_calls, r0$false_calls)
+  expect_identical(r1$false_events, r0$false_events)
+  expect_identical(r1$expected_false[chrom_group == "A"], r0$expected_false[chrom_group == "A"])
+  # one-copy rows are not tested; with the model off the chrX rows are (borrowing the autosomal null)
+  oc = r1$calls[level == "cell" & chrom %in% c("chrX", "chrY")]
+  expect_true(all(is.na(oc$p) & is.na(oc$q) & is.na(oc$null_borrowed)))
+  expect_true(any(!is.na(r0$calls[level == "cell" & chrom == "chrX", p])))
   # a female run is unaffected by the option
   rf = call_scn(sim_dir("sim_norm_f"), "normal", sex = "female", centromeres = cs_centromeres(sim_norm_f$scn$bins), verbose = FALSE,
                 params = modifyList(caller_defaults(), list(haploid_model = TRUE)))
@@ -1159,8 +1178,87 @@ test_that("haploid_model = TRUE: loss of Y and male X gains are called per cell;
   for (k in c("calls", "thresholds", "events", "regions", "features", "scores", "pools", "embedding")) expect_identical(rf[[k]], r_f[[k]], info = k)
   expect_true(any(grepl("haploid_model: not used \\(sex female\\)", rf$feature_info$notes)))
   # tumour mode ignores the option with a warning and gives the same result
-  r_t = call_cache$tum %||% tum_result()
-  expect_warning(r_t1 <- tum_result(modifyList(caller_defaults(), list(haploid_model = TRUE))), "ignored in tumour mode")
-  for (k in c("calls", "clones", "assignments", "segments", "regions")) expect_identical(r_t1[[k]], r_t[[k]], info = k)
+  r_t = tum_result()$r
+  x_t1 = tum_result(modifyList(caller_defaults(), list(haploid_model = TRUE)))
+  expect_true(any(grepl("ignored in tumour mode", x_t1$w)))
+  r_t1 = x_t1$r
+  for (k in c("calls", "clones", "assignments", "segments", "regions", "events", "thresholds")) expect_identical(r_t1[[k]], r_t[[k]], info = k)
   expect_false(r_t1$params$haploid_model)
+})
+
+test_that("haploid_model = TRUE: one-copy rows keep their calls through the LOH labels, label inheritance and window gain rule", {
+  r1 = male_result(TRUE)
+  car = male_carriers()
+  cl = r1$calls[level == "cell" & chrom %in% c("chrX", "chrY") & called %in% TRUE]
+  expect_gt(nrow(cl), 0)
+  # depth-only: no configuration, no label or window-gain text, no window-gain columns, no LOH label bounds
+  expect_true(all(is.na(cl$config)))
+  expect_false(any(grepl("label|window gain|extent", cl$resolved)))
+  expect_true(all(is.na(cl$wg) & is.na(cl$label_z_up) & is.na(cl$label_z_dn)))
+  expect_true(all(r1$scores[ploidy == 1, allelic_ok] %in% FALSE))
+  expect_true(all(is.na(r1$scores[ploidy == 1, window_gain])))
+  # the called one-copy states are those of the scores, and every carrier's whole-chromosome call stays reportable
+  # (per-cell call rows exist for the classes of the calling policy: 5 / 10 Mb tiles are pooled only)
+  sc = r1$scores[ploidy == 1 & call_s_comb %in% TRUE & class %in% unique(r1$calls[level == "cell", class])]
+  expect_gt(nrow(sc), 0)
+  k = match(paste(sc$cell, sc$region), paste(cl$cell, cl$region))
+  expect_false(anyNA(k))
+  expect_identical(cl$state[k], sc$state_comb)
+  y = cl[region == "chrY" & cell %in% car$single[[1]]]
+  expect_true(all(y$state == "loss" & y$reportable))
+  x = cl[region == "chrX" & cell %in% car$single[[2]]]
+  expect_true(all(x$state == "gain" & x$reportable))
+  # events of the carriers carry the one-copy states
+  ev = r1$events[level == "cell" & chrom == "chrY" & cell %in% car$single[[1]]]
+  expect_setequal(unique(ev$cell), car$single[[1]])
+  expect_true(all(ev$state == "loss"))
+})
+
+test_that("haploid_model: the default run does not reach the one-copy code (male and female), and a written run reads back", {
+  # the default (haploid_model FALSE) with the one-copy entry points replaced by errors gives the default result
+  local_mocked_bindings(haploid_thresholds = function(...) stop("one-copy code reached"),
+                        haploid_z_scale = function(...) stop("one-copy code reached"),
+                        normalise_extra_bins = function(...) stop("one-copy code reached"),
+                        one_copy_shift = function(...) stop("one-copy code reached"))
+  ks = c("calls", "events", "thresholds", "cells", "regions", "features", "scores", "pools", "false_calls", "expected_false",
+         "null_fit")
+  rm_ = call_scn(sim_dir("sim_norm_m"), "normal", sex = "male", centromeres = cs_centromeres(sim_norm_m$scn$bins), verbose = FALSE)
+  r0 = male_result(FALSE)
+  for (k in ks) expect_identical(rm_[[k]], r0[[k]], info = k)
+  expect_false("ploidy" %in% names(rm_$scores))
+  rf = withCallingHandlers(call_scn(sim_dir("sim_norm_f"), "normal", sex = "female", centromeres = cs_centromeres(sim_norm_f$scn$bins),
+                                    verbose = FALSE), warning = function(w) invokeRestart("muffleWarning"))
+  r_f = norm_result()
+  for (k in ks) expect_identical(rf[[k]], r_f[[k]], info = k)
+  # a written one-copy run reads back with its one-copy columns and parameters
+  r1 = male_result(TRUE)
+  out = file.path(tempdir(), "callscn_male_hap")
+  write_scphasedcn(r1, out)
+  rb = read_scphasedcn(out)
+  expect_true(all(c("sexgrp", "null_source") %in% names(rb$thresholds)))
+  expect_setequal(unique(rb$thresholds[level == "cell", sexgrp]), c("A", "X", "Y"))
+  expect_true("ploidy" %in% names(rb$regions))
+  expect_identical(rb$regions$ploidy, r1$regions$ploidy)
+  expect_identical(rb$params$haploid_shifts, r1$params$haploid_shifts)
+  expect_true(isTRUE(rb$params$haploid_model))
+  expect_equal(caller_params(file.path(out, "params.yaml"))$haploid_shifts, caller_defaults()$haploid_shifts)
+})
+
+test_that("haploid_model: precomputed features that disagree with the run's setting warn", {
+  s = sim_norm_m
+  fh = cell_features(sim_dir("sim_norm_m"), sex = "male", centromeres = cs_centromeres(s$scn$bins),
+                     params = modifyList(caller_defaults(), list(haploid_model = TRUE)))
+  expect_true(any(fh$long$ploidy %in% 1) && any(fh$regions$chrom == "chrY") && any(fh$use_y))
+  # off with one-copy features
+  x = call_w(sim_dir("sim_norm_m"), "normal", features = fh, embedding = FALSE, verbose = FALSE)
+  expect_true(any(grepl("built with haploid_model", x$w)))
+  # on with features built without it (the male features of the run without the option)
+  f0 = fh
+  f0$long = f0$long[chrom != "chrY"][, ploidy := NULL]
+  f0$regions = f0$regions[chrom != "chrY"][, ploidy := NULL]
+  f0$use_y = NULL
+  x0 = call_w(sim_dir("sim_norm_m"), "normal", features = f0, embedding = FALSE, verbose = FALSE,
+              params = modifyList(caller_defaults(), list(haploid_model = TRUE)))
+  expect_true(any(grepl("built without haploid_model", x0$w)))
+  expect_false(any(x0$r$regions$chrom == "chrY"))
 })

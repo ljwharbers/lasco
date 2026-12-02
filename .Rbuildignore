@@ -1,8 +1,10 @@
 ^\.git$
 ^\.gitignore$
+^\.dockerignore$
 ^\.github$
 ^\.Rbuildignore$
 ^README\.md$
+^CONTRIBUTING\.md$
 ^LICENSE\.md$
 ^python$
 ^containers$

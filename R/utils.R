@@ -1,14 +1,28 @@
 # utils.R
 # What: small shared helpers (null-coalescing, chromosome ordering, region
 #       parsing, bin lookup, sparse/dense coercions, group indicators, cell
-#       selectors, fragment haplotype codes, budget thresholds).
+#       selectors, fragment haplotype codes, budget thresholds, the sample sex check).
 # Why: every module needs the same handful of primitives; keeping them in one
 #      file avoids divergent re-implementations.
 # Inputs: plain vectors / data.tables / Matrix objects. Outputs: same.
 
 `%||%` = function(a, b) if (is.null(a)) b else a
 
+# sample sex of the caller's entry points: "female" / "male", case-insensitive, or "F" / "M"; NULL stays NULL; any
+# other value stops (a "Male" read as female would make chrX allelic, drop chrY and assume ploidy 2)
+check_sex = function(sex, where = "scphasedcn") {
+  if (is.null(sex)) return(NULL)
+  s = tolower(trimws(as.character(unlist(sex))))
+  out = if (length(s) == 1 && !is.na(s)) c(female = "female", f = "female", male = "male", m = "male")[s] else NA
+  if (is.na(out)) stop(sprintf("%s: `sex` must be \"female\" or \"male\" (or \"F\" / \"M\"), not %s", where,
+                               if (length(sex) == 1) sprintf("\"%s\"", as.character(unlist(sex))) else sprintf("a vector of length %d", length(sex))),
+                       call. = FALSE)
+  unname(out)
+}
+
 #' Order chromosome names naturally (chr1..chr22, chrX, chrY, chrM, others)
+#'
+#' Other names (e.g. unplaced contigs) come last, in C-locale (byte) order whatever the session's collation.
 #' @param x character vector of chromosome names
 #' @return integer ranks usable with `order()`
 #' @export
@@ -17,8 +31,20 @@ chrom_rank = function(x) {
   num = suppressWarnings(as.integer(base))
   r = ifelse(!is.na(num), num,
              ifelse(base == "X", 100L, ifelse(base == "Y", 101L, ifelse(base == "M" | base == "MT", 102L, 200L))))
-  r + match(x, sort(unique(x))) / 1e6
+  r + match(x, c_sort(x)) / 1e6
 }
+
+# unique non-NA strings in C-locale (byte) order whatever the session's collation, for orders that feed seeded draws
+# or must not depend on the platform. data.table's ordering, not sort(method = "radix"): the latter stops on
+# non-ASCII strings of "unknown" (native) encoding, as fread() / read.delim() return them (e.g. a cell type
+# "Mueller glia" with an umlaut); data.table orders native, UTF-8 and Latin-1 strings alike
+c_sort = function(x) {
+  u = unique(as.character(x))
+  u = u[!is.na(u)]
+  if (length(u) < 2L) return(u)
+  setorder(data.table(u_ = u), u_)$u_
+}
+utils::globalVariables("u_")
 
 #' Parse a region string "chr20:28000000-" or "chr5" into a data.table
 #' @param x character vector of regions (`chrom`, `chrom:start-end`, `chrom:start-`)
@@ -156,6 +182,9 @@ budget_threshold = function(null_scores, budget_per_1000 = 1) {
 # The entry points (call_scn, cell_features, caller_normal, caller_tumour, simulate_scn) seed the RNG internally
 # for reproducibility. rng_save() / rng_restore() put the caller's global RNG state back when the outermost entry
 # point returns; nested entry points leave the stream alone, so a run draws exactly the numbers it always drew.
+# Every other function that calls set.seed() (assign_folds, make_pools, fit_depth_null, robust_rho, the null-cell
+# selection and pooled thresholds, the mirrored / windowed allele rho) does the same, so that called on its own it
+# does not reset the user's stream, and called inside an entry point it changes nothing.
 .scphasedcn_rng = new.env(parent = emptyenv())
 
 rng_save = function() {

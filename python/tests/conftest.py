@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import hashlib
-import os
 import random
 from pathlib import Path
 
@@ -119,6 +118,7 @@ def bam(genome):
       blacklist  n=[900100,901000)+ (dropped from depth, flagged)
       trf start  o=[700050,700300)+ ; MAPQ0 p=[300000,300500) ; dup q (flag 1024) ; secondary r (256) ;
       supplementary s (2048) of t=[400000,400800)+ which carries SA ; u=[120000,121000) mapq 45 (not 60)
+      QC-fail y=[330000,330500)+ (flag 512: counted in n_qcfail and n_records, not a fragment)
     CELL_B chr1: v=[10000,12000)+ (same position as a, other cell), w=[800000,800500)-; chrM: 2 reads; chrX: 1 read.
     CELL_C (unlisted) and "-" barcodes: 2 reads each on chr1.
     chr2 SNP reads (VCF: 1001 A>G 0|1 PS1000; 1501 C>T 1|0 PS1000; 2001 G>A 0/1 unphased):
@@ -155,6 +155,7 @@ def bam(genome):
     mk(name(A, "t"), "chr1", 400000, "800M", "+", tags=[("SA", "chr1,450000,+,800S200M,60,0;")])
     mk(name(A, "t"), "chr1", 450000, "800S200M", "+", flag_extra=2048, tags=[("SA", "chr1,400000,+,800M,60,0;")])
     mk(name(A, "u"), "chr1", 120000, "1000M", "+", mapq=45)
+    mk(name(A, "y"), "chr1", 330000, "500M", "+", flag_extra=512)    # QC-fail (0x200): counted, skipped
     # CELL_B
     mk(name(B, "v"), "chr1", 10000, "2000M", "+")
     mk(name(B, "w"), "chr1", 800000, "500M", "-")
@@ -204,17 +205,78 @@ def vcf(genome):
     return Path(str(p) + ".gz")
 
 
+def write_vcf(path, rows, samples=("SAMPLE",), contigs=(("chr1", 1_000_000), ("chr2", 500_000)), fmt="GT:PS",
+              index=True):
+    """Write a small VCF (bgzipped + tabix-indexed when `index`; plain text otherwise). `rows` are
+    (chrom, pos, ref, alt, filter, [sample fields...]) with the sample fields formatted for `fmt`. Returns the path."""
+    path = Path(path)
+    head = ("##fileformat=VCFv4.2\n"
+            '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+            '##FORMAT=<ID=PS,Number=1,Type=Integer,Description="Phase set">\n'
+            '##FILTER=<ID=LowQual,Description="low quality">\n'
+            + "".join(f"##contig=<ID={c},length={n}>\n" for c, n in contigs)
+            + "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO" + ("\tFORMAT\t" + "\t".join(samples) if samples else "")
+            + "\n")
+    body = "".join(f"{c}\t{p}\t.\t{r}\t{a}\t50\t{f}\t." + (f"\t{fmt}\t" + "\t".join(sf) if samples else "") + "\n"
+                   for c, p, r, a, f, sf in rows)
+    path.write_text(head + body)
+    if not index:
+        return path
+    pysam.tabix_compress(str(path), str(path) + ".gz", force=True)
+    pysam.tabix_index(str(path) + ".gz", preset="vcf", force=True)
+    return Path(str(path) + ".gz")
+
+
+def rewrite_bam(src, dst, edit):
+    """Copy a BAM with `edit(record)` applied to every record (returns the record or None to drop it); indexed."""
+    with pysam.AlignmentFile(str(src), "rb") as fi, pysam.AlignmentFile(str(dst), "wb", template=fi) as fo:
+        for r in fi:
+            r = edit(r)
+            if r is not None:
+                fo.write(r)
+    pysam.index(str(dst))
+    return Path(dst)
+
+
+@pytest.fixture(scope="session")
+def bam_dash1(bam, tmp_path_factory):
+    """The synthetic BAM with a 10x-style "-1" suffix on every CB except "-" (the whitelist has it on CELL_B only)."""
+    def edit(r):
+        cb = r.get_tag("CB")
+        if cb != "-":
+            r.set_tag("CB", cb + "-1")
+        return r
+    return rewrite_bam(bam, tmp_path_factory.mktemp("dash1") / "dash1.bam", edit)
+
+
+def sample_args(genome, bam, vcf, out, binsize=100_000):
+    """extract / run options of the synthetic sample (fixture `extracted`; tools/tiny_extraction.py)."""
+    return ["--bam", str(bam), "--barcodes", str(genome / "whitelist.tsv"), "--out", str(out), "--binsize", str(binsize),
+            "--chrom-sizes", str(genome / "chrom.sizes"), "--fasta", str(genome / "genome.fa"),
+            "--blacklist", str(genome / "blacklist.bed"), "--trf", str(genome / "trf.bed"),
+            "--centromeres", str(genome / "centromeres.tsv"), "--peaks", str(genome / "peaks.bed"),
+            "--snps", str(vcf), "--phased"]
+
+
 @pytest.fixture(scope="session")
 def extracted(genome, bam, vcf, tmp_path_factory):
     """Run extract (default layers) on chr1, chr2, chrM, chrX and merge; return the output directory."""
     from scphasedcn.cli import main
     out = tmp_path_factory.mktemp("out")
-    common = ["--bam", str(bam), "--barcodes", str(genome / "whitelist.tsv"), "--out", str(out), "--binsize", "100000",
-              "--chrom-sizes", str(genome / "chrom.sizes"), "--fasta", str(genome / "genome.fa"),
-              "--blacklist", str(genome / "blacklist.bed"), "--trf", str(genome / "trf.bed"),
-              "--centromeres", str(genome / "centromeres.tsv"), "--peaks", str(genome / "peaks.bed"),
-              "--snps", str(vcf), "--phased"]
+    common = sample_args(genome, bam, vcf, out)
     for c in ("chr1", "chr2", "chrM", "chrX"):
         assert main(["extract", "--chrom", c] + common) == 0
     assert main(["merge", "--out", str(out), "--chroms", "chr1,chr2,chrM,chrX"]) == 0
     return out
+
+
+def write_bam(path, specs, chroms=CHROMS):
+    """A sorted, indexed BAM of `specs`: (args, kwargs) of make_record without the header. Returns the path."""
+    header = pysam.AlignmentHeader.from_references([c for c, _ in chroms], [n for _, n in chroms])
+    recs = [make_record(header, *a, **k) for a, k in specs]
+    recs.sort(key=lambda r: (r.reference_id, r.reference_start))
+    with pysam.AlignmentFile(str(path), "wb", header=header) as fh:
+        for r in recs:
+            fh.write(r)
+    pysam.index(str(path))
+    return Path(path)

@@ -23,7 +23,8 @@ assign_cells(
   mix_pairs = NULL,
   mult_prior = NULL,
   trunks = NULL,
-  max_mix_prior = 0.5
+  max_mix_prior = 0.5,
+  same_groups = NULL
 )
 }
 \arguments{
@@ -38,7 +39,8 @@ pieces = regions table, votes, atoms, cells = names in vote index order)}
 
 \item{rho}{per-cell beta-binomial overdispersion}
 
-\item{par}{data.table clone, c, a (from \code{\link[=fit_clone_states]{fit_clone_states()}}); default c = a = 1}
+\item{par}{data.table clone, c, a (from \code{\link[=fit_clone_states]{fit_clone_states()}}); default c = a = 1. When given, it needs a row for every
+clone of \code{clones} (\code{N0} excepted: filled in as below), else an error}
 
 \item{prior}{named clone prior (NULL = uniform; a size-proportional prior lets large diffuse clones absorb low-depth cells)}
 
@@ -48,7 +50,8 @@ pieces = regions table, votes, atoms, cells = names in vote index order)}
 
 \item{mix_prior}{total prior of the mixture hypotheses}
 
-\item{ref_cells}{reference cells for the depth centring (NULL = none); the clone states must be relative to the
+\item{ref_cells}{reference cells for the depth centring (NULL or empty = none; any other size is a pool, which
+\code{\link[=caller_tumour]{caller_tumour()}} passes with at least \code{min_ref} cells or not at all); the clone states must be relative to the
 same reference (\code{\link[=clone_profiles]{clone_profiles()}} \code{ref_cells})}
 
 \item{mix_w}{mixture weights of the first clone of a pair (0.5 = 50:50; e.g. c(1/3, 1/2, 2/3) for unequal nuclei)}
@@ -73,6 +76,11 @@ mixture prior is max(\code{mix_prior}, prior), capped at \code{max_mix_prior}}
 over the clones of the best clone's trunk)}
 
 \item{max_mix_prior}{cap of the per-cell mixture prior}
+
+\item{same_groups}{optional named clone -> group vector (e.g. the caller's same-state groups): \code{posterior} (and so
+\code{assigned} / \code{confident}) is then summed over the clones of the best clone's group, and the single best clone's
+posterior is kept as \code{post_clone}. Two clones with the same states otherwise share each cell's posterior and
+neither reaches \code{min_post}}
 }
 \value{
 data.table cell, clone (the likelihood-best single clone, for every cell), posterior, ll_margin,
@@ -88,4 +96,11 @@ that is imbalanced there, as for the single clones, with the other clone's haplo
 pooled counts under that orientation).
 Posterior over singles (prior \code{prior}, default uniform) and mixtures (total prior \code{mix_prior}); the
 reported \code{posterior} is the best clone's posterior among the single clones.
+}
+\details{
+The hypotheses are the clones with members plus the fixed normal clone \code{N0} whenever \code{segments} has it
+(\code{\link[=caller_tumour]{caller_tumour()}} \code{normal_hypothesis}), even when no cell is labelled \code{N0} yet: its state is all-neutral, so it
+needs no orientation, and without it normal cells would be forced into a tumour clone. Its \code{c} is the median \code{c}
+of \code{par} (attenuation 1) when \code{par} has no \code{N0} row. A piece without a state of a clone is scored at the clone's
+baseline on a diploid chromosome and as the neutral haploid state 1:0 on a haploid one (ploidy 1 in \code{segments}).
 }

@@ -9,6 +9,12 @@ on:
     types: [published]
   workflow_dispatch:
 
+# one build-and-deploy at a time (all runs deploy to the same gh-pages branch, from main or from a release): a run
+# waits for the running one, and of the waiting runs only the newest is kept
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   pkgdown:
     runs-on: ubuntu-latest

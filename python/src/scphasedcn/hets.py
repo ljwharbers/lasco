@@ -6,7 +6,18 @@ is no allele-frequency window (it would delete LOH and amplified sites in tumour
 
 Optionally (recommended) the sites are intersected with a population sites VCF (`loci`, e.g. 1000 Genomes SNVs:
 position + REF + ALT), which removes most systematic long-read genotyping errors. Contigs in `no_loci_contigs` (default
-chrX: population panels are often autosomes only) are kept without the intersect.
+chrX: population panels are often autosomes only) are kept without the intersect. Loci contig names may differ from the
+VCF's by the `chr` prefix (`1` vs `chr1`). Selecting no site at all is an error and leaves no output (nor a `stats`
+file of an earlier run); selecting sites but none on an autosome while autosomes had records (or were named in
+`contigs`) is a loud warning (e.g. a loci file that matches chrX only).
+
+Sample: the VCF's only sample column, or the one named with `sample` (--sample; required when there are several).
+Inputs must be bgzip-compressed and indexed (.tbi / .csi). The output VCF and its index are written under temporary
+names next to `out` and moved into place at the end.
+
+FILTER policies of the three SNP readers (kept as they are; changing one would change results): select-hets keeps
+FILTER PASS only (`.`, no filter applied, is dropped); the allele layer of `extract` (alleles.load_snps) keeps PASS and
+`.`; hybrid-phase ignores FILTER.
 """
 from __future__ import annotations
 
@@ -15,16 +26,20 @@ from collections import Counter
 
 import numpy as np
 
+from .hybrid import _bare, _names, is_snv   # contig names as names.contig_names(mito=False)
+
 AUTOSOMES = [f"chr{i}" for i in range(1, 23)]
 
 
-def is_candidate(rec, min_gq: int, min_dp: int) -> tuple[bool, str]:
-    """PASS, biallelic SNV, het GT, GQ >= min_gq, DP >= min_dp. Returns (ok, reason)."""
+def is_candidate(rec, min_gq: int, min_dp: int, sample: int | str = 0) -> tuple[bool, str]:
+    """PASS, biallelic SNV, het GT, GQ >= min_gq, DP >= min_dp of the sample `sample` (index or name). Returns (ok,
+    reason). FILTER must contain PASS: `.` (no filter applied) is not a candidate (the allele layer of `extract`
+    accepts `.`; hybrid-phase ignores FILTER)."""
     if "PASS" not in rec.filter:
         return False, "not_pass"
-    if rec.alts is None or len(rec.alts) != 1 or len(rec.ref) != 1 or len(rec.alts[0]) != 1:
+    if not is_snv(rec):                 # also REF / ALT `*`, N, IUPAC codes
         return False, "not_biallelic_snv"
-    s = rec.samples[0]
+    s = rec.samples[sample]
     gt = s.get("GT")
     if gt is None or len(gt) != 2 or None in gt or gt[0] == gt[1]:
         return False, "not_het"
@@ -37,88 +52,160 @@ def is_candidate(rec, min_gq: int, min_dp: int) -> tuple[bool, str]:
     return True, "ok"
 
 
+def _sample_of(vf, vcf_path: str, sample: str | None) -> str:
+    """The sample column to select from: `sample`, else the only one (several without `sample`, or none, is an
+    error)."""
+    samples = list(vf.header.samples)
+    if sample is not None:
+        if sample not in samples:
+            raise SystemExit(f"select-hets: --sample {sample} is not a sample of {vcf_path} (samples: "
+                             f"{', '.join(samples[:6]) or 'none'}{', ...' if len(samples) > 6 else ''})")
+        return sample
+    if len(samples) > 1:
+        raise SystemExit(f"select-hets: --vcf {vcf_path} has {len(samples)} samples ({', '.join(samples[:4])}"
+                         f"{', ...' if len(samples) > 4 else ''}): name the one to select from with --sample")
+    if not samples:
+        raise SystemExit(f"select-hets: --vcf {vcf_path} has no sample column (genotypes are needed)")
+    return samples[0]
+
+
+def _no_index(opt: str, path: str) -> str:
+    return (f"select-hets: {opt} {path}: no index (.tbi / .csi) found; it must be bgzip-compressed and indexed, e.g. "
+            f"`tabix -p vcf {path}` or `bcftools index {path}` (a plain-text VCF: `bgzip` it first)")
+
+
 def select_hets(vcf_path: str, out: str, loci: str | None = None, contigs: list[str] | None = None,
                 no_loci_contigs: list[str] | None = None, min_gq: int = 10, min_dp: int = 20,
-                dp_quantile: float = 0.99, stats: str | None = None, log=None) -> dict:
-    """Write the selected sites to `out` (.vcf.gz + .tbi). Returns the total counts (candidate, selected, ...)."""
+                dp_quantile: float = 0.99, stats: str | None = None, log=None, sample: str | None = None) -> dict:
+    """Write the selected sites to `out` (.vcf.gz + .tbi). Returns the total counts (candidate, selected, ...).
+    `sample`: the sample column to select from (default: the only one). FILTER: PASS only (see is_candidate)."""
+    import contextlib
+    import os
     import pysam
+    from .writers import write_indexed_via_tmp
     log = log or (lambda *a: print(*a, file=sys.stderr, flush=True))
-    contigs = list(contigs) if contigs else AUTOSOMES + ["chrX"]
+    if stats:   # never a stats file of an earlier run next to this run's error
+        try:
+            os.unlink(stats)
+        except FileNotFoundError:
+            pass
+
+    def fail(msg):   # no output that looks like a selection (nor an index of an earlier one)
+        for f in (out, f"{out}.tbi"):
+            if os.path.exists(f):
+                os.unlink(f)
+        raise SystemExit(msg)
+    given = list(contigs) if contigs else []
+    contigs = given or AUTOSOMES + ["chrX"]
     no_loci = set(["chrX"] if no_loci_contigs is None else no_loci_contigs)
-    vcf = pysam.VariantFile(vcf_path)
-    lf = pysam.VariantFile(loci) if loci else None
-    loci_contigs = set(lf.header.contigs) if lf is not None else set()
-    missing = [c for c in contigs if c not in set(vcf.header.contigs)]
-    if missing:
-        log(f"[warn] contigs absent from the VCF header, skipped: {missing}")
-        contigs = [c for c in contigs if c not in missing]
+    with contextlib.ExitStack() as stack:
+        vcf = stack.enter_context(pysam.VariantFile(vcf_path))
+        if vcf.index is None:   # an input error: an earlier output stays (fail() is for an empty selection)
+            raise SystemExit(_no_index("--vcf", vcf_path))
+        lf = stack.enter_context(pysam.VariantFile(loci)) if loci else None
+        if lf is not None and lf.index is None:
+            raise SystemExit(_no_index("--loci", loci))
+        si = _sample_of(vcf, vcf_path, sample)
+        loci_contigs = set(lf.header.contigs) if lf is not None else set()
+        loci_name = lambda c: next((x for x in _names(c) if x in loci_contigs), None)   # `chr1` here may be `1` there
+        missing = [c for c in contigs if c not in set(vcf.header.contigs)]
+        if missing:
+            log(f"[warn] contigs absent from the VCF header, skipped: {missing}")
+            contigs = [c for c in contigs if c not in missing]
 
-    # pass 1: DP distribution of the candidates -> upper bound
-    dps, reasons = [], Counter()
-    for c in contigs:
-        for rec in vcf.fetch(c):
-            ok, why = is_candidate(rec, min_gq, min_dp)
-            reasons[why] += 1
-            if ok:
-                dps.append(rec.samples[0]["DP"])
-    if not dps:
-        raise SystemExit("select-hets: no candidate sites")
-    dps = np.asarray(dps)
-    dp_max = int(np.quantile(dps, dp_quantile))
-    log(f"[pass1] candidates={len(dps)} median_DP={int(np.median(dps))} DP_q{dp_quantile:.2f}={dp_max} reasons={dict(reasons)}")
+        # pass 1: DP distribution of the candidates -> upper bound
+        dps, reasons, nrec = [], Counter(), Counter()
+        for c in contigs:
+            for rec in vcf.fetch(c):
+                nrec[c] += 1
+                ok, why = is_candidate(rec, min_gq, min_dp, si)
+                reasons[why] += 1
+                if ok:
+                    dps.append(rec.samples[si]["DP"])
+        if not dps:
+            fail("select-hets: no candidate sites")
+        dps = np.asarray(dps)
+        dp_max = int(np.quantile(dps, dp_quantile))
+        log(f"[pass1] candidates={len(dps)} median_DP={int(np.median(dps))} DP_q{dp_quantile:.2f}={dp_max} reasons={dict(reasons)}")
 
-    # pass 2: DP upper bound and the optional population-sites intersect (merge join of sorted streams)
-    hdr = vcf.header
-    rule = f"PASS, het, biallelic SNV, GQ>={min_gq}, DP in [{min_dp},{dp_max}] (q{dp_quantile:.2f} of candidates)"
-    rule += f", loci intersect (pos+REF+ALT) except {sorted(no_loci)}; loci={loci}" if loci else ", no loci intersect"
-    hdr.add_line(f'##select_hets="{rule}; no AF window"')
-    ofh = pysam.VariantFile(out, "wz", header=hdr)
-    rows, tot = [], Counter()
-    for c in contigs:
-        n = Counter()
-        use_loci = lf is not None and c in loci_contigs and c not in no_loci
-        if lf is not None and c not in loci_contigs and c not in no_loci:
-            log(f"[warn] {c}: not in the loci file and not in no_loci_contigs -> all sites dropped")
-        lit = lf.fetch(c) if use_loci else None
-        lrec = next(lit, None) if lit is not None else None
-        for rec in vcf.fetch(c):
-            ok, _ = is_candidate(rec, min_gq, min_dp)
-            if not ok:
-                continue
-            n["candidate"] += 1
-            if rec.samples[0]["DP"] > dp_max:
-                n["dp_above_q"] += 1
-                continue
-            if use_loci:
-                while lrec is not None and lrec.pos < rec.pos:
-                    lrec = next(lit, None)
-                hit = pos_hit = False
-                while lrec is not None and lrec.pos == rec.pos:   # several loci can share a position
-                    pos_hit = True
-                    if lrec.ref == rec.ref and lrec.alts and rec.alts[0] in lrec.alts:
-                        hit = True
-                    lrec = next(lit, None)
-                if not hit:
-                    n["pos_in_loci_allele_mismatch" if pos_hit else "not_in_loci"] += 1
-                    continue
-            elif lf is not None and c not in no_loci:
-                continue
-            n["selected"] += 1
-            if rec.samples[0].phased:
-                n["selected_phased"] += 1
-            ofh.write(rec)
-        tot.update(n)
-        rows.append((c, n))
-        log(f"[{c}] " + " ".join(f"{k}={v}" for k, v in sorted(n.items())))
-    ofh.close()
-    pysam.tabix_index(out, preset="vcf", force=True)
-    log("[total] " + " ".join(f"{k}={v}" for k, v in sorted(tot.items())))
-    if stats:
-        keys = ["candidate", "dp_above_q", "not_in_loci", "pos_in_loci_allele_mismatch", "selected", "selected_phased"]
-        with open(stats, "w") as fh:
-            fh.write("contig\t" + "\t".join(keys) + "\n")
-            for c, n in rows:
-                fh.write(c + "\t" + "\t".join(str(n[k]) for k in keys) + "\n")
-            fh.write("total\t" + "\t".join(str(tot[k]) for k in keys) + "\n")
-            fh.write(f"# dp_max={dp_max} min_gq={min_gq} min_dp={min_dp} n_candidates_pass1={len(dps)}\n")
-    return dict(tot) | {"dp_max": dp_max}
+        # pass 2: DP upper bound and the optional population-sites intersect (merge join of sorted streams)
+        hdr = vcf.header
+        rule = f"PASS, het, biallelic SNV, GQ>={min_gq}, DP in [{min_dp},{dp_max}] (q{dp_quantile:.2f} of candidates)"
+        rule += f", loci intersect (pos+REF+ALT) except {sorted(no_loci)}; loci={loci}" if loci else ", no loci intersect"
+        hdr.add_line(f'##select_hets="{rule}; no AF window"')
+        rows, tot = [], Counter()
+
+        def write(path):   # the selection, checked, under a temporary name with its index
+            with pysam.VariantFile(str(path), "wz", header=hdr) as ofh:
+                for c in contigs:
+                    n = Counter()
+                    lc = loci_name(c) if lf is not None else None
+                    use_loci = lc is not None and c not in no_loci
+                    if lf is not None and lc is None and c not in no_loci:
+                        log(f"[warn] {c}: not in the loci file and not in no_loci_contigs -> all sites dropped")
+                    elif use_loci and lc != c:
+                        log(f"[{c}] loci contig {lc}")
+                    lit = lf.fetch(lc) if use_loci else None
+                    lrec = next(lit, None) if lit is not None else None
+                    lbuf_pos, lbuf = None, []   # loci at the current position (kept for a second record there)
+                    for rec in vcf.fetch(c):
+                        ok, _ = is_candidate(rec, min_gq, min_dp, si)
+                        if not ok:
+                            continue
+                        n["candidate"] += 1
+                        if rec.samples[si]["DP"] > dp_max:
+                            n["dp_above_q"] += 1
+                            continue
+                        if use_loci:
+                            if rec.pos != lbuf_pos:
+                                while lrec is not None and lrec.pos < rec.pos:
+                                    lrec = next(lit, None)
+                                lbuf = []
+                                while lrec is not None and lrec.pos == rec.pos:   # several loci can share a position
+                                    lbuf.append((lrec.ref, lrec.alts))
+                                    lrec = next(lit, None)
+                                lbuf_pos = rec.pos
+                            pos_hit = bool(lbuf)
+                            hit = any(r == rec.ref and alts and rec.alts[0] in alts for r, alts in lbuf)
+                            if not hit:
+                                n["pos_in_loci_allele_mismatch" if pos_hit else "not_in_loci"] += 1
+                                continue
+                        elif lf is not None and c not in no_loci:
+                            continue
+                        n["selected"] += 1
+                        if rec.samples[si].phased:
+                            n["selected_phased"] += 1
+                        ofh.write(rec)
+                    tot.update(n)
+                    rows.append((c, n))
+                    log(f"[{c}] " + " ".join(f"{k}={v}" for k, v in sorted(n.items())))
+            log("[total] " + " ".join(f"{k}={v}" for k, v in sorted(tot.items())))
+            is_auto = lambda c: _bare(c) in {str(i) for i in range(1, 23)}
+            auto = [c for c in contigs if is_auto(c)]
+            hint = ""
+            if lf is not None:
+                lcs = sorted(loci_contigs)
+                hint = (f"; the loci file has contigs {', '.join(lcs[:4]) or 'none'}{', ...' if len(lcs) > 4 else ''}: do "
+                        f"they match the VCF's ({', '.join(contigs[:4])}{', ...' if len(contigs) > 4 else ''})?")
+            if tot["selected"] == 0:
+                fail(f"select-hets: {'no autosomal site' if auto else 'no site'} selected ("
+                     + " ".join(f"{k}={v}" for k, v in sorted(tot.items())) + f"){hint}")
+            with_rec = [c for c in auto if nrec[c]]
+            named = [c for c in given if is_auto(c)]
+            if sum(n["selected"] for c, n in rows if c in auto) == 0 and (with_rec or named):
+                log(f"[WARN] select-hets: NO AUTOSOMAL SITE selected ({tot['selected']} sites on "
+                    f"{', '.join(c for c, n in rows if n['selected'])}), although "
+                    + (f"{', '.join(with_rec[:4])}{', ...' if len(with_rec) > 4 else ''} had records" if with_rec
+                       else f"--contigs names {', '.join(named[:4])}{', ...' if len(named) > 4 else ''}")
+                    + f": the allele layer will have no autosomal site{hint}")
+            pysam.tabix_index(str(path), preset="vcf", force=True)
+        write_indexed_via_tmp(out, write)
+        if stats:
+            keys = ["candidate", "dp_above_q", "not_in_loci", "pos_in_loci_allele_mismatch", "selected", "selected_phased"]
+            with open(stats, "w") as fh:
+                fh.write("contig\t" + "\t".join(keys) + "\n")
+                for c, n in rows:
+                    fh.write(c + "\t" + "\t".join(str(n[k]) for k in keys) + "\n")
+                fh.write("total\t" + "\t".join(str(tot[k]) for k in keys) + "\n")
+                fh.write(f"# dp_max={dp_max} min_gq={min_gq} min_dp={min_dp} n_candidates_pass1={len(dps)}\n")
+        return dict(tot) | {"dp_max": dp_max}

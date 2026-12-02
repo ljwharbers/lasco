@@ -25,14 +25,17 @@ Two modes:
 
 - **normal tissue** (`mode = "normal"`): rare, cell-private events. Thresholds come from null cells (cells the caller
   selects as copy-number neutral, or that you give), cross-validated at 1 false call per 1,000 null cell-regions; cells
-  are also called in pools (random pools within a cell type, chromatin-kNN pools).
+  are also called in pools (random pools within a cell type, chromatin-kNN pools). Named events (`events`) are called
+  per cell; their pooled calls are off by default (`pool_events`: experimental, not calibrated per event).
 - **tumour** (`mode = "tumour"`): clones. The caller discovers clones, fits their allele-specific copy-number states,
   re-assigns every cell by likelihood and reports per-cell calls inherited from the clone or confirmed by the cell.
 
 ## The workflow
 
 1. **Phase** heterozygous SNPs of the sample (e.g. Clair3 + longphase on the pooled BAM) and select them with
-   `scphasedcn select-hets`.
+   `scphasedcn select-hets`. For normal tissue, chromosome-scale haplotypes are recommended: orient the read-backed
+   blocks with a population phase of the same sample (`scphasedcn hybrid-phase`; see `vignette("scphasedcn-inputs")`
+   for what it does and does not achieve); tumour mode uses the blocks as they are.
 2. **Extract** with the Python package `scphasedcn` (`scphasedcn run`): per-cell 100 kb bin counts, a fragment table with
    the haplotype of every fragment, and per-cell QC.
 3. **Call** with `call_scn()` in R, or the command-line script shipped with the package.
@@ -44,7 +47,8 @@ Two modes:
 
 The package simulates SPLONGGET-like data and writes it in the layout the extractor produces. Here: 120 cells of
 normal tissue (female) in three cell types, a few cells carrying private events (a chr1p loss, a chr8 gain), and one
-phase block per chromosome.
+phase block per chromosome (chromosome-scale phasing without switch errors; real population phasing has them, see
+`vignette("scphasedcn-inputs")`).
 
 ```{r sim}
 library(scphasedcn)
@@ -53,7 +57,7 @@ ev = data.table(chrom = c("chr1", "chr8"), start = c(0, 0), end = c(24e6, NA),
                 cnA = c(1L, 2L), cnB = c(0L, 1L), type = "private")
 sim = simulate_scn(n_cells = 120, sex = "female", cell_types = c(epi = 0.4, fib = 0.35, imm = 0.25),
                    depth = c(meanlog = log(15000), sdlog = 0.3), events = ev, private_frac = 0.08,
-                   multiplet_rate = 0, phase_block_mean = 1e9, switch_rate = 2e-6, seed = 7)
+                   multiplet_rate = 0, phase_block_mean = 1e9, switch_rate = 2e-6, seed = 1)
 dir = file.path(tempdir(), "extract")
 invisible(write_sim_dataset(sim, dir))
 list.files(dir)
@@ -98,6 +102,25 @@ list.files(out)
 scphasedcn_summary(res)
 ```
 
+## Single-cell track plots
+
+`cell_tracks()` collects, per cell, the data behind the calls: the depth log2 ratio (1 Mb and 5 Mb windows), the
+phased B-allele fraction and the fitted copy-number segments (the cell's events in normal mode, its clone's segments in
+tumour mode). `plot_cell_tracks()` plots one cell and `plot_cells_pdf()` writes many cells to a multi-page PDF. They
+need the features with their allele votes (`cell_features()`; the result does not keep them) and the suggested
+packages ggplot2 and patchwork (ggrastr, when installed, rasterises the 1 Mb points).
+
+```{r tracks, eval = FALSE}
+feat = cell_features(dir, cells = res$cells$cell, cell_meta = res$cells[, .(cell, cell_type)], method = "celltype",
+                     sex = "female", centromeres = cen)
+tr = cell_tracks(feat, res)
+plot_cell_tracks(tr, res$events$cell[1])
+plot_cells_pdf(tr, file.path(tempdir(), "cells.pdf"), cells = unique(res$events$cell))
+```
+
+`system.file("scripts", "plot_cells.R", package = "scphasedcn")` does the same for a written run on the command line
+(`--run <output dir>`; one PDF per clone or depth stratum, see `--help`).
+
 ## From the command line
 
 The package ships a command-line front end; its path is
@@ -136,9 +159,24 @@ move them.
 
 Tumour mode needs read-phased alleles (the allele votes drive the clone discovery). Phase blocks of longphase are not
 oriented between blocks; the caller orients them per clone. Optional inputs: cells known to be normal (`flat` in the
-cell metadata; the caller otherwise finds the normal clone itself), groups for the block orientation (`groups`, e.g.
-spatial regions), known events (`events`, reported as their own regions) and multiplet probabilities
-(`multiplets`).
+cell metadata: they set the input depth and allelic null; the reference pool is always the normal clone the caller
+finds), groups for the block orientation (`groups`, e.g. spatial regions), known events (`events`, reported as their
+own regions) and multiplet probabilities (`multiplets`).
+
+The depth reference of tumour mode is the `model` normalisation (`normalise_depth()`): a robust Poisson GLM of the bin
+counts on GC and mappability proxies shared by all cells, then a per-cell GC trend. By default that trend is a lowess
+of the per-bin log ratios, which at low depth (most 100 kb bins holding 0 or 1 fragments) adds a GC bias that depends
+on the cell's depth; `gc_method: "ratio"` in the caller parameters estimates it instead from summed counts in GC
+quantile groups, which is unbiased at every depth. The trend is fixed when the features are built, so features
+computed before the change must be recomputed.
+
+The run below flags no normal cells. The input null is then fitted on the cells that `tumour_null_fit()` finds
+without a call on the null rows, the run warns that flagged cells give a better null, and its notes (`res_t$notes`)
+say which null was used. Those cells are the normal cells only when the sample has some and the null rows separate
+them from the tumour: in a tumour whose cells share clonal events on the null rows, the selection can settle on
+tumour cells, and the run also warns when it keeps more than two thirds of the cells. When no stable set exists the
+null is fitted on all cells, tumour cells included, so it absorbs the tumour's events (a note says so). When you know
+the normal cells (e.g. from a matched RNA annotation), flag them as `flat`.
 
 ```{r tumour, eval = FALSE}
 res_t = call_scn("results/tumour/extract", mode = "tumour", sex = "male",
@@ -147,5 +185,14 @@ res_t$clones
 head(res_t$segments)
 ```
 
-MEDICC2 trees of the clones: `medicc2_pieces()` and `medicc2_table()` write MEDICC2's input from the clone
-segments.
+MEDICC2 trees of the clones: `medicc2_pieces()` cuts the clone segments into common pieces,
+`orient_clone_states()` assigns each clone's allele-specific copy numbers (`cn_a`, `cn_b`) from the molecule votes of
+the features, and `medicc2_table()` makes MEDICC2's input table (write it yourself):
+
+```{r medicc2, eval = FALSE}
+feat = cell_features("results/tumour/extract", method = "model", sex = "male")
+res_t = call_scn("results/tumour/extract", mode = "tumour", features = feat)
+pcs = medicc2_pieces(res_t$segments, res_t$clones)
+ori = orient_clone_states(pcs, feat, res_t$assignments, res_t$clones)
+data.table::fwrite(medicc2_table(ori), "medicc2_input.tsv", sep = "\t")
+```

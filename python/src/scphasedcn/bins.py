@@ -18,6 +18,8 @@ class Tiling:
 
     @classmethod
     def regular_grid(cls, chrom: str, length: int, binsize: int) -> "Tiling":
+        if binsize <= 0:
+            raise ValueError(f"bin size must be positive, not {binsize}")
         n = int(np.ceil(length / binsize))
         starts = np.arange(n, dtype=np.int64) * binsize
         ends = np.minimum(starts + binsize, length)
@@ -56,21 +58,57 @@ class Tiling:
         return pd.DataFrame({"chrom": self.chrom, "start": self.starts, "end": self.ends})
 
 
-def read_bed_intervals(path: str | None, chrom: str) -> tuple[np.ndarray, np.ndarray]:
-    """Sorted, merged intervals of one chromosome from a BED (3+ columns); empty arrays when path is None."""
-    if path is None:
-        return np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.int64)
-    s, e = [], []
+def _bed_records(path: str):
+    """Fields of the data lines of a BED file (plain or gzip; tab- or space-separated; header lines skipped)."""
     op = gzip.open if str(path).endswith(".gz") else open
     with op(path, "rt") as fh:
         for line in fh:
             if line.startswith(("#", "track", "browser")) or not line.strip():
                 continue
-            f = line.rstrip("\n").split("\t")
-            if f[0] != chrom:
-                continue
+            yield line.split()
+
+
+def read_bed_intervals(path: str | None, chrom: str) -> tuple[np.ndarray, np.ndarray]:
+    """Sorted, merged intervals of one chromosome from a BED (3+ columns, separated by tabs or spaces); empty arrays
+    when path is None. Lines named `chrom` are used; when the file has none, the lines of its other names
+    (names.contig_names: chr1 <-> 1, chrM <-> M / MT), so that a file in the other naming convention applies too."""
+    from .names import contig_names
+    if path is None:
+        return np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.int64)
+    alias = set(contig_names(chrom)[1:])
+    s, e, sa, ea = [], [], [], []
+    for f in _bed_records(path):
+        if f[0] == chrom:
             s.append(int(f[1])); e.append(int(f[2]))
+        elif not s and f[0] in alias:
+            sa.append(int(f[1])); ea.append(int(f[2]))
+    if not s:
+        s, e = sa, ea
     return merge_intervals(np.asarray(s, dtype=np.int64), np.asarray(e, dtype=np.int64))
+
+
+def first_bed_contig(path: str | None) -> str | None:
+    """Contig of the first data line of a BED file (None: no file or no data line)."""
+    if path is None:
+        return None
+    for f in _bed_records(path):
+        return f[0]
+    return None
+
+
+def bed_mask_warning(path: str | None, chrom: str, n_intervals: int, contigs, what: str) -> str | None:
+    """A warning when the BED file `path` (option --`what`) gave no interval on `chrom` and its first data line is on
+    a contig that is not one of `contigs` (the BAM's references) under any of its names: the file likely uses other
+    contig names and masks nothing anywhere. A file that is merely empty on `chrom` (no peaks on chrY) is not
+    warned about. None when there is nothing to warn about."""
+    from .names import contig_names
+    if not path or n_intervals:
+        return None
+    c = first_bed_contig(path)
+    if c is None or any(x in contigs for x in contig_names(c)):
+        return None
+    return (f"--{what} {path} gives no interval on {chrom}, and its first record is on {c}, which is no reference of "
+            f"the BAM (nor is {' / '.join(contig_names(c)[1:])}): the file applies nothing; check its contig names")
 
 
 def merge_intervals(starts: np.ndarray, ends: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -106,11 +144,19 @@ def overlap_bp(tiling: Tiling, starts: np.ndarray, ends: np.ndarray) -> np.ndarr
     return out
 
 
+CENTROMERE_COLUMNS = ("chr", "start", "cen.left.base", "cen.right.base", "end")
+
+
 def read_centromere(path: str, chrom: str) -> tuple[int, int] | None:
-    """Battenberg chromosome_coordinates file: chr start cen.left.base cen.right.base end (1-based)."""
+    """Battenberg chromosome_coordinates file: chr start cen.left.base cen.right.base end (1-based), with that header
+    line (a table without the columns cen.left.base and cen.right.base is an error)."""
     names = {chrom, {"chrX": "chr23", "chrY": "chr24"}.get(chrom, chrom)}   # Battenberg names chrX / chrY chr23 / chr24
     with open(path) as fh:
         header = fh.readline().split()
+        if not {"cen.left.base", "cen.right.base"} <= set(header):
+            raise SystemExit(f"centromere table {path}: expected a header line with the columns "
+                             f"{', '.join(CENTROMERE_COLUMNS)} (Battenberg chromosome coordinates, 1-based); its first "
+                             f"line is: {' '.join(header)[:100]}")
         for line in fh:
             f = line.split()
             if f and f[0] in names:
@@ -126,8 +172,8 @@ def gc_per_tile(fasta_path: str | None, tiling: Tiling) -> tuple[np.ndarray, np.
         return gc, nn
     import pysam
     with pysam.FastaFile(fasta_path) as fa:
-        if tiling.chrom not in fa.references:
-            return gc, nn
+        if tiling.chrom not in fa.references:   # checked before the BAM pass (cli.check_chrom_reference)
+            raise SystemExit(f"{tiling.chrom} is not in the FASTA {fasta_path}: no GC content for its bins")
         for i, (s, e) in enumerate(zip(tiling.starts, tiling.ends)):
             seq = fa.fetch(tiling.chrom, int(s), int(e)).upper()
             g = seq.count("G") + seq.count("C"); at = seq.count("A") + seq.count("T")
@@ -136,12 +182,12 @@ def gc_per_tile(fasta_path: str | None, tiling: Tiling) -> tuple[np.ndarray, np.
     return gc, nn
 
 
-def annotate_tiling(tiling: Tiling, ref: dict, peaks: str | None = None):
-    """Per-tile annotation frame: gc, n_N, frac_blacklist, frac_trf, is_centromere, peak_bp, width."""
-    import pandas as pd
+def annotate_tiling(tiling: Tiling, ref: dict, peaks: str | None = None, gc: bool = True):
+    """Per-tile annotation frame: gc, n_N, frac_blacklist, frac_trf, is_centromere, peak_bp, width. `gc` False: no GC
+    content (NaN, n_N 0) although `ref` has a FASTA (a chromosome the FASTA lacks or has with another length)."""
     df = tiling.frame()
     df["width"] = df["end"] - df["start"]
-    gc, nn = gc_per_tile(ref.get("fasta"), tiling)
+    gc, nn = gc_per_tile(ref.get("fasta") if gc else None, tiling)
     df["gc"] = gc; df["n_N"] = nn
     bs, be = read_bed_intervals(ref.get("blacklist"), tiling.chrom)
     df["frac_blacklist"] = overlap_bp(tiling, bs, be) / df["width"].values

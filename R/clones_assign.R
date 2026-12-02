@@ -170,7 +170,8 @@ utils::globalVariables(c("mid", "x.clone", "x.state", "x.cn", "x.ploidy", "x.lab
 #' @return symmetric numeric matrix clones x clones (bp)
 #' @export
 clone_state_distance = function(segments, min_df = 0.15, min_dcn = 2, min_len = 5e6) {
-  sg = as.data.table(segments)
+  # clone ids as character: numeric ids would select the state matrix columns by position
+  sg = copy(as.data.table(segments))[, clone := as.character(clone)]
   K = sort(unique(sg$clone))
   out = matrix(0, length(K), length(K), dimnames = list(K, K))
   if (length(K) < 2) return(out)
@@ -258,18 +259,26 @@ clone_allelic_distance = function(oc, members, arms, floor = 0.03, min_mol = 200
 #' pooled counts under that orientation).
 #' Posterior over singles (prior `prior`, default uniform) and mixtures (total prior `mix_prior`); the
 #' reported `posterior` is the best clone's posterior among the single clones.
+#'
+#' The hypotheses are the clones with members plus the fixed normal clone `N0` whenever `segments` has it
+#' ([caller_tumour()] `normal_hypothesis`), even when no cell is labelled `N0` yet: its state is all-neutral, so it
+#' needs no orientation, and without it normal cells would be forced into a tumour clone. Its `c` is the median `c`
+#' of `par` (attenuation 1) when `par` has no `N0` row. A piece without a state of a clone is scored at the clone's
+#' baseline on a diploid chromosome and as the neutral haploid state 1:0 on a haploid one (ploidy 1 in `segments`).
 #' @param feat_pieces list(features = per-cell depth features on the pieces ([region_features()]),
 #'   pieces = regions table, votes, atoms, cells = names in vote index order)
 #' @param clones data.table cell, clone: the clone members used for orientation (confident singlets)
 #' @param segments segments table
 #' @param tpar depth null t parameters ([fit_depth_null()]) or NULL (Gaussian)
 #' @param rho per-cell beta-binomial overdispersion
-#' @param par data.table clone, c, a (from [fit_clone_states()]); default c = a = 1
+#' @param par data.table clone, c, a (from [fit_clone_states()]); default c = a = 1. When given, it needs a row for every
+#'   clone of `clones` (`N0` excepted: filled in as below), else an error
 #' @param prior named clone prior (NULL = uniform; a size-proportional prior lets large diffuse clones absorb low-depth cells)
 #' @param mixtures score pairwise 50:50 mixtures
 #' @param min_post posterior needed for `assigned`
 #' @param mix_prior total prior of the mixture hypotheses
-#' @param ref_cells reference cells for the depth centring (NULL = none); the clone states must be relative to the
+#' @param ref_cells reference cells for the depth centring (NULL or empty = none; any other size is a pool, which
+#'   [caller_tumour()] passes with at least `min_ref` cells or not at all); the clone states must be relative to the
 #'   same reference ([clone_profiles()] `ref_cells`)
 #' @param mix_w mixture weights of the first clone of a pair (0.5 = 50:50; e.g. c(1/3, 1/2, 2/3) for unequal nuclei)
 #' @param mix_margin a cell is `doublet_like` when the mixtures' posterior is > 0.5 and the best mixture beats the
@@ -286,24 +295,42 @@ clone_allelic_distance = function(oc, members, arms, floor = 0.03, min_mol = 200
 #' @param trunks optional named clone -> trunk vector ([clone_trunks()]): adds `trunk` and `p_trunk` (posterior summed
 #'   over the clones of the best clone's trunk)
 #' @param max_mix_prior cap of the per-cell mixture prior
+#' @param same_groups optional named clone -> group vector (e.g. the caller's same-state groups): `posterior` (and so
+#'   `assigned` / `confident`) is then summed over the clones of the best clone's group, and the single best clone's
+#'   posterior is kept as `post_clone`. Two clones with the same states otherwise share each cell's posterior and
+#'   neither reaches `min_post`
 #' @return data.table cell, clone (the likelihood-best single clone, for every cell), posterior, ll_margin,
 #'   doublet_like, pair, ref_pool, p_mix, ll_mix_gain, ll_best, mix_prior, assigned / confident (posterior >= `min_post`
 #'   and not doublet-like) (plus trunk, p_trunk when `trunks` is given; attribute `ll`: cells x hypotheses log-likelihood matrix)
 #' @export
 assign_cells = function(feat_pieces, clones, segments, tpar, rho, par = NULL, prior = NULL, mixtures = TRUE, min_post = 0.9,
                         mix_prior = 0.05, ref_cells = NULL, mix_w = 0.5, mix_margin = 10, mix_rel = 0.1, params = caller_defaults(),
-                        mix_pairs = NULL, mult_prior = NULL, trunks = NULL, max_mix_prior = 0.5) {
+                        mix_pairs = NULL, mult_prior = NULL, trunks = NULL, max_mix_prior = 0.5, same_groups = NULL) {
   fp = feat_pieces
   pieces = as.data.table(fp$pieces)
   cells = fp$cells
   d = as.data.table(fp$features)[region %in% pieces$region]
   clones = as.data.table(clones)[!is.na(clone), .(cell, clone = as.character(clone))]
   K = sort(unique(clones$clone))
-  par = if (is.null(par)) data.table(clone = K, c = 1, a = 1) else as.data.table(par)[, .(clone = as.character(clone), c, a)]
+  # the fixed normal clone is a hypothesis whenever the segments have it, with or without members
+  if ("N0" %in% as.character(as.data.table(segments)$clone) && !"N0" %in% K) K = sort(c(K, "N0"))
+  par = if (is.null(par)) data.table(clone = K, c = 1, a = 1, base = 2) else {
+    pp = as.data.table(par)
+    pp[, .(clone = as.character(clone), c, a, base = if ("base" %in% names(pp)) as.numeric(base) else 2)]
+  }
+  par[is.na(base), base := 2]
+  if ("N0" %in% K && !"N0" %in% par$clone)
+    par = rbind(par, data.table(clone = "N0", c = if (nrow(par)) stats::median(par$c) else 1, a = 1, base = 2))
+  miss = setdiff(K, par$clone)
+  if (length(miss))
+    stop("assign_cells: `par` has no row for clone(s) ", paste(miss, collapse = ", "), " of `clones`; give c, a (and base) ",
+         "for every clone (or par = NULL for c = a = 1)", call. = FALSE)
   ps_ = piece_states(pieces, segments)
   ps_ = ps_[clone %in% K]
-  # depth
-  if (length(ref_cells) >= 10) {
+  # depth. A reference pool whenever `ref_cells` is given: the caller passes one with at least min_ref cells or none,
+  # as its clone profiles are relative to a pool exactly then (clone_profiles())
+  use_ref = length(ref_cells) > 0
+  if (use_ref) {
     rm_ = d[cell %in% ref_cells, .(rmean = mean(log2ratio, na.rm = TRUE)), by = region]
     d[rm_, log2ratio := log2ratio - i.rmean, on = "region"]
   }
@@ -311,19 +338,28 @@ assign_cells = function(feat_pieces, clones, segments, tpar, rho, par = NULL, pr
   tp = cl_match_tpar(d, tpar)
   sc = unique(d$cell)
   ci_d = match(d$cell, sc)
-  depth_ll = function(cnv, plv, cc_) {
-    base = if (length(ref_cells) >= 10) plv else 2
+  # B_ = the clone baseline (copy number of the cell's median depth; 2 = diploid), scaled by the reference ploidy / 2
+  # when the depth is relative to a reference pool
+  depth_ll = function(cnv, plv, cc_, B_ = 2) {
+    base = B_ * (if (use_ref) plv / 2 else 1)
     mu = cc_ * log2(pmax(cnv, 0.2) / base) / pmax(d$sd_null, params$sd_floor)
     l = ll_depth_shift(d$z, mu, tp)
     l[!is.finite(l)] = 0
     rowsum(l, ci_d)[as.character(seq_along(sc)), 1]
   }
   st_mat = function(k, col) { x = ps_[clone == k]; x[[col]][match(d$region, x$region)] }
+  # a piece without a state of the clone: on a diploid chromosome the clone's baseline (its median depth; 2 copies
+  # when diploid); on a haploid chromosome (ploidy 1 in the segments) the neutral haploid state 1:0, one copy at ploidy
+  # 1 as a segmented neutral piece (c log2(1 / B) without a reference pool, c log2(2 / B) relative to one)
+  sg_ = as.data.table(segments)
+  hap_p = pieces$chrom %in% (if ("ploidy" %in% names(sg_)) unique(sg_[ploidy == 1L, chrom]) else character())
+  hap_d = hap_p[match(d$region, pieces$region)]
+  fill_cn = function(cnv, B_, hap) { na = is.na(cnv); cnv[na] = fifelse(hap[na], 1, B_); cnv }
+  fill_pl = function(plv) { na = is.na(plv); plv[na] = fifelse(hap_d[na], 1, 2); plv }
   LL = matrix(0, length(sc), length(K), dimnames = list(sc, K))
   for (k in K) {
-    cnv = st_mat(k, "cn"); plv = st_mat(k, "ploidy")
-    cnv[is.na(cnv)] = 2; plv[is.na(plv)] = 2
-    LL[, k] = depth_ll(cnv, plv, par[clone == k, c])
+    cnv = fill_cn(st_mat(k, "cn"), par[clone == k, base], hap_d); plv = fill_pl(st_mat(k, "ploidy"))
+    LL[, k] = depth_ll(cnv, plv, par[clone == k, c], par[clone == k, base])
   }
   # alleles
   tv = trip_votes(fp$votes, fp$atoms, pieces, length(cells))
@@ -367,16 +403,16 @@ assign_cells = function(feat_pieces, clones, segments, tpar, rho, par = NULL, pr
     col = 0L
     for (j in seq_len(ncol(pr))) {
       k = pr[1, j]; l = pr[2, j]
-      ck = par[clone == k, c]; cl_ = par[clone == l, c]
-      cnk = st_mat(k, "cn"); cnl = st_mat(l, "cn"); cnk[is.na(cnk)] = 2; cnl[is.na(cnl)] = 2
-      plv = st_mat(k, "ploidy"); plv[is.na(plv)] = 2
+      ck = par[clone == k, c]; cl_ = par[clone == l, c]; bk = par[clone == k, base]; bl = par[clone == l, base]
+      cnk = fill_cn(st_mat(k, "cn"), bk, hap_d); cnl = fill_cn(st_mat(l, "cn"), bl, hap_d)
+      plv = fill_pl(st_mat(k, "ploidy"))
       if (nrow(tv$trip)) {
         # each piece is scored under the orientation of the pair's clone that is imbalanced there (the larger one
         # if both are), i.e. the same orientations the single-clone hypotheses use: a pooled pair orientation
         # would be better determined than a single clone's and favour the mixtures systematically
         xk = ps_[clone == k]; xl = ps_[clone == l]
         ck_ = xk$cn[match(pieces$region, xk$region)]; cl2 = xl$cn[match(pieces$region, xl$region)]
-        ck_[is.na(ck_)] = 2; cl2[is.na(cl2)] = 2
+        ck_ = fill_cn(ck_, bk, hap_p); cl2 = fill_cn(cl2, bl, hap_p)
         fk0 = fexp(k); fl0 = fexp(l)
         imb_k = abs(fk0 - 0.5) > 1e-9; imb_l = abs(fl0 - 0.5) > 1e-9
         ori_k = imb_k & (!imb_l | length(member[[k]]) >= length(member[[l]]))
@@ -394,7 +430,7 @@ assign_cells = function(feat_pieces, clones, segments, tpar, rho, par = NULL, pr
       }
       for (w in mix_w) {
         col = col + 1L
-        LM[, col] = depth_ll(w * cnk + (1 - w) * cnl, plv, w * ck + (1 - w) * cl_)
+        LM[, col] = depth_ll(w * cnk + (1 - w) * cnl, plv, w * ck + (1 - w) * cl_, w * bk + (1 - w) * bl)
         if (nrow(tv$trip)) {
           den = w * ck_ + (1 - w) * cl2
           fm_k = ifelse(den > 0, (w * ck_ * fk0 + (1 - w) * cl2 * fl_k) / pmax(den, 1e-9), 0.5)
@@ -405,8 +441,10 @@ assign_cells = function(feat_pieces, clones, segments, tpar, rho, par = NULL, pr
     }
     hyp = c(K, colnames(LM))
   }
-  sizes = as.vector(table(clones$clone)[K])
-  pk = if (is.null(prior)) rep(1 / length(K), length(K)) else as.vector(prior[K] / sum(prior[K]))
+  pk = if (is.null(prior)) rep(1 / length(K), length(K)) else {
+    pv = as.numeric(prior[K]); pv[is.na(pv)] = mean(pv, na.rm = TRUE)       # a clone without a prior (N0): the mean
+    pv / sum(pv)
+  }
   # per-cell total mixture prior: mix_prior, raised to the cell's multiplet prior probability (e.g. a soft multiplet score)
   pm = rep(if (is.null(LM)) 0 else mix_prior, length(sc))
   if (!is.null(LM) && !is.null(mult_prior)) {
@@ -438,6 +476,13 @@ assign_cells = function(feat_pieces, clones, segments, tpar, rho, par = NULL, pr
                    ll_margin = srt[, 1] - srt[, 2], doublet_like = p_mix > 0.5 & dll > pmax(mix_margin, mix_rel * pmax(llb, 0)),
                    pair = bp, ref_pool = FALSE,
                    p_mix = p_mix, ll_mix_gain = dll, ll_best = LL[cbind(seq_len(nrow(LL)), best)], mix_prior = pm)
+  if (!is.null(same_groups)) {
+    # posterior summed over the clones of the best clone's group (clones without a group are their own group)
+    gk = as.character(same_groups[K]); gk[is.na(gk)] = K[is.na(gk)]
+    GP = PS %*% (outer(gk, unique(gk), "==") * 1)
+    out[, post_clone := posterior]
+    out[, posterior := GP[cbind(seq_len(nrow(GP)), match(gk[best], unique(gk)))]]
+  }
   out[, assigned := posterior >= min_post & !doublet_like]
   out[, confident := assigned]
   if (!is.null(trunks)) {
@@ -452,7 +497,7 @@ assign_cells = function(feat_pieces, clones, segments, tpar, rho, par = NULL, pr
   setattr(out, "ll", ALL)
   out[]
 }
-utils::globalVariables(c("rmean", "i.rmean", "a", "c", "ll_mix_gain"))
+utils::globalVariables(c("rmean", "i.rmean", "a", "c", "ll_mix_gain", "post_clone"))
 
 #' Flag clones that are 50:50 mixtures of two other clones
 #'
@@ -541,7 +586,9 @@ utils::globalVariables(c("best_pair", "ll_self", "ll_mix", "delta_ll", "doublet"
 #' event regions, and a call is event score > `thr`. Without `thr` (`null = "max"`), it is the type-7 `q` quantile over
 #' the candidate cells of the same maximum over the control regions (neutral in every clone; orientation by the same
 #' clones), so the multiplicity of the maximum is in the null as well; `null = "region"` is the quantile of the
-#' single-region control scores (the first build's rule, which flags too many cells when there are many events).
+#' single-region control scores (the first build's rule, which flags too many cells when there are many events). As
+#' every call of the caller, a flag needs a positive score as well (`score > max(thr, 0)`): a negative threshold does
+#' not remove cells without evidence of a tumour haplotype (score <= 0, e.g. cells without votes on the events).
 #' @param feat scn_features list (or `clone_input`)
 #' @param assign assignments ([assign_cells()])
 #' @param segments segments table
@@ -583,17 +630,26 @@ clean_reference = function(feat, assign, segments, thr = NULL, par = NULL, membe
   ctl = as.data.table(control)
   ctl = ctl[!chrom %in% inp$haploid]
   all_r = unique(rbindlist(list(ev_reg[, names(ctl), with = FALSE], ctl), fill = TRUE), by = "region")
-  tv = trip_votes(inp$votes, inp$atoms, all_r, length(cells), inp$allelic_chroms)
   ci_c = match(cand, cells)
-  scores = rbindlist(lapply(unique(ev_reg$eclone), function(k) {
-    if (!nrow(tv$trip)) return(data.table())
-    oc = oriented_counts(tv, match(members[clone == k, cell], cells))
+  # one vote table per event clone, on its event regions and the control regions, from the votes of the candidates and
+  # its members: the orientation blocks are region x phase set, so these are its counts in a table over every clone's
+  # regions, which would hold a vote once per clone with an event at its position (cell_state_scores())
+  sc_k = lapply(unique(ev_reg$eclone), function(k) {
+    mk = match(members[clone == k, cell], cells)
+    rk = all_r[region %in% c(ev_reg[eclone == k, region], ctl$region)]
+    tv = trip_votes(inp$votes[inp$votes$cell %in% unique(c(ci_c, mk)), ], inp$atoms, rk, length(cells), inp$allelic_chroms)
+    if (!nrow(tv$trip)) return(NULL)
+    oc = oriented_counts(tv, mk)
     oc = oc[ci %in% ci_c]
-    oc[, region := all_r$region[ri]]
+    oc[, region := rk$region[ri]]
     oc = oc[region %in% c(ev_reg[eclone == k, region], ctl$region)]
     oc[, `:=`(cell = cells[ci], score = ll_allelic(oA, oN, f_grid, inp$rho, two_sided = FALSE), is_ctl = region %in% ctl$region)]
     oc
-  }))
+  })
+  scores = rbindlist(sc_k)
+  rm(sc_k)
+  # no clone has votes on its event or control regions: no scores (the whole candidate pool, threshold Inf)
+  if (!nrow(scores)) scores = data.table(cell = character(), score = numeric(), is_ctl = logical())
   obs = scores[is_ctl == FALSE]
   nul = scores[is_ctl == TRUE]
   tab = data.table(cell = cand)
@@ -605,7 +661,11 @@ clean_reference = function(feat, assign, segments, thr = NULL, par = NULL, membe
     thr = if (!nrow(nul)) Inf else if (null == "max") unname(stats::quantile(tab$score_ctl, q, type = 7)) else
       unname(stats::quantile(nul$score, q, type = 7))
   }
-  tab[, flag := score > thr]
+  # the positive floor of every LLR call (above_thr()): a cell is removed only on positive evidence of a tumour
+  # haplotype. The one-sided score is negative where balance fits better than every f_grid value, and a cell without
+  # event votes scores 0, so a negative threshold (a control null of deep, balanced cells) would otherwise remove
+  # cells with no evidence at all, vote-less cells first, and empty the pool. Unchanged for thresholds >= 0
+  tab[, flag := above_thr(score, thr)]
   list(pool = tab[flag == FALSE, cell], table = tab, thr = thr, normal = normal)
 }
 utils::globalVariables(c("eclone", "fs", "is_ctl", "score_ctl", "n_ev", "n_ctl"))
@@ -649,6 +709,7 @@ add_normal_clone = function(st, min_event = 1e7) {
   par = as.data.table(st$fit$par)
   p0 = data.table(clone = "N0", c = if (nrow(par)) stats::median(par$c) else 1, a = 1,
                   rho = if (nrow(par)) stats::median(par$rho) else 0.01, s_sys = 0)
+  if ("base" %in% names(par)) p0[, base := 2]
   st$fit$par = rbind(par[!clone %in% c(repl, "N0")], p0, fill = TRUE)
   # the profile of the replaced clones (pooled) is kept under N0 for reporting
   if (!is.null(st$profiles) && length(repl)) {

@@ -45,7 +45,7 @@ clone_profiles(
 \value{
 data.table clone, window, chrom, start, end, ploidy, base (copy number of log2 = 0: the ploidy when
 relative to the pool, else 2), n_cells, log2, log2_se, nA, nB, n_hap, f, f_se, n_blocks, ref ("pool" or
-"median"), size
+"median"), size. Stops with an error when no clone has a cell in \code{win} (an empty \code{assign}).
 }
 \description{
 Per clone x window (1 Mb, or \code{size}): depth log2 of the pooled counts (\verb{log2((sum x + 0.5) / (sum e + 0.5))}), relative to the clean reference pool's pseudobulk when \code{ref_cells} has >= \code{min_ref} cells, then

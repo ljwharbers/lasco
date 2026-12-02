@@ -8,7 +8,7 @@ channels:
   - bioconda
 dependencies:
   # R and the caller's dependencies
-  - r-base>=4.3
+  - r-base>=4.2                     # DESCRIPTION: R (>= 4.2); tools/check_env.sh checks the two agree
   - r-data.table
   - r-matrix
   - r-mass
@@ -23,6 +23,10 @@ dependencies:
   - r-knitr
   - r-rmarkdown
   - r-testthat
+  # single-cell track plots (plot_cell_tracks(), plot_cells_pdf(), inst/scripts/plot_cells.R)
+  - r-ggplot2>=3.4
+  - r-ggrastr
+  - r-patchwork
   # Python and the extractor's dependencies
   - python>=3.10,<3.13
   - pip

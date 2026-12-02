@@ -1,3 +1,298 @@
+# scphasedcn (development version)
+
+* **Tumour mode fits the clone baseline (ploidy) by default** (`clone_defaults()` `ploidy = "fit"`). Up to now the
+  median depth of every clone was taken to be 2 copies, so a near-triploid or whole-genome-doubled clone got
+  states on a compressed scale: 2:2 as 1:1, 2:0 as 1:0, 3:0 as 2:0, and depth-neutral 2:1 often as 1:1.
+  `fit_clone_states(baseline = "fit")` now fits per clone the copy number of its median depth (the baseline:
+  1.5 to 5) from depth and alleles together, so states are absolute copy numbers.
+  * The fit compares baselines on one likelihood scale. Above a baseline of 2 the state grid drops the near-balanced
+    states such as 4:3, which would only absorb orientation bias.
+  * A clone whose allele attenuation is at the grid floor carries no allelic information on the scale. It takes 2 or
+    the sample baseline (the cell-weighted median of the informative clones).
+  * Half the best baseline is preferred within `ploidy_tol`, because a whole-genome doubling of the same profile
+    fits equally well.
+  * Labels stay relative to the diploid normal: 2:1 is a gain at any baseline, 1:1 neutral.
+  * `clones` gains `baseline` and `ploidy` (the mean autosomal copy number), and the run notes list the baselines.
+  * A clone fitted at baseline 2 has exactly the states of 0.1.x. `ploidy = 2` restores the old behaviour for every
+    clone; a number fixes the baseline.
+  * On COLO829 (bulk ploidy 3.1) the clones fit baseline 3 (one small clone 2.75 in a joint tumour + normal run).
+    A near-diploid tumour stayed at 2 at three seeds, with results identical to those without the fit.
+
+* **Normal mode: windowed, orientation-free allele term** (`window_allelic_features()`, `caller_defaults()` `win_*`).
+  With chromosome-scale (hybrid) phasing the per-cell allele term summed oriented votes over the whole region, so an
+  LOH carried by one cell only was cancelled at population-phase switches: a cell with several whole-chromosome
+  losses and CN-LOH could go uncalled and even become a null cell. `cell_features()` now also sums, per cell and
+  region, the mirrored beta-binomial LLR of near-complete LOH (f = 0.98) over 1 Mb windows x phase sets, with the
+  phase trusted only inside a window. These are the new feature columns `wal_f980` and `n_win`. Windows with a shared
+  allelic bias over all cells are left out, and only autosomes are scored.
+  * `caller_normal()` scores the per-cell loss / CN-LOH rows with the better of the oriented and the windowed LLR
+    where the windowed LLR is above `win_min` (15) (`win_score = "max"`, under the same cross-validated thresholds).
+    Gains and pooled scores are unchanged.
+  * `select_null_cells()` never takes a cell whose windowed LLR on a chromosome or arm row exceeds the `exp(-t)` bound
+    at the selection quantile (about 9.2; `null_win_guard`).
+  * **How the windowed calls are controlled.** The guard bound is below `win_min`. The windowed term therefore never
+    raises a chromosome or arm row of a selected null cell, and the null false-call rates per 1,000 are those of the
+    oriented scores: they cannot show false calls of the windowed term. Those calls are controlled by `win_min` and the
+    model bound `P(W > 15) <= 3e-7` per row. The selection-free null check (`call_scn(null_check = TRUE)`) counts them.
+  * On a normal thyroid sample (4,105 cells), 2 of 4.0 million cell-region rows have W > 15 (two 5-10 Mb tiles, none
+    on a chromosome or arm; 5 and 10 Mb tiles are not called per cell). The cell calls number 132 rows, as without the
+    term, and the null rates and the null check stay where they were (1.62 / 1.78 per 1,000, chromosome / arm rows).
+  * On a COLO829BL (lymphoblastoid) sample with hybrid phasing, a cell with monosomies 1/3/9/12/21 and CN-LOH 8/18
+    now gets exactly those calls. Of 484 LOH calls, 429 (89 %) lie on ASCAT.sc-HP LOH segments.
+    * The null false-call rates stay at about 1 per 1,000.
+    * The selection-free null check rises from 2.16 to 2.77 (chromosome rows) and from 2.88 to 3.30 (arm rows). This
+      comes from window-supported LOH rows of cells selected on the other half of the autosomes (85 of 112 on
+      ASCAT.sc-HP LOH segments). Exceedances without window support do not rise (230 -> 221).
+    * The guard takes 111 cells out of the null set, which also makes the depth null tighter: +39 depth-only rows,
+      mostly male chrX (69 -> 105 chrX rows).
+  * Under block-only phasing the term is not computed (noted), and features computed before this version run as
+    before.
+  * New simulator event type `"nucleus:<i>"`, which puts several events in one nucleus.
+* Tumour mode, `gain_support` (`segment_clone()`, `clone_defaults()`): an imbalanced gain state needs depth
+  support against the region's offset in the other clones. A run without it becomes CN-LOH when its allelic excess
+  supports that, otherwise it keeps its state with `label` `imbalance` and a new `depth_ok` column FALSE. MEDICC2
+  input treats such runs as 1:1. It addresses clones that mix LOH and heterozygous cells being fitted with false
+  gain states (issue #4).
+* **Tumour-mode defaults changed to coarse, reproducible clones.** `disc_allele = "fraction"`, `test_allele = "centred"`,
+  `drift_test = "modes_event"`, `same_post = "group"` and `gain_support = 0.3` are now the defaults of
+  `clone_defaults()` and `caller.yaml`. On the lab's tumour benchmarks this gives fewer clones and doublet clones and
+  much better seed agreement. Allele-only subclones smaller than the cell-level haplotype drift are merged.
+  Set the five options back to `"z"`, `"z"`, `"none"`, `"clone"` and 0 for the behaviour of 0.1.1. Normal mode is
+  unchanged.
+* New single-cell track plots. `cell_tracks()` builds, for each cell, the depth log2 ratio (1 Mb and aggregated
+  windows, on the scale of the clone segments) and the phased B-allele fraction (phase blocks oriented leave-one-out
+  by the cell's clone pseudobulk in tumour mode), together with the fitted segments: the clone's segments, inherited
+  or confirmed in the cell, or the cell's own events in normal mode. `plot_cell_tracks()` plots one cell and
+  `plot_cells_pdf()` writes many cells to a multi-page PDF. ggplot2 and patchwork are suggested packages, and ggrastr
+  is used when installed.
+* `inst/scripts/plot_cells.R`: command-line front end that plots every cell of a caller run, one PDF per clone (or per
+  stratum in normal mode). It recomputes the feature step when no features .rds is given.
+
+* Tumour mode with a fitted baseline, details and known limits:
+  * Per-cell confirmation scores every null row relative to the neutral state of its own cell's clone (its baseline
+    and its depth contrast `c`), so a diploid reference cell is not scored as a one-copy gain of a near-triploid
+    clone. A piece without a state of a clone is taken at that clone's baseline.
+  * Without a reference pool, the neutral of a haploid row (male chrX / chrY) is one copy. A haploid gain could not
+    be confirmed by depth before. This changes calls on those rows in tumour runs without a reference pool, also at
+    the diploid baseline.
+  * Baseline candidates are narrowed only after a fit in which at least one clone carried allelic information.
+  * `ploidy` is "fit" or a number in [1, 8], also from a config file.
+  * A clone whose depth contrast `c` is at the lower bound of its grid (0.6) has a poorly determined scale and can
+    be off by one copy; the run notes name such clones. Baselines 0.25 apart are near-ties when `c` is free.
+  * Labels stay relative to the diploid normal, so per-cell call counts rise for clones with a baseline above 2. On
+    a whole-genome-doubled tumour the false confirmations on control pieces stayed below 1 per 1,000 on average,
+    with one small clone at 3 per 1,000.
+  * With an odd baseline, a region without allele votes (a female chrX is excluded from the allele channel by
+    default) can only take a balanced state, one copy off the baseline.
+  * In simulations at four seeds the fit put a clone at a quarter-step baseline next to the true one (2.25 for 2,
+    2.75 for 3) in 3 of 12 tumour runs; in one of them a 2:1 chromosome of a diploid clone came out as 3:1.
+    `ploidy = 2` avoids this for tumours known to be near-diploid.
+* Tumour mode memory and run time: the per-cell confirmation and the reference cleaning build their vote tables per
+  clone, the matched null is scored one hypothesis at a time, and the baseline fit's segment refinement no longer
+  recomputes the allele terms per depth contrast. Results are unchanged. On a whole-genome-doubled tumour of about
+  10,000 cells the fitted baseline needs less memory than the same run needed before the baseline fit (34 GiB
+  against 42 GiB).
+* Tumour mode without flagged null cells no longer fits its input depth t null and allelic rho on all cells. It fits
+  them on the cells without a call on the null rows (new `tumour_null_fit()`) when that selection is stable, and
+  falls back to all cells otherwise. The run warns, the run notes record which null was used, and the warning also
+  says when the selection keeps more than two thirds of the cells: a stable selection does not show that the cells
+  are copy-number neutral. Results change for such runs; runs with flagged null cells give the same calls.
+  * `call_scn(mode = "tumour", null_cells = "select")` selects the cells for the input null instead of being
+    ignored, and no longer warns that "the features carry their own null fit" when it has just fitted that null.
+  * Without an input rho, `caller_tumour()` and the MEDICC2 helpers use `tumour_null_fit()` with the caller's
+    parameters and without multiplets, instead of a rho on all null rows of the flagged cells.
+* Calls require a positive score, `score > max(thr, 0)`, in every comparison of a score with its null threshold:
+  per-cell calls, pooled calls, tumour confirmation, null-cell selection, the null check, `event_fdr()` and the
+  reference-pool cleaning. Results change only where a null threshold is negative (vote-rich classes, the opt-in
+  `confirm_sided = "one"`). The thresholds tables still report the null quantile itself.
+* Pooled thresholds are computed for fold 0 only: `thresholds.tsv` no longer has pooled fold 1-4 rows, and the
+  pooled step is several times faster. Calls are unchanged.
+* Normal mode, opt-in attenuation-aware state set for chromosome-scale phase sets: `states_normal` is `"normal"`
+  (default, unchanged), `"normal_att"` (loss and CN-LOH also scored over `f_att_normal`, default 0.70-0.98;
+  `1 - eps` is always included) or `"auto"` (`normal_att` when the phasing regime is chromosome). Calls carry
+  `f_state`, the best-fitting fraction of the called state. With the windowed allele term only the rows at `1 - eps`
+  take the windowed LLR. It trades recall of attenuated losses and CN-LOH against more false loss / CN-LOH labels
+  and some gain recall; in the author's benchmarks no attenuated grid kept false arm losses within the target, so it
+  is not the default.
+* `model` depth normalisation, opt-in `gc_method = "ratio"`: the per-cell GC trend from summed counts over GC
+  quantile groups instead of a lowess of per-bin log ratios, which adds a depth-dependent GC bias at low depth. It is
+  applied when features are built, so existing feature files must be recomputed. The default `"lowess"` is unchanged.
+* Normal mode fixes:
+  * A named event in a depth stratum without a depth-null fit of its `sd_class` takes that `sd_class`'s fit over
+    strata; before, it got no depth null and was never called. Events of different sizes in one stratum each use
+    their own `sd_class` fit.
+  * `select_null_cells()`: a class x stratum whose cells were all dropped is thresholded at class level, and a cell
+    with a row that cannot be thresholded is not selected; before, such cells could re-enter the null set. It returns
+    an empty set instead of an error when every candidate is guarded or called.
+  * A cross-validation fold whose threshold is NA (empty training set) uses the fold-0 threshold.
+  * `caller_normal()`: cells without a cell type in `cell_meta` keep the features' cell type.
+  * `make_pools()` and `chrom_rank()` order names in C order, so a seed gives the same pools under any collation,
+    also for non-ASCII names.
+  * `caller_normal()`, `select_null_cells()`, `pooled_thresholds()` and `null_selection_check()` complete a partial
+    `params` list with `caller_defaults()`.
+  * `win_allelic` values other than TRUE / FALSE / "auto" stop with an error; `pool_scale()` default `tail_k` is 30,
+    as `caller_defaults()`; `subset_scn()` keeps the requested order for integer selectors and stops on duplicate or
+    unknown cells; `make_cell_meta()` warns when `qc_args` are not applied.
+  * Missing categorical values in h5ad `obs` / `var` tables are read as `NA` in place, no longer shifting later
+    values.
+* Tumour mode fixes:
+  * Each EM round removes only its own doublet clones (ids were kept across the renumbering of the split pass), so
+    `clones` has unique ids and every doublet flag is in `null_fit$clones$doublet_log`. Doublet clones flagged in the
+    global round no longer appear as `clones` rows.
+  * `caller_tumour()` accepts every multiplet form of `multiplet_table()` and stops clearly when `allelic_exclude`
+    leaves no allele votes.
+  * `segment_clone(gain_support)`: a gain is above the clone's integer baseline and a run is never replaced by its
+    own state. `split_disagree()` tests clones on the state grid of their baseline.
+  * Documented that the confirmation null refits rho only, never the depth t.
+* MEDICC2 export:
+  * No segment spans a dropped range (`medicc2_pieces(max_gap = 0)` by default; `medicc2_table()` never merges
+    across gaps).
+  * Per-cell states keep the chaining flip in the leave-one-out orientation: cells of the reference clone were
+    scored on the wrong haplotype on flipped pieces.
+  * `imbalance` segments enter at the least-imbalanced state of the clone's integer baseline; `medicc2_table()`
+    warns when it clips at `cap`; `cell_piece_states(baseline = )` scores cells of clones with a baseline other than
+    2; numeric clone ids are handled.
+* Functions that seed the random-number generator restore the caller's random state (normal mode, tumour mode and
+  the simulator's genome). Results of `call_scn()` are unchanged; a script that draws random numbers after calling
+  one of these functions directly sees another stream.
+* The caller finds the extractor's bins file under its bin-size name (`bins_<tag>.h5ad`) through the new
+  `bins_file()`; `bins_100kb.h5ad` is still preferred when present. Bin sizes other than 100 kb are readable but
+  not validated.
+* Single-cell track plots: the depth baseline follows the features' depth reference and the clone's ploidy
+  baseline, normal-mode events on haploid chromosomes get haploid states, a clone's reportable segments that the
+  cell does not confirm are drawn as inherited, and every state label has a colour.
+* Follow-up fixes:
+  * `clean_reference()`: when no clone has allele votes on its event or control regions, the whole candidate pool is
+    kept (threshold `Inf`) instead of an error.
+  * `caller_tumour()` `checkpoint`: a resumed run continues with the candidate baselines (and run notes) of the run
+    that wrote the checkpoint, so it gives the same results.
+  * `simulate_scn()`: a `genome` expression that draws random numbers no longer moves the caller's random stream.
+  * `assign_cells()`: a piece without a state of a clone on a haploid chromosome is scored as the neutral 1:0 (it was
+    taken at the clone's baseline, i.e. at the cell's median depth).
+  * Tumour mode takes the depth as relative to the reference pool whenever there is one; with a `min_ref` below 10
+    the assignment and the per-cell scores ignored a pool of fewer than 10 cells that the clone profiles used.
+  * `cell_tracks()`: in tumour mode the depth baseline follows the caller's (B copies without a reference pool,
+    whatever the features' depth method).
+  * `cell_tracks()`: a segment is drawn as confirmed only when its call is reportable, so the confirmed segments are
+    the cell's events.
+  * `plot_cells_pdf()` falls back to `pdf()` when `cairo_pdf()` opens no device (macOS without XQuartz), and restores
+    the device that was current; `raster = TRUE` draws unrasterised points, with a message, where ggrastr cannot
+    rasterise.
+* Input checks and clearer errors (results on valid input are unchanged):
+  * `call_scn()` and `cell_features()` complete a partial `params` list with the defaults (it stopped in
+    `depth_stratum()`). The numeric caller parameters are checked for type and range at every entry point, with a
+    message that names the parameter and what it means (e.g. `null_q` is the quantile 0.999, not the budget 0.001).
+  * Normal mode stops early with the cause when no cell is a null cell (e.g. the `flat` column of `cell_meta` matches
+    no cell of the data) and points to `null_cells = "select"`; it used to stop with a message about allele votes.
+    The run notes count the `flat` cells that are cells of the data. A run note (and, with very few rows, a warning)
+    names per-cell thresholds taken from fewer null rows than the budget quantile needs.
+  * A given `embedding` loses the trailing `-1` of its row names like every other barcode input, and a data.frame
+    needs cell row names. An embedding without matching cells skips the kNN pools with a warning instead of stopping
+    in `knn_pools()`; too few null cells for random null pools skip those pooled calls with a warning instead of
+    stopping in `pooled_thresholds()`; kNN pools that cannot be thresholded are noted.
+  * `consolidate_calls()` nests calls without coordinates by name: in a `caller_normal(regions = NULL)` run a 1p and
+    a 1q call of one cell are two events, and tiles no longer nest under an arm. Runs through `call_scn()` always had
+    coordinates and are unchanged.
+  * `caller_normal()` reads factor columns of the features as character. `call_scn()` shows each distinct warning
+    once per run (the allelic-mask pass and the null selection check repeated those of the main run).
+  * `scn_embedding()` sets its default high-pass window from base pairs (2.1 Mb: still 21 bins at 100 kb, 43 at
+    50 kb), and `cell_features()` stops with a clear message on bins wider than 1 Mb.
+  * Tumour mode: a sample too small or too shallow for any clone to keep `min_size` confident members for the next
+    round, or for any cell to reach `trunk_post`, stops with an error that names the cause and the options to change
+    instead of an internal error (`object 'nA' not found`). New run notes name clones whose allelic overdispersion
+    `rho` is at the top of its grid and, with `ploidy = "fit"`, clones whose baseline is the lowest or highest
+    candidate. `assign_cells()` checks that `par` covers every clone, `discover_within()` accepts a cell without a
+    fragment count, and `simulate_scn()` works on a one-bin genome.
+* Files and command line:
+  * `write_scphasedcn()`, `write_bins_h5ad()` and `write_alleles_h5ad()` write to a temporary location and replace
+    the previous output only when everything is written; a failure part-way left a mixed result directory with the
+    previous result gone. The tumour-mode checkpoint is written the same way. `write_fragments()` stops on a path
+    that does not end in `.gz` (it deleted the table it had just written).
+  * The readers check the `format_version` that the extractor now writes to `summary.json`: a directory written by a
+    newer extractor stops with a message, one without the stamp (every earlier extraction) is read as before, and a
+    directory with `partials/` but no `summary.json` warns about an unfinished merge. `write_sim_dataset()` writes a
+    stamped `summary.json`.
+  * The tabix path of `read_votes()` finds the fragment columns by the names of the table's header line instead of
+    fixed positions. A missing fragment table gives a clear error. `read_bins_h5ad()` reads files with a dense `X`.
+  * `cli_args()` gains `strict = FALSE`. With `strict = TRUE` a missing or non-numeric value, a repeated flag and an
+    unknown flag are errors, and `--key=value` is accepted. `call_scn.R` and `plot_cells.R` parse strictly (a flag
+    without its value used to become `TRUE`: `--seed` alone ran with seed 1) and accept `--version`.
+  * `call_scn.R`: a sample `type` other than normal / tumour / tumor stops with a message (it silently ran normal
+    mode). The command line is recorded in `NOTES.md`, and `session_info.txt` (R and package versions) is written
+    (`write_scphasedcn(session_info = TRUE)`).
+* Simulator:
+  * `simulate_scn()`: `seed` now controls the simulated data when the genome is the default or an inline
+    `sim_genome()`; before, every seed gave the same data. Seed 1 with the default genome gives the same data as
+    before. With a genome table built beforehand (`g = sim_genome(); simulate_scn(genome = g)`) or a user's own bins
+    table, the simulated data differ from earlier versions at every seed, because the random stream now starts
+    after the genome's draws.
+  * Het SNPs are at unique positions; a draw on an occupied position moves to the next free one.
+  * `write_bins_h5ad()` / `write_alleles_h5ad()`: missing values in character columns are written as anndata
+    categoricals and read back as `NA`, instead of as the string `"NA"`.
+* Tests: the main normal-mode and tumour-mode simulations are also checked at three further seeds. Before the seed
+  fix every simulated fixture was drawn from one random stream, whatever seed it named.
+* Tests: the recall checks of the normal-mode simulation count singlet carriers (in a multiplet barcode one of two or
+  three nuclei carries the event) and read the chr2 CN-LOH at the event's own resolution; with these they also hold,
+  and are checked, at the further seeds. Shared simulated inputs are built once per test process and only when used.
+* Extractor (Python):
+  * `extract` / `run` check each chromosome against the BAM header, the FASTA and the chromosome sizes before the
+    BAM pass. A mismatch (another assembly or naming) stops with a message naming the file, instead of binning on
+    the wrong lengths or writing bins without GC.
+  * QC-fail reads (flag 0x200) are skipped and counted in a new `n_qcfail` column. Primary records without CIGAR
+    are skipped (they crashed the chromosome) and counted in `n_no_cigar`; they are not in the per-cell record
+    counts. Records without SEQ count in depth and fragments but carry no SNP observation (counted in `n_no_seq`).
+  * FRiP (`frip`) counts peak fragments among the clean (non-blacklisted) fragments, matching its denominator;
+    values drop slightly where blacklisted fragments overlap peaks.
+  * Biallelic SNVs require REF and ALT in A/C/G/T everywhere (`extract`, `select-hets`, `hybrid-phase`). A SNP
+    inside a reference skip of a read is no longer counted as an `other` allele.
+  * The bins file is named after the bin size by default (`bins_100kb.h5ad` for 100 kb as before); `--tag` still
+    overrides.
+  * `merge` without `--chroms` merges the chromosomes `run` extracts (the main chromosomes of the BAM header) and
+    fails, naming them, when some have no finished partial (a job that died); `--allow-missing` merges without
+    them and lists them in `summary.json`. Without an output directory it gives a usage error.
+  * `merge` removes any other `bins_*.h5ad` of the output directory, so a re-run at another bin size leaves one
+    bins file.
+  * `index-check` exits with status 1 on a stale or missing index.
+  * `run` reports a worker killed for memory with the unfinished chromosomes and a hint to lower `--jobs`, and
+    removes the finished-markers of the chromosomes it extracts before starting, so only chromosomes finished in
+    that run count as finished.
+  * `select-hets --loci` matches loci contigs that differ by the `chr` prefix. `select-hets` fails when no site
+    is selected (it wrote an empty VCF) and warns when none is on an autosome.
+  * A FASTA without chrM, or with another chrM length, is a warning: chrM's bins have no GC content.
+  * The bins file tag of a depth layer written by an older version follows that layer's own bin size.
+  * The per-bin layers are built sparse, with identical output and far less memory at small bin sizes.
+  * `summary.json` and the h5ad outputs carry a `format_version`. The merged `params` describe the sample: the
+    per-chromosome `chrom`, `region` and `command` are dropped, and counts and run time are summed over the
+    chromosomes.
+  * `extract` and `run` check the BAM index before they read the BAM and stop on a missing index or one older than
+    the BAM, as `index-check` does; `--allow-stale-index` accepts an older index with a warning (e.g. files copied
+    with new modification times). `.csi` indexes are recognised.
+  * With `--snps`, the fragment table gets its haplotype votes also when the alleles layer is not requested
+    (`--layers depth,fragments` wrote a table without votes).
+  * Mask BED files may be space-separated and use either contig naming (`chr1` / `1`, `chrM` / `MT`); they applied
+    nothing, silently. A mask file that applies nothing because of its contig names is warned about.
+  * `merge` removes top-level outputs of a layer that its partials no longer have.
+  * `select-hets --sample` selects one sample of a multi-sample VCF and is required for one (the first sample was
+    used silently). `select-hets` and `hybrid-phase` write the VCF and its index through temporary files.
+  * Clear messages instead of tracebacks for a bad `--binsize` or `--region`, problems in the sample yaml (with
+    warnings for unknown keys), unindexed `select-hets` inputs and a malformed centromere table.
+  * Since 0.1.1: `--vote-ps` (one vote per phase set), input metadata in each partial with checks at `merge`,
+    `--allow-missing`, an interruption-safe `merge`, and a report of barcode-map matches.
+* Packaging and documentation:
+  * The container image installs `plot_cells.R` on the PATH, the image pushed for a release is the one that passed
+    the smoke test, and each build records the resolved conda, pip and R package versions
+    (`scphasedcn-image-lock.txt`, attached to the GitHub release). The smoke test runs the extractor on a small BAM,
+    phased VCF and reference that it writes itself (`tools/smoke_test.sh --extract-only` for that part alone).
+  * `environment.yml` requires R >= 4.2, as DESCRIPTION does; `tools/check_env.sh` keeps it in step with the R and
+    Python dependencies. Continuous integration lints the extractor with ruff and runs a weekly wide matrix (macOS,
+    R oldrel, Python 3.10 to 3.13).
+  * The phasing recipe's clean BAM also drops QC-fail reads (`samtools view -F 0xf04`), as the extractor does.
+    `sample_template.yaml` lists every key the extractor and the caller read. The extractor README has a table of
+    all options per command, the coordinate conventions of the outputs and which outputs the R caller reads. The
+    reference index of the documentation site is grouped by task. New `CONTRIBUTING.md` with the release checklist.
+* Development versions are marked as such (R 0.1.1.9000, Python 0.1.2.dev0), and the extractor records its version
+  in its output. Python packaging uses an SPDX license expression and needs setuptools >= 77.
+
 # scphasedcn 0.1.1
 
 * Extractor (Python): the `read_id` of a read whose name does not follow the SPLONGGET convention

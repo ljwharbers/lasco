@@ -25,13 +25,17 @@ apptainer pull docker://ghcr.io/ljwharbers/scphasedcn:0.1.1
 apptainer exec scphasedcn_0.1.1.sif scphasedcn --help
 ```
 
+This README and the documentation site describe the development version on `main`, which may have options that are
+newer than the latest release (here 0.1.1); the
+[NEWS](https://github.com/ljwharbers/scphasedcn/blob/main/NEWS.md) file lists what changed since each release.
+
 Conda (from a checkout):
 
 ```bash
 git clone https://github.com/ljwharbers/scphasedcn && cd scphasedcn
 conda env create -f environment.yml && conda activate scphasedcn      # or micromamba
 pip install ./python && R CMD INSTALL .
-bash tools/smoke_test.sh                                            # end-to-end check on simulated data
+bash tools/smoke_test.sh                                            # end-to-end check (tiny BAM, simulated data)
 ```
 
 To reproduce results exactly, use the container of the release: per-cell calls are identical across
@@ -46,10 +50,13 @@ the PATH speeds up reading the fragment table.
 ```bash
 # 1. phased heterozygous SNPs (Clair3 + longphase on the pooled BAM; see vignette("scphasedcn-inputs"))
 scphasedcn select-hets --vcf sample.longphase.vcf.gz --loci 1000G_snvs_hg38.vcf.gz --out het_phased.vcf.gz
+#    normal tissue (recommended): join the blocks into chromosome-wide haplotypes with a population phase of the sample
+#    (e.g. Beagle 5 + 1000 Genomes panel, one VCF per chromosome), then extract with het_hybrid.vcf.gz
+scphasedcn hybrid-phase --blocks het_phased.vcf.gz --population 'popphased_{chrom}.vcf.gz' --out het_hybrid.vcf.gz
 
-# 2. extraction (all chromosomes in parallel, then merge)
+# 2. extraction (all chromosomes in parallel, then merge; tumour mode: --snps het_phased.vcf.gz)
 scphasedcn run --bam sample.bam --barcodes barcodes.tsv.gz --fasta GRCh38.fa \
-    --snps het_phased.vcf.gz --phased --out results/sample/extract --jobs 8
+    --snps het_hybrid.vcf.gz --phased --out results/sample/extract --jobs 8
 
 # 3. calling
 CALL=$(Rscript -e 'cat(system.file("scripts", "call_scn.R", package = "scphasedcn"))')   # in the container: call_scn.R
@@ -72,6 +79,10 @@ Scope: GRCh38 / hg38 with `chr` names; Linux and macOS.
 ## Citation
 
 Please cite the SPLONGGET paper (reference to be added on publication) and the package: `citation("scphasedcn")`.
+
+## Contributing
+
+Development setup, tests, continuous integration and the release checklist: `CONTRIBUTING.md`.
 
 ## License
 

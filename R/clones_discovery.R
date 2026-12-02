@@ -73,8 +73,11 @@ cl_part = function(feat, names, required = TRUE) {
   NULL
 }
 
-# normalised view of the scn_features input used by the clone functions
-clone_input = function(feat) {
+# normalised view of the scn_features input used by the clone functions. Without an input rho (no `null_fit` / `rho`,
+# e.g. a direct caller_tumour() call) the input null is fitted with tumour_null_fit(features, params, exclude) and its
+# note (with any caution) is kept as `null_note` for the run notes; `null_fit = FALSE` skips that fit (rho NA, tpar
+# as given) for callers that need no null. An input that is already a clone_input is returned as it is.
+clone_input = function(feat, params = NULL, exclude = NULL, null_fit = TRUE) {
   if (inherits(feat, "clone_input")) return(feat)
   features = as.data.table(cl_part(feat, c("features", "long")))
   regions = as.data.table(cl_part(feat, "regions"))
@@ -86,10 +89,18 @@ clone_input = function(feat) {
   tpar = feat$tpar %||% nf$tpar %||% nf$depth
   rho = feat$rho %||% nf$rho %||% nf$allelic
   if (is.data.frame(rho)) rho = stats::median(rho$rho, na.rm = TRUE)
-  if (is.null(rho) || !is.finite(rho)) {
-    nr = features[null_cell & null_region & eligible]
-    rho = if (nrow(nr)) fit_allelic_null(nr$nA, nr$n_hap) else 0.01
+  null_note = NULL
+  if (null_fit && (is.null(rho) || !is.finite(rho))) {
+    # no input rho: the call_scn() recipe (tumour_null_fit(): flagged null cells, else the cells without a call on the
+    # null rows, else all cells), which also gives a missing depth null; rho stays NA without votes on the null rows
+    # (caller_tumour() then stops)
+    need = c("cell", "class", "stratum", "z", "sd_null", "nA", "n_hap", "null_region", "eligible")
+    nf = if (all(need %in% names(features))) tumour_null_fit(features, params = params %||% caller_defaults(), exclude = exclude) else NULL
+    if (is.null(tpar)) tpar = nf$tpar
+    rho = nf$rho %||% NA_real_
+    null_note = nf$note
   }
+  if (is.null(rho) || !length(rho)) rho = NA_real_
   win = cl_part(feat, c("win", "windows_1mb", "win1mb"), required = FALSE)
   if (!is.null(win)) win = as_clone_win(win, cells$cell)
   haploid = character()
@@ -97,7 +108,7 @@ clone_input = function(feat) {
   if (length(ao)) haploid = intersect(ao, c("chrX", "chrY"))
   structure(list(features = features, regions = regions, votes = as.data.table(cl_part(feat, "votes")),
                  atoms = as.data.table(cl_part(feat, "atoms")), cells = cells, win = win, tpar = tpar, rho = rho,
-                 haploid = haploid, allelic_chroms = regions[allelic_ok == TRUE, unique(chrom)]),
+                 haploid = haploid, allelic_chroms = regions[allelic_ok == TRUE, unique(chrom)], null_note = null_note),
             class = "clone_input")
 }
 
@@ -174,6 +185,7 @@ cl_orient = function(votes, regions, atoms, groups = NULL, loo = TRUE) {
 #' @return list(disc, test): votes tables (rows with no votes dropped)
 #' @export
 split_votes = function(votes, frac = 0.5, seed = 1) {
+  rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   set.seed(seed)
   v = as.data.table(votes)
   a1 = stats::rbinom(nrow(v), v$nA, frac); b1 = stats::rbinom(nrow(v), v$nB, frac)
@@ -193,6 +205,7 @@ split_votes = function(votes, frac = 0.5, seed = 1) {
 #' @return list(disc, test): window depth lists
 #' @export
 split_win = function(win, frac = 0.5, seed = 1) {
+  rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   set.seed(seed)
   x = round(win$x)
   x1 = matrix(stats::rbinom(length(x), as.vector(x), frac), nrow(x), dimnames = dimnames(x))
@@ -229,10 +242,18 @@ half_depth_features = function(inp, win, classes) {
 #' @param min_n minimal molecules for an allelic value
 #' @param votes,atoms,regions,cells optional: orient unoriented input (cells = names in vote index order)
 #' @param keep_orient `orient` labels used as given (chromosome-wide anchored phase, all-cell pseudobulk)
+#' @param allele scale of the allelic columns: `"z"` (default) = the standardised count above, whose expectation in an
+#'   imbalanced region grows like `(f - 0.5) sqrt(n)`, so deep and shallow cells of one clone separate; `"fraction"` =
+#'   coverage-free: the cell's oriented fraction `nA / n` minus 0.5, in units of the null SD at the region's median
+#'   molecule count `n0` (`sqrt(0.25 (1 + (n0 - 1) rho) / n0)`; same scale as `"z"` for a typical cell, expectation
+#'   independent of the cell's depth), and cells below `min_n` molecules get the region's mean (no information)
+#'   instead of 0 (balanced)
 #' @return numeric matrix cells x features (rownames = cells)
 #' @export
 clone_feature_matrix = function(feat_long, classes = c("arm", "20Mb"), rho, cap = 6, min_n = 5,
-                                votes = NULL, atoms = NULL, regions = NULL, cells = NULL, keep_orient = c("anchored", "pseudobulk")) {
+                                votes = NULL, atoms = NULL, regions = NULL, cells = NULL, keep_orient = c("anchored", "pseudobulk"),
+                                allele = c("z", "fraction")) {
+  allele = match.arg(allele)
   f = as.data.table(feat_long)[class %in% classes & eligible == TRUE,
                                .(cell, region, z, nA, nB, orient = if ("orient" %in% names(feat_long)) orient else "pseudobulk")]
   if (!nrow(f)) stop("clone_feature_matrix: no eligible rows of classes ", paste(classes, collapse = ", "))
@@ -246,7 +267,11 @@ clone_feature_matrix = function(feat_long, classes = c("arm", "20Mb"), rho, cap 
     f[is.na(nA), `:=`(nA = 0, nB = 0)]
   }
   f[, n := nA + nB]
-  f[, az := fifelse(n >= min_n, (nA - n / 2) / sqrt(n / 4 * (1 + (n - 1) * rho)), 0)]
+  if (allele == "z") {
+    f[, az := fifelse(n >= min_n, (nA - n / 2) / sqrt(n / 4 * (1 + (n - 1) * rho)), 0)]
+  } else {
+    f[, az := allele_fraction_feature(nA, n, rho, min_n, cap), by = region]
+  }
   f[, az := pmin(pmax(az, -cap), cap)]
   f[, dz := pmin(pmax(fifelse(is.finite(z), z, 0), -cap), cap)]
   cc = unique(f$cell); rr = sort(unique(f$region))
@@ -260,8 +285,23 @@ clone_feature_matrix = function(feat_long, classes = c("arm", "20Mb"), rho, cap 
 }
 utils::globalVariables(c("az", "dz", "den", "n_a", "n_b"))
 
+# coverage-free allelic clone feature of one region (clone_feature_matrix / discover_within, allele = "fraction"): the
+# oriented fraction nA / n minus 0.5 in units of the null SD at the region's median molecule count n0 (cells with >=
+# min_n molecules), capped at +/- cap, so its expectation does not grow with the cell's depth; cells below min_n get the
+# mean of the others (no information; 0 would read as balanced)
+allele_fraction_feature = function(nA, n, rho, min_n = 5, cap = Inf) {
+  ok = n >= min_n & n > 0
+  if (!any(ok)) return(rep(0, length(n)))
+  n0 = stats::median(n[ok])
+  out = rep(NA_real_, length(n))
+  out[ok] = pmin(pmax((nA[ok] / n[ok] - 0.5) / sqrt(0.25 * (1 + (n0 - 1) * rho) / n0), -cap), cap)
+  out[!ok] = mean(out[ok])
+  out
+}
+
 # PCA (irlba) of the centred matrix + kNN smoothing (mean over each cell and its k neighbours)
 smooth_embedding = function(X, n_pc = 20, k = 20, seed = 1) {
+  rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   set.seed(seed)
   Xc = sweep(X, 2, colMeans(X), "-")
   keep = apply(Xc, 2, stats::var) > 0
@@ -314,6 +354,7 @@ absorb_small = function(lab, S, min_size) {
 #' @return list(tree = hclust, leaves = named integer labels (names = cells), pc, smooth)
 #' @export
 discover_clones = function(X, n_pc = 20, k = 20, max_leaves = 40, min_size = 20, seed = 1) {
+  rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   em = smooth_embedding(X, n_pc, k, seed)
   tree = stats::hclust(stats::dist(em$smooth), method = "ward.D2")
   lab = as.character(stats::cutree(tree, k = min(max_leaves, nrow(X))))
@@ -328,7 +369,8 @@ discover_clones = function(X, n_pc = 20, k = 20, max_leaves = 40, min_size = 20,
 #' Data for repeated clone contrasts
 #'
 #' Pre-computes what the clone contrast (`contrast_stat`) needs for many splits: the per-cell log2 ratio matrix (cells x
-#' regions) and the molecule votes per cell x region x phase block as sparse cells x blocks matrices.
+#' regions) and the molecule votes per cell x region x phase block as sparse cells x blocks matrices. Without votes on
+#' the allelic regions the result has the depth part only (`MA`, `MB`, `blk_region`, `N`, `trip` absent).
 #' @param feat_long features long table
 #' @param votes,atoms,regions votes, atoms and regions tables
 #' @param cells cell names in vote index order (rows of the result)
@@ -345,14 +387,16 @@ contrast_data = function(feat_long, votes, atoms, regions, cells, classes = c("a
   if ("allelic_ok" %in% names(rg)) rg = rg[allelic_ok == TRUE]
   if (!is.null(allelic_chroms)) rg = rg[chrom %in% allelic_chroms]
   out = list(L = L, regions = rr, cells = cells)
-  if (!is.null(votes) && nrow(rg)) {
-    v = region_block_votes(votes, atoms, rg)
-    v = v[cell <= length(cells)]
+  v = if (!is.null(votes) && nrow(rg)) region_block_votes(votes, atoms, rg)[cell <= length(cells)] else NULL
+  # no votes on the allelic regions (e.g. every vote on a chromosome of allelic_exclude): the depth part only
+  if (!is.null(v) && nrow(v)) {
     nb = max(v$blk)
     out$MA = Matrix::sparseMatrix(i = v$cell, j = v$blk, x = as.numeric(v$nA), dims = c(length(cells), nb))
     out$MB = Matrix::sparseMatrix(i = v$cell, j = v$blk, x = as.numeric(v$nB), dims = c(length(cells), nb))
+    # region of each block id, by index: a block whose votes all belong to cells outside `cells` leaves its id unused
     bm = unique(v[, .(blk, region)])
-    out$blk_region = match(bm$region[order(bm$blk)], rr)
+    out$blk_region = rep(NA_integer_, nb)
+    out$blk_region[bm$blk] = match(bm$region, rr)
     nn = v[, .(n = sum(nA + nB)), by = .(cell, region)]
     N = matrix(0, length(cells), length(rr)); N[cbind(nn$cell, match(nn$region, rr))] = nn$n
     out$N = N
@@ -431,12 +475,19 @@ contrast_agg = function(cd) {
 # allele term exceeds `allele_support` (default 8, t ~ 4; regions without an allele channel, chrX / chrY, never separate clones): leaves of normal tissue that share
 # a chromatin / replication state differ in depth by tenths of a log2 unit at arm scale, while
 # every clonal copy-number change except a balanced one (2:2) also shifts the haplotype fraction.
+#
+# `allele` = the per-cell values of the allele term: "z" (default, above; its expectation in an imbalanced region grows like
+# (f - 0.5) sqrt(n), so deep and shallow cells of one clone differ), "fraction" (coverage-free: the oriented fraction
+# OA / ON, NA below min_n) or "centred" (the standardised count about the pooled oriented fraction of the compared cells
+# instead of 1 / 2: mean 0 at any depth when the two sets share the fraction). The imbalance term always uses "z" (its
+# null, f = 1 / 2, is depth-free).
 contrast_stat = function(cd, a, b, rho, depth_delta = 0.2, trim = 0.25, min_n = 5, allele_support = 8,
-                         depth_support = c("imbalance", "difference")) {
+                         depth_support = c("imbalance", "difference"), allele = c("z", "fraction", "centred")) {
   depth_support = match.arg(depth_support)
+  allele = match.arg(allele)
   nr = length(cd$regions)
   dep = yuen_cols(cd$L[a, , drop = FALSE], cd$L[b, , drop = FALSE], trim, depth_delta)
-  al = rep(0, nr); imb = rep(0, nr)
+  al = rep(0, nr); imb = rep(0, nr); imb_h = list(rep(0, nr), rep(0, nr)); shr_h = list(rep(NA_real_, nr), rep(NA_real_, nr))
   if (!is.null(cd$trip)) {
     nc = length(cd$cells)
     # fixed aggregation (triplet -> cell x region, column-major); a permutation only changes the orientation
@@ -458,9 +509,20 @@ contrast_stat = function(cd, a, b, rho, depth_delta = 0.2, trim = 0.25, min_n = 
       OA = OA[rows, , drop = FALSE]; ON = ON[rows, , drop = FALSE]
       Z = (OA - ON / 2) / sqrt(pmax(ON, 1) / 4 * (1 + (ON - 1) * rho))
       Z[ON < min_n] = NA
-      al = pmax(al, yuen_cols(Z[seq_along(own_t), , drop = FALSE], Z[length(own_t) + seq_along(oth), , drop = FALSE], trim, 0))
+      ZA = if (allele == "z") Z else if (allele == "fraction") OA / pmax(ON, 1) else {
+        f0 = pmin(pmax(colSums(OA * (ON >= min_n)) / pmax(colSums(ON * (ON >= min_n)), 1), 0.02), 0.98)
+        f0 = matrix(f0, nrow(OA), ncol(OA), byrow = TRUE)
+        (OA - ON * f0) / sqrt(pmax(ON, 1) * f0 * (1 - f0) * (1 + (ON - 1) * rho))
+      }
+      ZA[ON < min_n] = NA
+      al = pmax(al, yuen_cols(ZA[seq_along(own_t), , drop = FALSE], ZA[length(own_t) + seq_along(oth), , drop = FALSE], trim, 0))
       # imbalance of the orienting set's own compared cells (one-sample, oriented by the other half of the set)
-      imb = pmax(imb, yuen_one(Z[seq_along(own_t), , drop = FALSE], trim))
+      imb_h[[h]] = yuen_one(Z[seq_along(own_t), , drop = FALSE], trim)
+      # the same cells' oriented fraction (trimmed mean): the size of the set's imbalance
+      Fo = OA[seq_along(own_t), , drop = FALSE] / pmax(ON[seq_along(own_t), , drop = FALSE], 1)
+      Fo[ON[seq_along(own_t), , drop = FALSE] < min_n] = NA
+      shr_h[[h]] = ifelse(colSums(!is.na(Fo)) >= 3, trim_moments(Fo, trim)$m, NA_real_)
+      imb = pmax(imb, imb_h[[h]])
     }
   }
   dep[!is.finite(dep)] = 0; al[!is.finite(al)] = 0; imb[!is.finite(imb)] = 0
@@ -473,8 +535,10 @@ contrast_stat = function(cd, a, b, rho, depth_delta = 0.2, trim = 0.25, min_n = 
   has_al = if (is.null(cd$blk_region)) rep(FALSE, nr) else seq_len(nr) %in% cd$blk_region
   sup = if (depth_support == "imbalance") pmax(al, imb) else al
   dep_used = if (is.finite(allele_support)) ifelse(has_al & sup > allele_support, dep, 0) else dep
+  imb_h = lapply(imb_h, function(x) { x[!is.finite(x)] = 0; x })
   list(stat = max(c(dep_used, al)), by_region = data.table(region = cd$regions, depth = dep, allelic = al, imbalance = imb,
-                                                           depth_used = dep_used))
+                                                           depth_used = dep_used, imbalance_a = imb_h[[1]], imbalance_b = imb_h[[2]],
+                                                           share_a = shr_h[[1]], share_b = shr_h[[2]]))
 }
 
 # contrast data restricted to a set of cells (rows renumbered 1..length(idx) in the order of idx)
@@ -494,49 +558,220 @@ subset_contrast_data = function(cd, idx) {
   out
 }
 
-# permutation split test: is the contrast of (a, b) above the q-quantile of random splits of a + b at the
-# same sizes? Sequential early stop: "same" as soon as enough null values reach the observed one that the
-# q-quantile of all n_perm values cannot fall below it (exact), "different" after 20 / 50 / 100 permutations
-# when the observed exceeds 3 x the null maximum (heuristic). With an early stop the reported thr is the
-# quantile of the permutations run.
+# permutation split test: is the contrast of (a, b) above the null of random splits of a + b at the same sizes?
+# `perm_decision` (perm_decide): "quantile" = above the type-7 q-quantile of n_perm permutations, with a sequential early
+# stop: "same" as soon as enough null values reach the observed one that the q-quantile of all n_perm values cannot fall
+# below it (exact), "different" after 20 / 50 / 100 permutations when the observed exceeds 3 x the null maximum
+# (heuristic). With an early stop the reported thr is the quantile of the permutations run. With 200 permutations at
+# q = 0.999 the observed must beat about the null maximum: ~6 false splits per 1,000 tests of exchangeable groups.
+# "pvalue" = permutation p (1 + #null >= observed) / (1 + permutations) <= 1 - q over max(n_perm, ceiling(1 / (1 - q)) - 1)
+# permutations (999 at q = 0.999), exact early stop for "same" only; `p` is always reported (thr: the q-quantile of the
+# permutations run, for information). `allele`: the contrast's per-cell allele values (contrast_stat). `drift_test = "modes"`:
+# an allele-driven "different" must also be discrete (pop_modes on the population `pop` = list(idx = its cell indices,
+# env = a cache shared by the tests of one merge), default a + b; the depth term alone beating thr keeps a "different");
+# the table gains by_depth, mode_p, mode_sep, discrete and differ_contrast (the contrast's own verdict). "modes_event": as
+# "modes", and also kept when the events of one set are absent from the other (event_absent; column by_event).
 split_test = function(cd, a, b, rho, q = 0.999, n_perm = 200, max_cells = 250, seed = 1, early = TRUE, depth_delta = 0.2,
-                      with_p = FALSE) {
+                      with_p = FALSE, perm_decision = c("quantile", "pvalue"), allele = "z", drift_test = "none",
+                      drift_regions = 3, pop = NULL) {
+  rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
+  perm_decision = match.arg(perm_decision)
   set.seed(seed)
   if (length(a) > max_cells) a = sample(a, max_cells)
   if (length(b) > max_cells) b = sample(b, max_cells)
+  a0 = a; b0 = b; cd0 = cd
   # restrict the contrast data to the tested cells once (permutations then touch only their votes)
   cd = subset_contrast_data(cd, c(a, b))
   a = seq_along(a); b = length(a) + seq_along(b)
-  obs = contrast_stat(cd, a, b, rho, depth_delta)
+  obs = contrast_stat(cd, a, b, rho, depth_delta, allele = allele)
   pool = c(a, b); na = length(a)
-  null = numeric(0)
-  # exact stop for "same": the type-7 q-quantile of n_perm values is at least their order statistic
-  # floor(q (n_perm - 1)) + 1, so once n_perm - floor(q (n_perm - 1)) null values reach the observed one the
-  # pair cannot differ (n_perm 200, q 0.999: two values)
-  k_same = n_perm - floor(q * (n_perm - 1))
-  for (p in seq_len(n_perm)) {
+  pd = perm_decide(obs$stat, function() {
     pp = sample(pool)
-    null[p] = contrast_stat(cd, pp[seq_len(na)], pp[-seq_len(na)], rho, depth_delta)$stat
-    if (early && sum(null >= obs$stat) >= k_same) break
-    if (early && p %in% c(20, 50, 100) && obs$stat > 3 * max(null)) break
-  }
-  thr = unname(stats::quantile(null, q, type = 7))
+    contrast_stat(cd, pp[seq_len(na)], pp[-seq_len(na)], rho, depth_delta, allele = allele)$stat
+  }, q, n_perm, early, perm_decision)
   top = obs$by_region[order(-pmax(depth_used, allelic))][1]
-  out = data.table(stat = obs$stat, thr = thr, n_perm = length(null), differ = obs$stat > thr,
+  out = data.table(stat = obs$stat, thr = pd$thr, n_perm = pd$n_perm, differ = pd$differ,
                    n_a = length(a), n_b = length(b), top_region = top$region, top_depth = top$depth, top_allelic = top$allelic)
-  # permutation p (with an early stop: over the permutations run); only on request, so the merge tests' tables keep their columns
-  if (with_p) out[, p := (1 + sum(null >= obs$stat)) / (1 + length(null))]
+  # permutation p (with an early stop: over the permutations run); for "quantile" only on request, so the merge tests'
+  # tables keep their columns
+  if (with_p || perm_decision == "pvalue") out[, p := pd$p]
+  if (drift_test %in% c("modes", "modes_event")) {
+    # a difference that the depth term alone carries stays (cell-level drift is allelic); an allele-driven one must also
+    # be discrete: in at least one of the (up to drift_regions) regions whose allele term alone beats the null threshold,
+    # the per-cell shares of the population (pop$idx: the cells under discovery; default a + b) are multimodal
+    # (pop_modes) and the two sets lie on different sides of the antimode (fractions above it differ by >= 0.5)
+    br = obs$by_region
+    by_depth = isTRUE(any(br$depth_used > pd$thr))
+    ri = utils::head(which(br$allelic > pd$thr)[order(-br$allelic[br$allelic > pd$thr])], drift_regions)
+    # "modes_event": the events of one set are absent from the other: the other set is balanced (oriented by its other
+    # half, |t| <= 2) on >= 75 % of the chromosomes, and on >= 2 of them, where the first set is imbalanced beyond the null
+    # threshold (e.g. normal cells against tumour cells). A cut along a cell-level drift of one clone can bring a set to
+    # 1/2 on one arm, not on most of the other set's events on independent chromosomes, so this pair is kept without
+    # the modes test
+    by_event = drift_test == "modes_event" && event_absent(br, pd$thr)
+    dr = NULL
+    if (pd$differ && !by_depth && !by_event && length(ri) && !is.null(cd$trip)) {
+      P = pop$idx %||% c(a0, b0)
+      env = pop$env %||% new.env()
+      dr = rbindlist(lapply(ri, function(r) {
+        pm = env[[as.character(r)]]
+        if (is.null(pm)) { pm = pop_modes(cd0, P, r); assign(as.character(r), pm, envir = env) }
+        up = function(s_) { x = pm$x[s_]; x = x[!is.na(x)]; if (length(x) >= 3 && is.finite(pm$cut)) mean(x > pm$cut) else NA_real_ }
+        data.table(p = pm$p, multimodal = pm$multimodal, sep = abs(up(a0) - up(b0)))
+      }))
+    }
+    disc = !is.null(dr) && isTRUE(any(dr$multimodal & dr$sep >= 0.5, na.rm = TRUE))
+    out[, `:=`(by_depth = by_depth, mode_p = if (is.null(dr)) NA_real_ else min(dr$p),
+               mode_sep = if (is.null(dr)) NA_real_ else suppressWarnings(max(dr$sep, na.rm = TRUE)),
+               discrete = if (is.null(dr)) NA else disc, differ_contrast = pd$differ)]
+    if (drift_test == "modes_event") out[, by_event := by_event]
+    out[, differ := pd$differ & (by_depth | by_event | disc)]
+  }
   out
 }
+utils::globalVariables(c("mode_p", "mode_sep", "discrete", "differ_contrast", "by_depth", "by_event"))
+
+# permutations of the p-value decision at level 1 - q: the smallest count with which p = 1 / (1 + n) can reach 1 - q
+perm_min = function(q) {
+  if (!is.finite(q) || q <= 0 || q >= 1) stop("perm_min: q must be in (0, 1)")
+  as.integer(ceiling(1 / (1 - q) - 1e-9) - 1)
+}
+
+# decision of a permutation test on the observed statistic `obs` and a null draw function `draw` (one permuted
+# statistic per call; every RNG draw happens inside it). Returns list(null = the values drawn, n_perm, thr = type-7
+# q-quantile of `null`, p = (1 + #null >= obs) / (1 + n_perm), differ). "quantile": obs > thr over n_perm draws with
+# split_test's early stops (bit-identical to the split test before `perm_decision`). "pvalue": p <= 1 - q over
+# max(n_perm, perm_min(q)) draws; with `early` it stops as "same" once more than k_max = floor((1 - q) (1 + n)) - 1
+# null values reach obs (p then exceeds 1 - q whatever the remaining draws give: the verdict of the full run). A
+# "different" verdict needs every draw: under exchangeability P(obs beats the first m draws) = 1 / (1 + m), so no
+# rule on fewer than perm_min(q) draws keeps the level.
+perm_decide = function(obs, draw, q = 0.999, n_perm = 200, early = TRUE, perm_decision = c("quantile", "pvalue")) {
+  perm_decision = match.arg(perm_decision)
+  null = numeric(0)
+  if (perm_decision == "quantile") {
+    # exact stop for "same": the type-7 q-quantile of n_perm values is at least their order statistic
+    # floor(q (n_perm - 1)) + 1, so once n_perm - floor(q (n_perm - 1)) null values reach the observed one the
+    # pair cannot differ (n_perm 200, q 0.999: two values)
+    k_same = n_perm - floor(q * (n_perm - 1))
+    for (p in seq_len(n_perm)) {
+      null[p] = draw()
+      if (early && sum(null >= obs) >= k_same) break
+      if (early && p %in% c(20, 50, 100) && obs > 3 * max(null)) break
+    }
+    thr = unname(stats::quantile(null, q, type = 7))
+    return(list(null = null, n_perm = length(null), thr = thr, p = (1 + sum(null >= obs)) / (1 + length(null)), differ = obs > thr))
+  }
+  n_run = max(as.integer(n_perm), perm_min(q))
+  k_max = floor((1 - q) * (1 + n_run) + 1e-9) - 1
+  null = numeric(n_run)
+  k = 0L; m = 0L
+  for (i in seq_len(n_run)) {
+    null[i] = draw(); m = i
+    if (null[i] >= obs) k = k + 1L
+    if (early && k > k_max) break
+  }
+  null = null[seq_len(m)]
+  list(null = null, n_perm = m, thr = unname(stats::quantile(null, q, type = 7)), p = (1 + k) / (1 + m),
+       differ = m == n_run && k <= k_max)
+}
+
+# ---- drift-aware split test (drift_test = "modes") ------------------------------------------------------
+
+# events of one set absent from the other (split_test, drift_test = "modes_event"). A set has an event on a region when
+# its imbalance (by_region imbalance_a / imbalance_b: t^2 / 2 of its oriented z, oriented by its own other half) beats
+# `thr` and its oriented fraction (share_a / share_b, trimmed mean) is off 1/2 by more than `bal_f`; it is balanced there
+# when the imbalance is <= `bal` or the fraction within `bal_f` of 1/2 (a few contaminating cells in a large set make a
+# significant but small imbalance). For either direction: the chromosomes where the first set has an event and the other
+# set is balanced on every such region; TRUE when that holds on >= `min_chrom` chromosomes and >= `min_frac` of the first
+# set's event chromosomes, or when the other set has no event at all (an event-free, e.g. normal, set) and is balanced on
+# at least one of the first set's events
+event_absent = function(br, thr, bal = 2, bal_f = 0.05, min_chrom = 2, min_frac = 0.75) {
+  chrom = regmatches(br$region, regexpr("chr[0-9XYM]+", br$region))
+  if (length(chrom) != nrow(br)) return(FALSE)
+  off = function(sh) { d = abs(sh - 0.5); d[is.na(d)] = Inf; d }
+  one = function(ev, sh_ev, other, sh_other) {
+    on = ev > thr & off(sh_ev) > bal_f
+    if (!any(on)) return(FALSE)
+    is_bal = other <= bal | off(sh_other) <= bal_f
+    if (!any(other > thr & off(sh_other) > bal_f) && any(is_bal[on])) return(TRUE)
+    ab = tapply(is_bal[on], chrom[on], all)
+    sum(ab) >= min_chrom && mean(ab) >= min_frac
+  }
+  sa = br$share_a %||% rep(NA_real_, nrow(br)); sb = br$share_b %||% rep(NA_real_, nrow(br))
+  isTRUE(one(br$imbalance_a, sa, br$imbalance_b, sb)) || isTRUE(one(br$imbalance_b, sb, br$imbalance_a, sa))
+}
+
+# modes of a Gaussian kernel density of x at bandwidth h (256-point grid over the data range +- 3 h): list(n, x, y, peaks)
+kde_modes = function(x, h, n_grid = 256) {
+  d = stats::density(x, bw = h, n = n_grid, from = min(x) - 3 * h, to = max(x) + 3 * h)
+  pk = which(diff(sign(diff(d$y))) == -2) + 1
+  list(n = length(pk), x = d$x, y = d$y, peaks = pk)
+}
+
+# Silverman's critical bandwidth: the smallest h at which the kernel density of x has one mode (bisection on log h)
+crit_bw = function(x, n_iter = 40) {
+  hi = 2 * stats::sd(x)
+  for (i in 1:30) if (kde_modes(x, hi)$n > 1) hi = 2 * hi else break
+  lo = hi / 1e3
+  if (kde_modes(x, lo)$n <= 1) return(lo)
+  for (it in seq_len(n_iter)) {
+    mid = sqrt(lo * hi)
+    if (kde_modes(x, mid)$n > 1) lo = mid else hi = mid
+    if (hi / lo < 1.005) break
+  }
+  hi
+}
+
+# Population modality of the per-cell oriented shares on one region (drift_test = "modes"): the shares of the cells
+# `pop` (indices into contrast data `cd`; at most max_pop of them orient the phase blocks, leave-one-out) on region `r`
+# (column index of cd$regions), cells with >= min_n votes. Silverman's test of unimodality: p = the share of smoothed
+# bootstrap samples (from the kernel density at the critical bandwidth h_c, variance-corrected) whose kernel density at
+# h_c has more than one mode, decided at level 1 - q over n_boot draws (perm_decide, p-value rule with its early stop);
+# a cell-level drift of the haplotype share, also a skewed one, keeps one mode, a subclone adds one. `cut` = the antimode
+# between the two highest modes at 0.9 h_c. Returns list(x = shares per cd cell (NA outside pop or below min_n), p,
+# multimodal, cut, h).
+pop_modes = function(cd, pop, r, min_n = 10, q = 0.99, n_boot = 199, max_pop = 1500) {
+  ps = if (length(pop) > max_pop) sort(sample(pop, max_pop)) else pop
+  x = rep(NA_real_, length(cd$cells))
+  none = list(x = x, p = 1, multimodal = FALSE, cut = NA_real_, h = NA_real_)
+  tr = cd$trip[cd$blk_region[blk] == r & ci %in% pop]
+  if (!nrow(tr)) return(none)
+  tr[, in_ := ci %in% ps]
+  tr[, `:=`(gA = sum(nA * in_) - nA * in_, gB = sum(nB * in_) - nB * in_), by = blk]
+  tr = tr[gA != gB]
+  sh = tr[, .(oA = sum(fifelse(gA > gB, nA, nB)), oN = sum(nA + nB)), by = ci][oN >= min_n]
+  x[sh$ci] = sh$oA / sh$oN
+  v = x[ps]; v = v[!is.na(v)]
+  if (length(v) < 20 || stats::var(v) <= 0) return(none)
+  h = crit_bw(v); m = mean(v); s2 = stats::var(v)
+  pd = perm_decide(0.5, function() {
+    y = sample(v, replace = TRUE)
+    y = m + (y - m + h * stats::rnorm(length(y))) / sqrt(1 + h^2 / s2)
+    as.numeric(kde_modes(y, h)$n > 1)
+  }, q, n_boot, TRUE, "pvalue")
+  km = kde_modes(v, 0.9 * h)
+  cut = NA_real_
+  if (km$n >= 2) {
+    t2 = sort(km$peaks[order(-km$y[km$peaks])][1:2])
+    seg = t2[1]:t2[2]
+    cut = km$x[seg[which.min(km$y[seg])]]
+  }
+  list(x = x, p = pd$p, multimodal = pd$differ, cut = cut, h = h)
+}
+utils::globalVariables(c("in_", "gA", "gB"))
 
 #' Merge over-split clone leaves with a permutation-calibrated split test
 #'
 #' Bottom-up: each round, every clone's `n_nb` nearest clones (Ward distance between the clones' centroids in
 #' the smoothed PC space) are candidate pairs; the pairs are tested in order of distance with the clone contrast (`split_test`)
 #' against the `q`-quantile of the same statistic on random splits of the pooled pair at matching sizes
-#' (`n_perm` permutations, sequential early stop), and non-different pairs are merged (each clone at most once
-#' per round). Stops when every candidate pair of the remaining clones differs at the budget (`q = 0.999` = 1
-#' false split per 1,000 tests). Each half is subsampled to `max_cells` cells (observed and null alike).
+#' (`n_perm` permutations, sequential early stop; or on the permutation p-value, `perm_decision`), and non-different
+#' pairs are merged (each clone at most once per round). Stops when every candidate pair of the remaining clones
+#' differs at the budget (`q = 0.999`: about 1 false split per 1,000 tests with `perm_decision = "pvalue"`, about 6
+#' with the default `"quantile"`: the 0.999 quantile of 200 permutations sits near their maximum, about 1 / 201 per
+#' test, and the early "different" stop, observed above 3 x the null maximum after 20 / 50 / 100 permutations, adds
+#' about 0.6-1 per 1,000 at the minimum leaf size, 20 against 20 cells; no correction for the number of tests). Each
+#' half is subsampled to `max_cells` cells (observed and null alike).
 #' Nearest neighbours rather than Ward siblings only: once two sibling clones differ, a sibling-only rule never
 #' compares either of them with any other clone.
 #' @param feat_long features long table
@@ -553,11 +788,30 @@ split_test = function(cd, a, b, rho, q = 0.999, n_perm = 200, max_cells = 250, s
 #' @param cdata optional pre-computed [contrast_data()]
 #' @param depth_delta minimal depth effect (log2) of the contrast
 #' @param n_nb nearest clones tested per clone and round
-#' @return list(clones = named integer labels, tests = data.table of all tests)
+#' @param perm_decision decision of each test: `"quantile"` (default) = the observed contrast above the type-7
+#'   `q`-quantile of the `n_perm` permutations (at 200 permutations and `q = 0.999` it must beat about the null maximum:
+#'   ~6 false splits per 1,000 tests, not 1); `"pvalue"` = permutation p-value `(1 + #null >= observed) / (1 +
+#'   permutations) <= 1 - q` over `max(n_perm, ceiling(1 / (1 - q)) - 1)` permutations, exact early stop for "same"
+#'   (the `tests` table then has `p`)
+#' @param allele per-cell allele values of the contrast: `"z"` (default; standardised count, grows with the cell's depth
+#'   in an imbalanced region), `"fraction"` (coverage-free oriented fraction) or `"centred"` (standardised count about the
+#'   compared cells' pooled fraction); see [clone_defaults()] `test_allele`
+#' @param drift_test `"none"` (default), `"modes"` or `"modes_event"`: an allele-driven difference must also be discrete
+#'   (the per-cell shares of all leaf cells are multimodal on a region where the pair differs, and the two clones lie on
+#'   different sides of the antimode), or (`"modes_event"`) the events of one clone be absent from the other; see
+#'   [clone_defaults()] `drift_test`
+#' @return list(clones = named integer labels, tests = data.table of all tests: stat, thr (the `q`-quantile of the
+#'   permutations run; with `perm_decision = "pvalue"` for information only, `differ` is decided by `p`), n_perm
+#'   (permutations run), differ, n_a, n_b, top_region, top_depth, top_allelic (`p` with `perm_decision = "pvalue"`;
+#'   `by_depth`, `mode_p`, `mode_sep`, `discrete`, `differ_contrast` with `drift_test = "modes"`, plus `by_event` with
+#'   `"modes_event"`), key, l1, l2)
 #' @export
 merge_clones = function(feat_long, votes, atoms, regions, leaves, tree, q = 0.999, n_perm = 200, seed = 1,
                         rho = 0.01, classes = c("arm", "20Mb"), cells = NULL, max_cells = 250, cdata = NULL, depth_delta = 0.2,
-                        n_nb = 3) {
+                        n_nb = 3, perm_decision = c("quantile", "pvalue"), allele = c("z", "fraction", "centred"), drift_test = "none") {
+  rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
+  perm_decision = match.arg(perm_decision)
+  allele = match.arg(allele)
   S = if (is.matrix(tree)) tree else tree$smooth
   S = S[names(leaves), , drop = FALSE]
   if (is.null(cells)) cells = names(leaves)
@@ -566,12 +820,14 @@ merge_clones = function(feat_long, votes, atoms, regions, leaves, tree, q = 0.99
   cur = as.character(leaves)
   comp = split(as.character(leaves), cur); comp = lapply(comp, unique)
   cache = list(); tests = list()
+  pop = list(idx = idx, env = new.env())      # drift_test: per-region population modality, shared by all tests
   ckey = function(l) paste(sort(as.integer(comp[[l]])), collapse = ",")
   run_test = function(l1, l2) {
     k1 = ckey(l1); k2 = ckey(l2)
     key = if (k1 < k2) paste(k1, k2, sep = "|") else paste(k2, k1, sep = "|")
     if (!is.null(cache[[key]])) return(cache[[key]])
-    tt = split_test(cdata, idx[cur == l1], idx[cur == l2], rho, q, n_perm, max_cells, seed = seed + length(cache), depth_delta = depth_delta)
+    tt = split_test(cdata, idx[cur == l1], idx[cur == l2], rho, q, n_perm, max_cells, seed = seed + length(cache), depth_delta = depth_delta,
+                    perm_decision = perm_decision, allele = allele, drift_test = drift_test, pop = pop)
     tt[, `:=`(key = key, l1 = l1, l2 = l2)]
     cache[[key]] <<- tt
     tests[[length(tests) + 1]] <<- tt
@@ -610,7 +866,7 @@ merge_clones = function(feat_long, votes, atoms, regions, leaves, tree, q = 0.99
   names(lab) = names(leaves)
   list(clones = lab, tests = rbindlist(tests, fill = TRUE))
 }
-utils::globalVariables(c("differ", "l1", "l2", "depth_used"))
+utils::globalVariables(c("differ", "l1", "l2", "depth_used", "p"))
 
 #' Clone discovery within a trunk
 #'
@@ -621,6 +877,8 @@ utils::globalVariables(c("differ", "l1", "l2", "depth_used"))
 #' allelic z varies across the trunk's cells beyond the null (variance > `disp_min`; unit variance expected) or is
 #' imbalanced on average (|mean| > `imb_min`): allelic features select the regions, depth is used only where the
 #' allele channel shows a clone-level event (a loss vs a gain of the same haplotype differ only in depth there).
+#' With `opts$disc_allele = "fraction"` the allelic features are the coverage-free oriented fractions of [clone_feature_matrix()]
+#' (regions still selected on z); `opts$test_allele` and `opts$drift_test` set the merge tests ([merge_clones()]).
 #' Discovery ([discover_clones()]) runs on the trunk's deeper cells (`n_frag` >= the `deep_q` quantile, at least
 #' `4 * min_size` cells), whose per-cell profiles separate subclones; [merge_clones()] then tests every pair of leaves
 #' (`n_nb = Inf`) on the test halves (`cdata`). Shallow cells are left to the likelihood assignment.
@@ -635,6 +893,7 @@ utils::globalVariables(c("differ", "l1", "l2", "depth_used"))
 #' @return list(clones = named integer labels of the discovery cells, tests, regions = selected regions, n_leaves)
 #' @export
 discover_within = function(inp, tcells, votes_disc, feat_disc, cdata, n_frag, opts = clone_defaults(), seed = 1) {
+  rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   cells = inp$cells$cell
   ti = match(tcells, cells)
   rg = inp$regions[class %in% opts$classes & eligible == TRUE & allelic_ok == TRUE & chrom %in% inp$allelic_chroms]
@@ -649,12 +908,19 @@ discover_within = function(inp, tcells, votes_disc, feat_disc, cdata, n_frag, op
   f[, dz := pmin(pmax(fifelse(is.finite(z), z, 0), -opts$cap), opts$cap)]
   sel = f[, .(v = stats::var(az, na.rm = TRUE), m = mean(az, na.rm = TRUE), n_ok = sum(!is.na(az))), by = region]
   keep = sel[n_ok >= 10 & (v > opts$disp_min | abs(m) > opts$imb_min), region]
-  deep = tcells[n_frag[tcells] >= stats::quantile(n_frag[tcells], opts$deep_q, na.rm = TRUE)]
+  # a cell without a fragment count (NA, or missing from n_frag) is not above the quantile (it ranks last below)
+  nf_t = unname(n_frag[tcells])
+  deep = tcells[!is.na(nf_t) & nf_t >= stats::quantile(nf_t, opts$deep_q, na.rm = TRUE)]
   if (length(deep) < 4 * opts$min_size) deep = tcells[order(-n_frag[tcells])][seq_len(min(length(tcells), 4 * opts$min_size))]
   one = function(why) list(clones = stats::setNames(rep(1L, length(deep)), deep), tests = data.table(), regions = keep,
                            n_leaves = 1L, note = why)
   if (!length(keep) || length(deep) < 2 * opts$min_size) return(one("no selected region or too few cells"))
   f = f[cell %in% deep & region %in% keep]
+  if (identical(opts$disc_allele, "fraction")) {
+    # coverage-free feature (the regions are still selected on the standardised z above, whose mean is depth-free
+    # where the trunk is balanced and whose imbalance flags the rest); a cell below min_n gets the region's mean
+    f[, az := allele_fraction_feature(nA, n, inp$rho, opts$min_n, opts$cap), by = region]
+  }
   f[is.na(az), az := 0]
   rr = sort(keep); cc = deep
   ii = cbind(match(f$cell, cc), match(f$region, rr))
@@ -668,7 +934,8 @@ discover_within = function(inp, tcells, votes_disc, feat_disc, cdata, n_frag, op
   if (length(unique(disc$leaves)) < 2) return(one("one leaf"))
   mc = merge_clones(NULL, NULL, inp$atoms, inp$regions, disc$leaves, disc, q = opts$q, n_perm = opts$n_perm, seed = seed,
                     rho = inp$rho, classes = opts$classes, cells = cells, max_cells = opts$max_cells, cdata = cdata,
-                    depth_delta = opts$depth_delta, n_nb = opts$n_nb_trunk)
+                    depth_delta = opts$depth_delta, n_nb = opts$n_nb_trunk, perm_decision = opts$perm_decision %||% "quantile",
+                    allele = opts$test_allele %||% "z", drift_test = opts$drift_test %||% "none")
   list(clones = mc$clones, tests = mc$tests, regions = keep, n_leaves = length(unique(disc$leaves)), note = "")
 }
 utils::globalVariables(c("n_ok", "v", "m"))
@@ -740,7 +1007,8 @@ subset_contrast_regions = function(cd, regs) {
 #' a chr21 3:0 / 4:0 LOH-gain subclone inside a 2:1 clone, fitted 3:1). For each clone with >= 2 `min_size`
 #' members and each of its non-neutral segments (ploidy 2, >= `split_min_len`; the copy-neutral 2:0 included), every
 #' member is scored on the discovery halves (`win_disc`, `votes_disc`) under the clone state and under each alternative of
-#' [split_alt_states()]. Depth: the cell's segment log2 ratio, centred on the members' median (the clone state; clone
+#' [split_alt_states()] on the clone's state grid (the diploid [cn_grid()] at baseline 2, else the grid of its fitted
+#' baseline `par$base`, as [fit_clone_states()] uses it). Depth: the cell's segment log2 ratio, centred on the members' median (the clone state; clone
 #' profiles are relative to the clone baseline), in units of its `sd_null` scaled to the half depth and inflated by the
 #' members' own robust spread, t density at `c * log2(cn / cn_state)` (clone c from `par`). Alleles: the cell's votes
 #' oriented by the clone's leave-one-out pseudobulk, beta-binomial at `0.5 + a_eff (f - 0.5)`, a_eff = the attenuation of
@@ -760,17 +1028,21 @@ subset_contrast_regions = function(cd, regs) {
 #' state of a mixture is an average: e.g. a fitted 4:1 / 3:1 clone that is a mix of 2:1 and 3:0 / 4:0 cells).
 #' @param members data.table cell, clone (confident members)
 #' @param segments segments table of the members' clones
-#' @param par data.table clone, c, a ([fit_clone_states()] `par`)
+#' @param par data.table clone, c, a and optionally base (the clone baseline; 2 without it) ([fit_clone_states()] `par`)
 #' @param inp scn_features list or `clone_input` (regions, atoms, cells, features for `sd_null`, tpar, rho)
 #' @param win_disc,votes_disc discovery halves of the window depth and the votes ([split_win()], [split_votes()])
 #' @param cdata [contrast_data()] of the test halves
 #' @param win_test,votes_test test halves for the re-fit (default: the full `inp$win` / `inp$votes`)
 #' @param ref_cells depth reference cells of the re-fit (used with >= `min_ref` cells)
-#' @param fit_states optional replacement of [fit_clone_states()] (`function(profile, grid)`)
-#' @param opts [clone_defaults()] (`min_size`, `split_sep`, `split_max`, `split_cand`, `split_min_len`, `split_min_df`,
+#' @param fit_states optional replacement of the re-fit's state fit (`function(profile, grid)`); default
+#'   [fit_clone_states()] with the `opts` of the run (`p_switch`, `min_win`, `ploidy_tol`) at the parent clone's fitted
+#'   baseline (`par$base`, 2 without it), so the two parts are compared on the parent's scale ([caller_tumour()] passes
+#'   its own fit)
+#' @param opts [clone_defaults()], checked as [caller_tumour()] checks them (`min_size`, `split_sep`, `split_max`, `split_cand`, `split_min_len`, `split_min_df`,
 #'   `split_min_excess`, `q`, `n_perm`, `max_cells`, `depth_delta`, `same_dist`, `small_clone`, `size_small`, `min_ref`, `p_switch`,
-#'   `min_win`, `min_llr`)
-#' @param params [caller_defaults()] (`sd_floor`, `eps`)
+#'   `min_win`, `ploidy`, `ploidy_tol`, `min_llr` and the [segment_clone()] rules `min_excess`, `bal_frac`, `min_bal_len`,
+#'   `max_contra`, `gain_support`)
+#' @param params [caller_defaults()] (`sd_floor`, `eps`; and the input null fit when `inp` carries none)
 #' @param seed RNG seed
 #' @param frac fraction of the counts in the discovery half
 #' @return list(members = relabelled members (split clones get suffixes `a` / `b`, `b` = the part that prefers the
@@ -784,14 +1056,14 @@ subset_contrast_regions = function(cd, regs) {
 split_disagree = function(members, segments, par, inp, win_disc, votes_disc, cdata, win_test = NULL, votes_test = NULL,
                           ref_cells = character(), fit_states = NULL, opts = clone_defaults(), params = caller_defaults(),
                           seed = 1, frac = 0.5) {
-  inp = clone_input(inp)
-  opts = utils::modifyList(clone_defaults(), as.list(opts))
+  rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
+  inp = clone_input(inp, params = params)
+  opts = check_clone_opts(opts)                       # as caller_tumour(): unknown keys / bad values stop here
   cells = inp$cells$cell
   members = copy(as.data.table(members))[, .(cell, clone = as.character(clone))]
   sg = as.data.table(segments)
   par = as.data.table(par)
   grid = cn_grid()
-  fit_states = fit_states %||% function(profile, grid) fit_clone_states(profile, grid)
   inp_d = inp; inp_d$win = win_disc %||% inp$win
   vd = votes_disc %||% inp$votes
   win_t = win_test %||% inp$win; votes_t = votes_test %||% inp$votes
@@ -801,6 +1073,9 @@ split_disagree = function(members, segments, par, inp, win_disc, votes_disc, cda
     mk = members[clone == k, cell]
     pk = par[clone == k]
     if (length(mk) < 2 * opts$min_size || !nrow(pk)) next
+    # the clone's state grid: the diploid grid at baseline 2, else the baseline grid its states were fitted on
+    # (fit_clone_states(); e.g. 3:2 and 3:3 at baseline 3)
+    gk = clone_state_grid(clone_baseline(pk, k), grid)
     ev_all = sg[clone == k & ploidy == 2 & (end - start) >= opts$split_min_len]
     ev = ev_all[label != "neutral"]
     if (!nrow(ev)) next
@@ -829,10 +1104,10 @@ split_disagree = function(members, segments, par, inp, win_disc, votes_disc, cda
     rho_k = if (nrow(rr)) max(stats::median(pmax(rr$num / rr$den, 0)), 1e-4) else inp$rho
     for (i in seq_len(nrow(ev))) {
       s0 = ev$state[i]
-      alts = split_alt_states(s0, grid, opts$split_min_df)
+      alts = split_alt_states(s0, gk, opts$split_min_df)
       x = d[region == ev_reg[i] & is.finite(log2ratio)]
       if (!nrow(alts) || nrow(x) < 2 * opts$min_size) next
-      st = rbind(grid[state == s0], alts)
+      st = rbind(gk[state == s0], alts)
       tp = cl_match_tpar(x, inp$tpar)
       set.seed(seed + length(cands))
       ds = disagree_ll(x$log2ratio, x$sdh, x$oA, x$oN, st, pk$c[1], pk$a[1], rho_k, params$eps, if (is.null(tp)) 5 else tp$t_df,
@@ -862,14 +1137,17 @@ split_disagree = function(members, segments, par, inp, win_disc, votes_disc, cda
   ord = tests[outcome == "candidate"][order(-excess, -sep), id]
   tests[ord, rank := seq_along(ord)]
   crg = as.data.table(inp$regions)[region %in% cdata$regions, .(region, chrom, start, end)]
-  refit = function(m2) {
+  # re-fit of the two parts of clone k: `fit_states`, by default the run's options at k's fitted baseline (par$base, 2
+  # without it), so the parts' copy numbers are compared on the parent clone's scale
+  refit = function(m2, k) {
     sz = m2[, .N, by = clone]
     size = stats::setNames(ifelse(sz$N < opts$small_clone, opts$size_small, 1e6), sz$clone)
     prof = clone_profiles(win_t, votes_t, inp$atoms, m2, ref_cells = if (length(ref_cells) >= opts$min_ref) ref_cells else NULL,
                           size = size, seed = seed, cells = cells, rho = inp$rho, allelic_chroms = inp$allelic_chroms,
                           haploid = inp$haploid, min_ref = opts$min_ref)
-    segment_clone(fit_states(prof, grid), opts$p_switch, opts$min_win, grid, opts$min_llr, opts$min_excess, opts$bal_frac,
-                  opts$min_bal_len, opts$max_contra)
+    fit = if (is.null(fit_states)) fit_states_opts(prof, grid, utils::modifyList(opts, list(ploidy = clone_baseline(par, k)))) else
+      fit_states(prof, grid)
+    segment_states_opts(fit, grid, opts)
   }
   done = character(); n_tested = list(); moved = list()
   for (ii in ord) {
@@ -886,11 +1164,12 @@ split_disagree = function(members, segments, par, inp, win_disc, votes_disc, cda
     cs = cell_sets[[ii]]
     ia = match(cs$a, cdata$cells); ib = match(cs$b, cdata$cells)
     tt = split_test(subset_contrast_regions(cdata, treg), ia[!is.na(ia)], ib[!is.na(ib)], inp$rho, opts$q, opts$n_perm,
-                    opts$max_cells, seed = seed + ii, depth_delta = opts$depth_delta, with_p = TRUE)
+                    opts$max_cells, seed = seed + ii, depth_delta = opts$depth_delta, with_p = TRUE,
+                    perm_decision = opts$perm_decision, allele = opts$test_allele, drift_test = opts$drift_test)
     tests[ii, `:=`(stat = tt$stat, thr = tt$thr, n_perm = tt$n_perm, p = tt$p, differ = tt$differ)]
     if (!tt$differ) { tests[ii, outcome := "not different on the test halves"]; next }
     ka = paste0(k, "a"); kb = paste0(k, "b")
-    sgr = refit(data.table(cell = c(cs$a, cs$b), clone = c(rep(ka, length(cs$a)), rep(kb, length(cs$b)))))
+    sgr = refit(data.table(cell = c(cs$a, cs$b), clone = c(rep(ka, length(cs$a)), rep(kb, length(cs$b)))), k)
     mid = (tk$start + tk$end) / 2
     at = function(kk) { y = sgr[clone == kk & chrom == tk$chrom & start <= mid & end > mid]; if (nrow(y)) y$state[1] else NA_character_ }
     clip = sgr[chrom == tk$chrom & end > tk$start & start < tk$end]

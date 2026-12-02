@@ -4,7 +4,13 @@
 \alias{write_scphasedcn}
 \title{Write a caller result to a directory}
 \usage{
-write_scphasedcn(obj, out, write_scores = FALSE, write_features = FALSE)
+write_scphasedcn(
+  obj,
+  out,
+  write_scores = FALSE,
+  write_features = FALSE,
+  session_info = FALSE
+)
 }
 \arguments{
 \item{obj}{\code{scphasedcn} from \code{\link[=call_scn]{call_scn()}}}
@@ -14,6 +20,8 @@ write_scphasedcn(obj, out, write_scores = FALSE, write_features = FALSE)
 \item{write_scores}{also write the per cell x region scores}
 
 \item{write_features}{also write the features long table}
+
+\item{session_info}{also write \code{session_info.txt}}
 }
 \value{
 named character vector of the written paths, invisibly
@@ -22,8 +30,19 @@ named character vector of the written paths, invisibly
 Flat tables: \code{cells.tsv} (cell, qc, stratum, fold, null_cell, n_calls, n_events, clone / posterior /
 doublet_like / ref_pool when present), \code{calls.tsv} (cell- and clone-level calls: called rows in normal mode,
 all inherited / confirmed rows in tumour mode), \code{pooled_calls.tsv} (called pool rows), \code{events.tsv},
-\code{thresholds.tsv}, \code{null_fit.tsv} (depth t rows + rho), \code{false_calls.tsv} + \code{false_events.tsv} (normal mode),
+\code{thresholds.tsv}, \code{null_fit.tsv} (depth t rows + rho; tumour mode also the confirmation null: \code{depth_t_confirm} rows,
+always the input depth t, and \code{allelic_rho_confirm}, refitted on the reference pool with \code{ref_null = "rho"}), \code{false_calls.tsv} + \code{false_events.tsv} + \code{expected_false.tsv}
+(normal mode; \code{\link[=event_fdr]{event_fdr()}}), \code{null_selection_check.tsv} (normal mode with \code{call_scn(null_check = TRUE)}),
 tumour mode: \code{clones.tsv}, \code{assignments.tsv}, \code{clone_segments.tsv}, \code{clone_profiles.tsv.gz},
 \code{reference_pool.txt}; \code{regions.tsv}; \code{result.rds} (the object without scores and features), \code{params.yaml},
-\code{summary.tsv} (\code{\link[=scphasedcn_summary]{scphasedcn_summary()}}) and \code{NOTES.md}. Optional: \code{scores.tsv.gz}, \code{features.tsv.gz}.
+\code{summary.tsv} (\code{\link[=scphasedcn_summary]{scphasedcn_summary()}}) and \code{NOTES.md}. Optional: \code{scores.tsv.gz}, \code{features.tsv.gz},
+\code{session_info.txt}.
+The new files are first written into a temporary directory inside \code{out}; when all of them are written, the files
+of a previous result in \code{out} (the names above) are removed and the new ones moved in, so a failure part-way leaves
+the previous result as it was and a re-run never leaves stale tables behind (e.g. \code{clones.tsv} of a tumour run,
+\code{scores.tsv.gz} of a run with \code{write_scores}); other files in \code{out} are left alone. An object without scores (or
+features), e.g. one read back with \code{\link[=read_scphasedcn]{read_scphasedcn()}}, leaves an existing \code{scores.tsv.gz} (\code{features.tsv.gz}) in
+place: it cannot write them again.
+With \code{session_info = TRUE} also \code{session_info.txt}: the package version and revision and \code{\link[utils:sessionInfo]{utils::sessionInfo()}}
+(R version, platform, attached and loaded package versions); the command-line script writes it.
 }

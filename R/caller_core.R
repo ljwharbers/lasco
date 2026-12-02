@@ -26,12 +26,43 @@ utils::globalVariables(c("z", "t_m", "t_s", "t_df", "snp1", "rho", "n_rows", "nA
 #'   * `eps` allele error floor of the beta-binomial (0.02);
 #'   * `mol_gap` fragments of one cell closer than this (bp) are one molecule (2000; the default of
 #'     [cell_features()] `mol_gap`);
+#'   * `mol_split_ps` split molecules by phase set (FALSE): a molecule whose fragments lie in different phase sets
+#'     (across a phase-block junction) gives one vote per phase set instead of one vote under the phase set of its
+#'     first fragment ([collapse_molecules()] `split_ps`);
+#'   * `votes_clean` votes from clean fragments only (FALSE): fragments with the blacklist bit in `flags` (the
+#'     fragments the extractor leaves out of the depth layers) do not vote ([read_votes()] `clean`);
+#'   * `gc_method` estimator of the per-cell GC trend of the `model` depth normalisation (tumour mode;
+#'     [normalise_depth()]): `"lowess"` (per-bin log ratios; biased in a depth-dependent way at low depth) or
+#'     `"ratio"` (opt-in: ratio of sums over GC quantile groups). Read by [cell_features()], so precomputed
+#'     features keep the estimator they were built with;
 #'   * `sd_floor` floor of the per-cell null SD of the window log2 ratio (0.05);
 #'   * `strata_breaks` / `strata_labels` depth strata on clean fragments per cell
 #'     (`<20k`, `20-50k`, `>=50k`);
 #'   * `shifts` log2 depth shifts of loss (-0.98) and gain (+0.57) (calibrated on depth-only spike-ins in normal tissue);
 #'   * `k_amp` uncalibrated depth shift factor for cn >= 4: shift = `k_amp * log2(cn / 2)`;
-#'   * `f_att` attenuated major-haplotype fractions of a 1:0 / 2:0 state;
+#'   * `f_att` attenuated major-haplotype fractions of a 1:0 / 2:0 state (tumour mode, [caller_states()] `tumour`);
+#'   * `states_normal` state set of normal mode ([caller_normal()]): `"normal"` (default; loss 1:0 and CN-LOH 2:0 at
+#'     a major-haplotype fraction of `1 - eps`), `"normal_att"` (opt-in: loss and CN-LOH over the grid `f_att_normal`)
+#'     or `"auto"` (`normal_att` when the features' phasing regime is `chromosome`, i.e. merged chromosome-scale
+#'     phase sets, else `normal`; [normal_state_set()]). On merged phase sets switch errors pull the oriented
+#'     fraction of a real loss / CN-LOH toward 0.5, where the gain rows (2/3, 3/4) fit better than 1:0 at 0.98 and
+#'     the event is labelled a gain (and then dropped as an arm gain or a gain without depth support).
+#'     `normal_att` keeps such events as losses / CN-LOH, at the price of more false loss / CN-LOH labels on null
+#'     cells and some gain recall (its loss / CN-LOH rows overlap the gain fractions). No attenuation-aware grid
+#'     tested so far keeps false arm losses within the benchmark's target, which is why it is not the default.
+#'     With the windowed allele term (`win_score`, window columns `wal_f<fff>` in the features) the substitution
+#'     stays per allelic row and keyed by fraction: only rows whose fraction has a window column (`1 - eps` and
+#'     `win_f`, [win_f_grid()]; by default the 0.98 loss / CN-LOH rows) take the better of the oriented and the
+#'     windowed LLR, and the attenuated rows keep the oriented term. The two address the same loss of signal in two
+#'     ways: the grid fits the attenuated oriented sum of an event shared by many cells, the windowed term (phase
+#'     trusted only inside a window) measures near-complete LOH without orientation and is not attenuated, so it is
+#'     not evaluated at the attenuated fractions (it is not specific below 0.98 in normal tissue). A loss / CN-LOH
+#'     score is the best of all its rows, and `f_state` names the row that won as scored (0.98 when the windowed
+#'     LLR carried it). The null-cell guard (`null_win_guard`) does not depend on the state set;
+#'   * `f_att_normal` major-haplotype fractions of the 1:0 / 2:0 rows of `normal_att` (0.70, 0.80, 0.90, 0.98: the
+#'     lowest point reaches a loss whose imbalance keeps about 40 % of its excess over 0.5 after switch errors,
+#'     0.5 + 0.42 x 0.48; points below the gain fraction 2/3 fit the null and the gains and are left out); `1 - eps`
+#'     is always added, so `normal_att` contains the rows of `normal`;
 #'   * `tile_sizes` named tile sizes (bp);
 #'   * `n_folds` cross-validation folds of the null thresholds (4);
 #'   * `n_pool` cells per pool (20);
@@ -71,25 +102,65 @@ utils::globalVariables(c("z", "t_m", "t_s", "t_df", "snp1", "rho", "n_rows", "nA
 #'     votes of 5 Mb tiles whose null overdispersion is an outlier are left out of the allele features (FALSE);
 #'   * `mask_rho_mad` mask threshold in MADs of log tile rho (2);
 #'   * `mask_min_votes` minimal mean votes per null row for a tile to be assessed (3);
+#'   * `mask_f0` shared-bias allelic tile mask in normal mode ([allelic_noisy_tiles()], `call_scn()`): the votes
+#'     of 5 Mb tiles whose vote-weighted null-cell haplotype fraction f0 is off 0.5 in an outlying way are left
+#'     out of the allele features (FALSE; independent of `mask_allelic`, both on = the union of the two masks;
+#'     [allelic_bias_tiles()] shows the per-tile fractions before calling); a real clonal event whose carriers
+#'     remain among the null cells can be masked too, so read the masked tiles in the run notes; not applied
+#'     under `mirrored` orientation (noted and warned);
+#'   * `mask_f0_mad` bias threshold in MADs of `|f0 - 0.5|` over the assessed tiles (3);
+#'   * `mask_f0_min` minimal `|f0 - 0.5|` of a masked tile (0.03);
 #'   * `pool_sex_thr` males: the sex chromosomes get their own pooled threshold group (class x autosome / X / Y)
 #'     with the class threshold as fallback (TRUE; no effect in females);
+#'   * `pool_events` normal mode: call named `event` regions (no null rows of their own) also in pools (FALSE). Off,
+#'     their pools are scored but get no threshold and are never called; their per-cell calls are not affected.
+#'     On (experimental): their pools are standardised with the class-median scale of their `sd_class` and
+#'     thresholded with its pooled threshold, which is not calibrated per event (the null pooled score of a region
+#'     depends on its own vote count, which the per-region scale of [pool_scale()] corrects for);
 #'   * `pool_tail_q` pooled per-region tail calibration ([pool_scale()]): quantile of the region-standardised
 #'     null pools compared with the class (0 = off; e.g. 0.99);
 #'   * `pool_tail_k` shrinkage pseudo-count of the pooled tail factor (30 effective pools);
 #'   * `pool_tail_xfit` cross-fit the pooled tail ([pooled_thresholds()]): the region scale and the
-#'     threshold are estimated on pools of two disjoint halves of the null cells (TRUE).
+#'     threshold are estimated on pools of two disjoint halves of the null cells (TRUE);
+#'   * `win_allelic` windowed, orientation-free allele term of [cell_features()] ([window_allelic_features()]):
+#'     `"auto"` (computed with chromosome-scale, i.e. hybrid, phasing), TRUE (always) or FALSE (never); any other value
+#'     stops;
+#'   * `win_size` window size of that term (1e6 bp): the phase is trusted only inside one window x phase set;
+#'   * `win_f` fractions of the windowed term in addition to `1 - eps` (the loss / CN-LOH rows, always included); 0.98
+#'     by default (= `1 - eps`); gain fractions are not specific at window level ([win_f_grid()]);
+#'   * `win_bias_max`, `win_bias_min_n` windows whose haplotype fraction pooled over all cells is off 0.5 by more than
+#'     `win_bias_max` (0.1) on at least `win_bias_min_n` (50) votes are left out (shared allelic bias);
+#'   * `win_chrx` also score chrX with the windowed term (FALSE: female X-inactivation gives per-cell imbalance);
+#'   * `win_score` per-cell allele term of normal mode ([score_cells()] `window`): `"none"` (oriented), `"max"` (the
+#'     better of the oriented and the windowed LLR) or `"only"` (windowed); without window columns in the features the
+#'     oriented term is used ("max");
+#'   * `win_min` with `win_score = "max"`, the windowed LLR replaces the oriented one only above this value (15; under
+#'     the null model `P(W > 15) <= 3e-7` per row): weak window values of normal cells (W 5-11 on balanced rows of
+#'     shallow cells of a normal thyroid sample) otherwise displace the per-row null budget, while LOH gives W in the tens to hundreds;
+#'   * `null_win_guard` null-cell selection ([select_null_cells()]): cells with a windowed allele LLR above the
+#'     `exp(-t)` bound at the selection quantile on a chromosome or arm row are never null cells (TRUE).
+#'
+#' The guard bound (about 9.2) is below `win_min` (15), so the windowed term never raises a selected null cell's
+#' chromosome or arm row: the per-row null false-call rates are those of the oriented scores, and the windowed calls are
+#' controlled by `win_min` and the model bound `P(W > t) <= exp(-t)`, not by the empirical null budget. The
+#' selection-free null check ([null_selection_check()], `call_scn(null_check = TRUE)`) does count them.
 #' @export
 caller_defaults = function() {
   list(
     null_q = 0.999,
     eps = 0.02,
     mol_gap = 2000,
+    mol_split_ps = FALSE,
+    votes_clean = FALSE,
+    gc_method = "lowess",
     sd_floor = 0.05,
     strata_breaks = c(2e4, 5e4),
     strata_labels = c("<20k", "20-50k", ">=50k"),
     shifts = c(loss = -0.98, gain = 0.57),
     k_amp = 0.975,
     f_att = c(0.85, 0.90, 0.95, 0.98),
+    states_normal = "normal",
+    f_att_normal = c(0.70, 0.80, 0.90, 0.98),
     tile_sizes = c("5Mb" = 5e6, "10Mb" = 1e7, "20Mb" = 2e7, "50Mb" = 5e7),
     n_folds = 4,
     n_pool = 20,
@@ -109,11 +180,104 @@ caller_defaults = function() {
     mask_allelic = FALSE,
     mask_rho_mad = 2,
     mask_min_votes = 3,
+    mask_f0 = FALSE,
+    mask_f0_mad = 3,
+    mask_f0_min = 0.03,
     pool_sex_thr = TRUE,
+    pool_events = FALSE,
     pool_tail_q = 0.99,
     pool_tail_k = 30,
-    pool_tail_xfit = TRUE
+    pool_tail_xfit = TRUE,
+    win_allelic = "auto",
+    win_size = 1e6,
+    win_f = 0.98,
+    win_bias_max = 0.1,
+    win_bias_min_n = 50,
+    win_chrx = FALSE,
+    win_score = "max",
+    win_min = 15,
+    null_win_guard = TRUE
   )
+}
+
+# A parameter list completed with caller_defaults() for the keys it lacks, so that a hand-built partial list means
+# "the defaults for the rest" in the user-facing entry points (caller_normal(), select_null_cells(),
+# pooled_thresholds(), null_selection_check()). A complete list comes back unchanged (same values, same order);
+# missing keys are appended. A list with `f_att` but without `f_att_normal` keeps the documented fallback of the
+# normal_att grid to `f_att` ([caller_states()]).
+fill_params = function(params) {
+  def = caller_defaults()
+  if (is.null(params)) return(def)
+  miss = setdiff(names(def), names(params))
+  if ("f_att_normal" %in% miss && !is.null(params[["f_att"]])) miss = setdiff(miss, "f_att_normal")
+  if (length(miss)) params[miss] = def[miss]
+  params
+}
+
+# A warning handler for withCallingHandlers() that lets each distinct warning text through once and muffles its
+# repeats: the passes of one run (the allelic-mask selection, the main run, the halves of the null selection check)
+# raise the same warning of the same data again
+warn_once = function() {
+  seen = character()
+  function(w) {
+    m = conditionMessage(w)
+    if (m %in% seen) invokeRestart("muffleWarning")
+    seen <<- c(seen, m)
+  }
+}
+
+# Validation of the numeric caller parameters (type, length, range), called by the entry points after fill_params()
+# (call_scn(), cell_features(), caller_normal(), select_null_cells(), pooled_thresholds(), null_selection_check()).
+# Stops naming the parameter, what it means and the value given; returns `params` invisibly. Keys a list lacks are not
+# checked, and `strata_labels`, `win_min`, `win_size` may be NULL (generated labels; the code's defaults). The string
+# options (calib, calib_rho, pool_events, states_normal, win_score, win_allelic, gc_method) keep their own checks where
+# they are read.
+check_params = function(params, where = "caller") {
+  bad = function(key, what, v) stop(sprintf("%s: params$%s must be %s, not %s", where, key, what,
+                                            if (is.null(v)) "NULL" else paste(format(v), collapse = ", ")), call. = FALSE)
+  num1 = function(v) is.numeric(v) && length(v) == 1L && is.finite(v)
+  whole = function(v) num1(v) && v == round(v)
+  has = function(k) k %in% names(params)
+  rule = function(key, ok, what, null_ok = FALSE) {
+    if (!has(key)) return(invisible())
+    v = params[[key]]
+    if (is.null(v) && null_ok) return(invisible())
+    if (is.null(v) || !isTRUE(ok(v))) bad(key, what, v)
+  }
+  rule("null_q", function(v) num1(v) && v > 0.5 && v < 1,
+       paste("one number in (0.5, 1): the quantile of the null scores that sets the thresholds (0.999 = a budget of",
+             "1 false call per 1,000 null cell-regions; a budget is given as its quantile, 1 - budget)"))
+  rule("eps", function(v) num1(v) && v > 0 && v < 0.5, "one number in (0, 0.5): the allele error floor of the beta-binomial (0.02)")
+  rule("sd_floor", function(v) num1(v) && v > 0, "one number > 0: the floor of the per-cell null SD of the log2 ratio (0.05)")
+  rule("n_folds", function(v) whole(v) && v >= 2, "one whole number >= 2: the cross-validation folds of the null thresholds (4)")
+  rule("n_pool", function(v) whole(v) && v >= 2, "one whole number >= 2: the cells per pool (20)")
+  rule("min_null_rows", function(v) num1(v) && v >= 1,
+       "one number >= 1: the null rows a class x stratum needs before it falls back to the class (5000)")
+  rule("shifts", function(v) is.numeric(v) && all(c("loss", "gain") %in% names(v)) && all(is.finite(v[c("loss", "gain")])) &&
+         v[["loss"]] < 0 && v[["gain"]] > 0,
+       "a numeric vector named loss and gain with loss < 0 < gain: the log2 depth shifts of one-copy states (loss -0.98, gain 0.57)")
+  rule("k_amp", function(v) num1(v) && v > 0, "one number > 0: the depth shift factor of cn >= 4 (0.975)")
+  rule("seed", num1, "one finite number: the RNG seed (1)")
+  rule("strata_breaks", function(v) is.numeric(v) && all(is.finite(v)) && !is.unsorted(v, strictly = TRUE),
+       "strictly increasing finite numbers: the depth strata breaks on clean fragments per cell (20000, 50000)")
+  if (has("strata_breaks") && has("strata_labels") && !is.null(params$strata_labels)) {
+    lb = params$strata_labels
+    nb = length(params$strata_breaks)
+    if (length(lb) != nb + 1L)
+      stop(sprintf(paste("%s: params$strata_labels must have one label more than params$strata_breaks (%d breaks, %d labels);",
+                         "give both (a list with only strata_breaks keeps the default labels)"), where, nb, length(lb)), call. = FALSE)
+    if (anyNA(lb) || anyDuplicated(lb)) bad("strata_labels", "distinct labels without NA", lb)
+  } else if (has("strata_breaks") && !length(params$strata_breaks)) {
+    stop(sprintf("%s: params$strata_breaks is empty: one depth stratum needs one label in params$strata_labels", where), call. = FALSE)
+  }
+  rule("win_min", function(v) num1(v) && v >= 0, "one number >= 0: the windowed allele LLR above which it replaces the oriented one (15)",
+       null_ok = TRUE)
+  rule("win_size", function(v) num1(v) && v > 0, "one number > 0: the window size (bp) of the windowed allele term (1e6)", null_ok = TRUE)
+  tiles = setdiff(region_classes(), c("arm", "chrom", "event", "segment"))
+  rule("tile_sizes", function(v) is.numeric(v) && (!length(v) || (!is.null(names(v)) && all(names(v) %in% tiles) &&
+                                                                    !anyDuplicated(names(v)) && all(is.finite(v) & v > 0))),
+       sprintf("tile sizes (bp, > 0) named by tile class (%s)", paste(tiles, collapse = ", ")))
+  invisible(params)
 }
 
 #' Depth stratum of a cell
@@ -175,6 +339,7 @@ ll_depth_shift = function(z, mu, tpar = NULL, one_sided = FALSE) {
     if (!all(c("t_m", "t_s", "t_df") %in% names(tpar))) stop("ll_depth_shift: tpar needs t_m, t_s, t_df")
     m = tpar[["t_m"]]; s = tpar[["t_s"]]; df = tpar[["t_df"]]
     for (v in list(m, s, df)) if (!length(v) %in% c(1L, length(z))) stop("ll_depth_shift: tpar must have 1 row or one row per z")
+    if (any(!is.na(s) & s <= 0)) stop("ll_depth_shift: the t scale t_s must be > 0 (a scale of 0 gives NaN depth LLRs)")
     lt = function(x) dt((x - m) / s, df, log = TRUE)
     out = lt(zz - mu) - lt(zz)
     if (one_sided) {
@@ -192,7 +357,7 @@ ll_depth_shift = function(z, mu, tpar = NULL, one_sided = FALSE) {
 #' takes the better of `f` and `1 - f` (the orientation of the counts is
 #' unknown or may be wrong). With several `f` the best LLR over the grid is
 #' returned (the attenuation-aware 1:0 / 2:0 term over `f_att`). Rows with
-#' `n = 0` (or NA) give 0. The scorer uses llr_20 at
+#' `n = 0` (or NA) give 0; without any vote `rho` is not used (it may be NA). The scorer uses llr_20 at
 #' `f = 1 - eps`, llr_21 at 2/3, llr_31 at 3/4 and the grid form over `f_att`.
 #' @param nA votes for haplotype A
 #' @param n total votes
@@ -205,6 +370,7 @@ ll_depth_shift = function(z, mu, tpar = NULL, one_sided = FALSE) {
 #' @return numeric vector (length of n)
 #' @export
 ll_allelic = function(nA, n, f, rho, eps = 0.02, two_sided = TRUE, per_row = FALSE) {
+  if (!any(!is.na(n) & n > 0)) return(rep(0, length(n)))   # no votes: every term is 0, whatever rho (even NA)
   ll0 = bb_loglik(nA, n, 0.5, rho, eps)
   if (per_row) {
     if (!length(f) %in% c(1L, length(n))) stop("ll_allelic: with per_row = TRUE, f needs length 1 or length(n)")
@@ -228,7 +394,7 @@ ll_allelic = function(nA, n, f, rho, eps = 0.02, two_sided = TRUE, per_row = FAL
 #'
 #' Location-scale Student-t (`MASS::fitdistr(x, "t")`) of the finite null z
 #' per group, on a seeded subsample of at most `n_max` rows per group;
-#' fallback median / mad / df 30 when the fit fails.
+#' fallback median / mad / df 30 when the fit fails (the scale floored at the sd and at 1e-3).
 #' @param d null rows with `z` and the `by` columns
 #' @param by grouping columns (region class x depth stratum)
 #' @param n_max maximal rows per group used for the fit
@@ -236,11 +402,15 @@ ll_allelic = function(nA, n, f, rho, eps = 0.02, two_sided = TRUE, per_row = FAL
 #' @return data.table with the `by` columns, `t_m`, `t_s`, `t_df`, `n` (finite null rows)
 #' @export
 fit_depth_null = function(d, by = c("class", "stratum"), n_max = 20000, seed = 1) {
+  rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   d = as.data.table(d)
   d[is.finite(z), {
     set.seed(seed)
     x = if (.N > n_max) z[sample.int(.N, n_max)] else z
-    f = tryCatch(suppressWarnings(MASS::fitdistr(x, "t")$estimate), error = function(e) c(m = median(x), s = mad(x), df = 30))
+    # fallback when the t fit fails: median / MAD / df 30, the scale floored (a MAD of 0, e.g. mostly tied z, would
+    # make every depth LLR NaN)
+    f = tryCatch(suppressWarnings(MASS::fitdistr(x, "t")$estimate),
+                 error = function(e) c(m = median(x), s = max(mad(x), stats::sd(x), 1e-3, na.rm = TRUE), df = 30))
     list(t_m = f[["m"]], t_s = f[["s"]], t_df = f[["df"]], n = .N)
   }, by = by]
 }
@@ -248,15 +418,23 @@ fit_depth_null = function(d, by = c("class", "stratum"), n_max = 20000, seed = 1
 #' Per-row Student-t null parameters
 #'
 #' Looks up the [fit_depth_null()] parameters of each row's group (default
-#' class x stratum), as the scorer does; stops when a group has no fit.
-#' @param d rows to score (with the `by` columns)
-#' @param tpar output of [fit_depth_null()]
+#' class x stratum), as the scorer does; stops when a group has no fit. A completed table whose rows carry an
+#' `sd_class` (a class x stratum completed for several sd_classes, e.g. named events of different sizes in one
+#' stratum) gives a row of `d` with that `sd_class` the fit of its own sd_class.
+#' @param d rows to score (with the `by` columns; `sd_class` used when `tpar` has that column)
+#' @param tpar output of [fit_depth_null()] (completed for the classes without null rows by the callers)
 #' @param by grouping columns
 #' @return data.table `t_m`, `t_s`, `t_df` with one row per row of `d` (pass to [ll_depth_shift()])
 #' @export
 match_depth_null = function(d, tpar, by = c("class", "stratum")) {
   key = function(x) do.call(paste, c(lapply(by, function(b) as.character(x[[b]])), sep = "\r"))
-  k = match(key(d), key(tpar))
+  kt = key(tpar)
+  k = match(key(d), kt)
+  if ("sd_class" %in% names(tpar) && "sd_class" %in% names(d) && any(!is.na(tpar$sd_class))) {
+    ks = match(paste(key(d), as.character(d$sd_class), sep = "\n"),
+               fifelse(is.na(tpar$sd_class), NA_character_, paste(kt, as.character(tpar$sd_class), sep = "\n")))
+    k = fifelse(is.na(ks), k, ks)
+  }
   if (anyNA(k)) stop(sprintf("match_depth_null: no t fit for %s", paste(head(unique(key(d)[is.na(k)]), 5), collapse = ", ")))
   data.table(t_m = tpar$t_m[k], t_s = tpar$t_s[k], t_df = tpar$t_df[k])
 }

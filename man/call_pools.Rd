@@ -34,7 +34,8 @@ call_pools(
 \item{loo}{leave-one-out scores (needed for \code{score = "s_rob"})}
 
 \item{scale}{NULL or the \code{\link[=pool_scale]{pool_scale()}} table the thresholds were computed with (attribute \code{pool_scale} of
-\code{\link[=pooled_thresholds]{pooled_thresholds()}} with \code{standardize = TRUE})}
+\code{\link[=pooled_thresholds]{pooled_thresholds()}} with \code{standardize = TRUE}). A region of a class without null pools (named \code{event}
+regions) is standardised with the class medians of its \code{sd_class} when \code{thr} has borrowed rows}
 }
 \value{
 calls table (\code{level = "pool"}, \code{cell} = pool id) plus \code{n} (cells in the pool), \code{s_comb} and,
@@ -42,7 +43,8 @@ with \code{loo}, \code{s_loo}; with \code{scale}, \code{s_comb_llr} (unstandardi
 }
 \description{
 Scores the pools (\code{\link[=pool_scores]{pool_scores()}} per pool x region), applies the fold-0
-pooled thresholds per class and returns the policy's pool-level rows. With
+pooled thresholds per class and returns the policy's pool-level rows (\code{called = score > max(thr, 0)}, as
+\code{\link[=apply_thresholds]{apply_thresholds()}}). With
 \code{loo} the pools are scored as \code{\link[=pool_scores]{pool_scores()}} describes; use
 \code{score = "s_rob"} (thresholded by \code{\link[=pooled_thresholds]{pooled_thresholds()}} with \code{loo = TRUE}) so
 a call must survive dropping its most influential cell.

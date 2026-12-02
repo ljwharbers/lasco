@@ -1,7 +1,8 @@
 # io.R
 # What: the `scn` container (bins x cells count matrix + layers + obs/var +
 #       obsm + alleles) and readers / writers for the extraction-layer data
-#       contract: bins_100kb.h5ad (anndata HDF5, gzip only), alleles_dna.h5ad (writer only: simulated data sets),
+#       contract: the bins file `bins_<tag>.h5ad` (by default bins_100kb.h5ad; [bins_file()]; anndata HDF5, gzip
+#       only), alleles_dna.h5ad (writer only: simulated data sets),
 #       fragments.tsv.gz (+ tabix), cells_qc.tsv, and the sample YAML.
 # Why: one object feeds every module; readers tolerate missing layers so the
 #      R side runs on partial extractions and on simulated data written by
@@ -56,12 +57,18 @@ print.scn = function(x, ...) {
 
 #' Subset an scn object by cells and/or bins
 #' @param scn scn object
-#' @param cells logical/integer/character selector of cells (NULL = all)
+#' @param cells logical, integer or character (cell names) selector of cells (NULL = all). Integer and character
+#'   selectors give the cells in the requested order (negative integers drop cells); a selector that names a cell
+#'   twice, or a cell (name or index) the object does not have, stops
 #' @param bins logical/integer selector of bins (NULL = all)
 #' @return scn
 #' @export
 subset_scn = function(scn, cells = NULL, bins = NULL) {
-  ci = if (is.null(cells)) seq_len(ncol(scn$counts)) else if (is.character(cells)) match(cells, scn$cells$cell) else which(seq_len(ncol(scn$counts)) %in% seq_len(ncol(scn$counts))[cells])
+  n = ncol(scn$counts)
+  if (is.factor(cells)) cells = as.character(cells)
+  ci = if (is.null(cells)) seq_len(n) else if (is.character(cells)) match(cells, scn$cells$cell) else seq_len(n)[cells]
+  if (anyNA(ci)) stop("subset_scn: ", sum(is.na(ci)), " selected cell(s) not in the object", call. = FALSE)
+  if (anyDuplicated(ci)) stop("subset_scn: the cell selector has duplicate cells", call. = FALSE)
   bi = if (is.null(bins)) seq_len(nrow(scn$counts)) else seq_len(nrow(scn$counts))[bins]
   out = scn
   out$counts = scn$counts[bi, ci, drop = FALSE]
@@ -136,9 +143,12 @@ h5_entries = function(file) {
   data.table(path = sub("^//", "/", paste0(ls$group, "/", ls$name)), otype = ls$otype, group = ls$group, name = ls$name)
 }
 
+# a matrix stored as a sparse group (CSR / CSC) or a dense array. The entry is looked up by its full path (`target`:
+# inside data.table `name` would be the h5ls column of that name, which matched every top-level entry)
 h5_read_matrix_any = function(file, name, n_obs, n_var) {
   en = h5_entries(file)
-  entry = en[path == paste0("/", sub("^/", "", name))]
+  target = paste0("/", sub("^/", "", name))
+  entry = en[path == target]
   if (nrow(entry) && entry$otype[1] == "H5I_GROUP") return(h5_read_sparse(file, name, n_obs, n_var))
   d = rhdf5::h5read(file, name, bit64conversion = "double")
   as_dgc(matrix(as.numeric(d), nrow = n_var, ncol = n_obs))  # dense obs x var in C order -> var x obs in R
@@ -154,7 +164,9 @@ h5_write_df = function(df, file, name, index_col) {
     if (is.factor(v)) v = as.character(v)
     if (is.logical(v)) { rhdf5::h5write(as.integer(v), file, path); h5_write_encoding(file, path, "array", "0.2.0"); next }
     if (is.character(v)) {
-      v[is.na(v)] = "NA"
+      # a missing string as anndata writes it: the column is categorical and the missing entries have code -1
+      # (a string-array has no missing value; writing "NA" would read back as the string "NA")
+      if (anyNA(v)) { h5_write_categorical(v, file, path); next }
       rhdf5::h5write(v, file, path)
       h5_write_encoding(file, path, "string-array", "0.2.0")
       next
@@ -166,6 +178,43 @@ h5_write_df = function(df, file, name, index_col) {
   h5_attr_scalar(index_col, file, name, "_index")
   h5_attr_scalar(if (length(cols)) cols else numeric(0), file, name, "column-order")
   invisible(TRUE)
+}
+
+# a character vector with missing values as an anndata categorical (encoding categorical 0.2.0): `categories` (the
+# distinct non-missing strings, sorted), `codes` (0-based, -1 = missing) and the scalar boolean attribute `ordered`
+# (FALSE; older anndata passes it on to pandas as is, which accepts only a bool)
+h5_write_categorical = function(v, file, path) {
+  cats = c_sort(v)
+  codes = match(v, cats) - 1L
+  codes[is.na(codes)] = -1L
+  rhdf5::h5createGroup(file, path)
+  rhdf5::h5write(as.integer(codes), file, paste0(path, "/codes"))
+  h5_write_encoding(file, paste0(path, "/codes"), "array", "0.2.0")
+  rhdf5::h5write(cats, file, paste0(path, "/categories"))
+  h5_write_encoding(file, paste0(path, "/categories"), "string-array", "0.2.0")
+  h5_write_encoding(file, path, "categorical", "0.2.0")
+  h5_attr_bool(FALSE, file, path, "ordered")
+  invisible(TRUE)
+}
+
+# a scalar boolean attribute in h5py's layout (rhdf5 writes a logical as the enum {FALSE = 0, TRUE = 1} on an 8-bit
+# integer, which h5py reads as a numpy bool)
+h5_attr_bool = function(value, file, name, attr) {
+  fid = rhdf5::H5Fopen(file)
+  on.exit(rhdf5::H5Fclose(fid), add = TRUE)
+  obj = rhdf5::H5Oopen(fid, name)
+  on.exit(rhdf5::H5Oclose(obj), add = TRUE, after = FALSE)
+  rhdf5::h5writeAttribute(isTRUE(value), obj, attr, asScalar = TRUE)
+  invisible(TRUE)
+}
+
+# an HDF5 vector as rhdf5 reads it, made a plain R vector: no dim, raw -> integer, and an enum {FALSE, TRUE} (how h5py /
+# anndata write a boolean array; read as a factor) -> logical. Other enums keep their labels (character).
+h5_plain = function(v) {
+  if (is.factor(v) && length(levels(v)) && all(levels(v) %in% c("FALSE", "TRUE"))) return(as.logical(as.character(v)))
+  if (is.array(v)) v = as.vector(v)
+  if (is.raw(v)) v = as.integer(v)
+  v
 }
 
 h5_read_df = function(file, name) {
@@ -182,17 +231,18 @@ h5_read_df = function(file, name) {
       if (all(c("codes", "categories") %in% sub)) {
         codes = as.integer(rhdf5::h5read(file, paste0(path, "/codes"), bit64conversion = "double"))
         cats = as.character(rhdf5::h5read(file, paste0(path, "/categories")))
-        v = cats[codes + 1L]
-        v[codes < 0] = NA
+        # a missing value is code -1: NA in place (indexing cats[0] would drop the element and shift the rest)
+        v = rep(NA_character_, length(codes))
+        ok = !is.na(codes) & codes >= 0
+        v[ok] = cats[codes[ok] + 1L]
       } else if (all(c("values", "mask") %in% sub)) {
-        v = rhdf5::h5read(file, paste0(path, "/values"), bit64conversion = "double")
-        mask = as.logical(rhdf5::h5read(file, paste0(path, "/mask")))
-        v[mask] = NA
+        # nullable integer / boolean / string array: values with a mask of the missing entries
+        v = h5_plain(rhdf5::h5read(file, paste0(path, "/values"), bit64conversion = "double"))
+        mask = as.logical(h5_plain(rhdf5::h5read(file, paste0(path, "/mask"))))
+        v[mask %in% TRUE] = NA
       } else next
     } else {
-      v = rhdf5::h5read(file, path, bit64conversion = "double")
-      if (is.array(v)) v = as.vector(v)
-      if (is.raw(v)) v = as.integer(v)
+      v = h5_plain(rhdf5::h5read(file, path, bit64conversion = "double"))
     }
     out[[nm]] = v
   }
@@ -219,14 +269,54 @@ h5_read_obsm = function(file, name, n_obs) {
 
 # ---- bins h5ad ---------------------------------------------------------------------
 
-#' Write an scn object as `bins_100kb.h5ad` (anndata layout, gzip only)
+#' The bins file of an extraction directory
+#'
+#' The extractor names the bins file after its bin size (`bins_<tag>.h5ad`: `bins_100kb.h5ad` at the default 100 kb,
+#' e.g. `bins_50kb.h5ad` or `bins_1Mb.h5ad` otherwise, or its `--tag`). Returns `bins_100kb.h5ad` when the directory
+#' has it, otherwise the one `bins_*.h5ad` file in it; stops when there is none or more than one (naming them).
+#' @param dir extraction directory
+#' @return path of the bins file
+#' @export
+bins_file = function(dir) {
+  f = file.path(dir, "bins_100kb.h5ad")
+  if (file.exists(f)) return(f)
+  cand = c_sort(list.files(dir, pattern = "^bins_.+\\.h5ad$"))
+  if (length(cand) == 1L) return(file.path(dir, cand))
+  if (!length(cand)) stop(sprintf("no bins file (bins_<tag>.h5ad, by default bins_100kb.h5ad) in %s", dir), call. = FALSE)
+  stop(sprintf("%d bins files in %s (%s) and no bins_100kb.h5ad: keep one, or read one with read_bins_h5ad()",
+               length(cand), dir, paste(cand, collapse = ", ")), call. = FALSE)
+}
+
+# write an HDF5 file through a temporary file next to it (same directory, a dot name that bins_file() never matches):
+# `writer(tmp)` writes it, the HDF5 handles are closed and the temporary file removed on any exit, and only a complete
+# file replaces `file`
+h5_write_via_tmp = function(file, writer) {
+  tmp = file.path(dirname(file), sprintf(".%s.tmp-%d", basename(file), Sys.getpid()))
+  on.exit({ rhdf5::h5closeAll(); if (file.exists(tmp)) unlink(tmp) }, add = TRUE)
+  if (file.exists(tmp)) unlink(tmp)
+  writer(tmp)
+  rhdf5::h5closeAll()
+  if (!file.rename(tmp, file)) {
+    if (file.exists(file)) file.remove(file)
+    if (!file.rename(tmp, file)) stop("could not move ", tmp, " to ", file, call. = FALSE)
+  }
+  invisible(file)
+}
+
+#' Write an scn object as a bins file (`bins_<tag>.h5ad`, anndata layout, gzip only)
+#'
+#' The file is written under a temporary name in the same directory and moved into place when complete: a failure
+#' leaves an existing `file` as it was.
 #' @param scn scn object
 #' @param file output path
 #' @param layers which layers to write (default all)
 #' @return file path (invisibly)
 #' @export
 write_bins_h5ad = function(scn, file, layers = names(scn$layers)) {
-  if (file.exists(file)) file.remove(file)
+  h5_write_via_tmp(file, function(file) write_bins_h5ad_file(scn, file, layers))
+}
+
+write_bins_h5ad_file = function(scn, file, layers) {
   rhdf5::h5createFile(file)
   h5_write_encoding(file, "/", "anndata", "0.1.0")
   h5_write_csr(scn$counts, file, "X")
@@ -253,11 +343,11 @@ write_bins_h5ad = function(scn, file, layers = names(scn$layers)) {
       rhdf5::h5write(v, file, paste0("uns/params/", nm))
     }
   }
-  rhdf5::h5closeAll()
   invisible(file)
 }
 
-#' Read `bins_100kb.h5ad` into an scn object (missing layers tolerated)
+#' Read a bins file (`bins_<tag>.h5ad`, by default `bins_100kb.h5ad`; [bins_file()]) into an scn object (missing
+#' layers tolerated)
 #' @param file path
 #' @param layers layers to read (default: all present)
 #' @param cells optional character vector of cells to keep
@@ -307,20 +397,19 @@ read_bins_h5ad = function(file, layers = NULL, cells = NULL) {
 #' @param file output path
 #' @export
 write_alleles_h5ad = function(alleles, cells, file) {
-  if (file.exists(file)) file.remove(file)
-  rhdf5::h5createFile(file)
-  h5_write_encoding(file, "/", "anndata", "0.1.0")
-  h5_write_csr(alleles$DP, file, "X")
-  h5_write_df(cells[, .(cell)], file, "obs", "cell")
-  snps = copy(alleles$snps)
-  if (!"snp" %in% names(snps)) snps[, snp := paste0(chrom, ":", pos)]
-  setcolorder(snps, "snp")
-  h5_write_df(snps, file, "var", "snp")
-  rhdf5::h5createGroup(file, "layers")
-  h5_write_csr(alleles$AD, file, "layers/AD")
-  h5_write_csr(alleles$DP, file, "layers/DP")
-  rhdf5::h5closeAll()
-  invisible(file)
+  h5_write_via_tmp(file, function(file) {
+    rhdf5::h5createFile(file)
+    h5_write_encoding(file, "/", "anndata", "0.1.0")
+    h5_write_csr(alleles$DP, file, "X")
+    h5_write_df(cells[, .(cell)], file, "obs", "cell")
+    snps = copy(alleles$snps)
+    if (!"snp" %in% names(snps)) snps[, snp := paste0(chrom, ":", pos)]
+    setcolorder(snps, "snp")
+    h5_write_df(snps, file, "var", "snp")
+    rhdf5::h5createGroup(file, "layers")
+    h5_write_csr(alleles$AD, file, "layers/AD")
+    h5_write_csr(alleles$DP, file, "layers/DP")
+  })
 }
 
 # ---- fragments ----------------------------------------------------------------------
@@ -330,11 +419,14 @@ write_alleles_h5ad = function(alleles, cells, file) {
 #' Columns written: chrom start end cell strand mapq flags (+ any extra columns
 #' present, e.g. hap, n_snps). The header line starts with `#` so tabix skips it.
 #' @param fr data.table
-#' @param file output path ending in `.tsv.gz`
+#' @param file output path ending in `.gz` (e.g. `fragments.tsv.gz`; any other path stops)
 #' @param extra extra columns to keep (default: any beyond the contract)
 #' @return path
 #' @export
 write_fragments = function(fr, file, extra = NULL) {
+  # the plain table is written next to `file` without the .gz: with another ending it would be `file` itself
+  if (length(file) != 1 || !grepl("\\.gz$", file))
+    stop("write_fragments: `file` must end in .gz (a bgzipped table, e.g. fragments.tsv.gz), got '", file, "'", call. = FALSE)
   core = c("chrom", "start", "end", "cell", "strand", "mapq", "flags")
   extra = extra %||% setdiff(intersect(names(fr), c("len", "piece", "npieces", "hap", "nsnp", "ps", "read_id")), core)
   d = copy(fr)[, c(core, extra), with = FALSE]
@@ -360,7 +452,8 @@ write_fragments = function(fr, file, extra = NULL) {
 #' @param file fragments.tsv.gz
 #' @param regions optional data.table (chrom, start, end) from [parse_region()]; uses the tabix index
 #' @param cells optional character vector of cells to keep
-#' @return data.table chrom, start, end, cell, strand, mapq, flags (+ extras), hap decoded from flags when absent
+#' @return data.table chrom, start, end, cell, strand, mapq, flags (+ extras), `hap` (the file's `hap` column as U / A / B /
+#'   N labels; "U" for every fragment when the file has none, nothing is decoded from `flags`), `len` (end - start when absent)
 #' @export
 read_fragments = function(file, regions = NULL, cells = NULL) {
   con = gzfile(file)
@@ -369,11 +462,27 @@ read_fragments = function(file, regions = NULL, cells = NULL) {
   cols = if (startsWith(hdr, "#")) strsplit(sub("^#", "", hdr), "\t")[[1]] else c("chrom", "start", "end", "cell", "strand", "mapq", "flags")
   if (!is.null(regions) && file.exists(paste0(file, ".tbi")) && requireNamespace("Rsamtools", quietly = TRUE)) {
     tb = Rsamtools::TabixFile(file)
-    rr = copy(regions)
+    rr = copy(as.data.table(regions))
     cs = tryCatch(Rsamtools::seqnamesTabix(tb), error = function(e) NULL)
+    if (!is.null(cs)) rr = rr[chrom %in% cs]     # a contig absent from the index has no fragments (as without tabix)
     rr[is.na(end), end := 536870911]            # tabix limit (2^29 - 1), beyond any chromosome
-    gr = GenomicRanges::GRanges(rr$chrom, IRanges::IRanges(rr$start + 1, rr$end))
-    lines = unlist(Rsamtools::scanTabix(tb, param = gr))
+    lines = character()
+    if (nrow(rr)) {
+      # overlapping / adjacent query ranges merged; a fragment spanning two disjoint ranges is returned by both
+      # queries and kept from the first only (start before the end of the previous range on the same contig)
+      gr = GenomicRanges::reduce(GenomicRanges::GRanges(rr$chrom, IRanges::IRanges(rr$start + 1, rr$end)))
+      res = Rsamtools::scanTabix(tb, param = gr)
+      gch = as.character(GenomicRanges::seqnames(gr)); gend = GenomicRanges::end(gr)
+      js = match("start", cols); if (is.na(js)) js = 2L
+      for (i in seq_along(res)) {
+        li = res[[i]]
+        if (i > 1 && length(li) && gch[i] == gch[i - 1]) {
+          st = as.numeric(vapply(strsplit(li, "\t", fixed = TRUE), `[`, "", js))
+          li = li[!(st < gend[i - 1])]
+        }
+        lines = c(lines, li)
+      }
+    }
     d = if (length(lines)) fread(text = lines, header = FALSE, col.names = cols) else as.data.table(setNames(replicate(length(cols), character()), cols))
   } else {
     d = fread(cmd = paste("gzip -dc", shQuote(file)), header = FALSE, skip = if (startsWith(hdr, "#")) 1 else 0, col.names = cols)
@@ -407,9 +516,11 @@ read_cells_qc = function(file) {
 }
 
 #' Write a simulated data set in the extraction-layer layout
+#'
+#' Also writes a minimal `summary.json` (`format_version` of the extraction layout, `source: "simulate_scn"`).
 #' @param sim result of [simulate_scn()]
 #' @param dir output directory
-#' @return named list of paths
+#' @return named list of paths (`bins`, `alleles`, `fragments`, `cells_qc`, `truth`, `summary`)
 #' @export
 write_sim_dataset = function(sim, dir) {
   dir.create(dir, showWarnings = FALSE, recursive = TRUE)
@@ -423,7 +534,57 @@ write_sim_dataset = function(sim, dir) {
   write_fragments(fr, paths$fragments)
   fwrite(sim$scn$cells, paths$cells_qc, sep = "\t")
   fwrite(sim$truth$cells, paths$truth, sep = "\t")
+  # the extraction format stamp (check_extraction()); the extractor writes summary.json last, so it is written last
+  paths$summary = file.path(dir, "summary.json")
+  writeLines(c("{", sprintf(" \"format_version\": %d,", EXTRACTION_FORMAT_VERSION), " \"source\": \"simulate_scn\"", "}"),
+             paths$summary)
   paths
+}
+
+# ---- extraction format stamp ------------------------------------------------------------------------------------------
+
+# the highest `format_version` of an extraction directory's summary.json this package reads
+EXTRACTION_FORMAT_VERSION = 1L
+
+# directories already warned about in this session (an unfinished merge is reported once per directory)
+extraction_warned = new.env(parent = emptyenv())
+
+# Checks the format stamp of an extraction directory (summary.json, written last by the extractor's merge): a
+# `format_version` above EXTRACTION_FORMAT_VERSION stops (written by a newer extractor); a missing `format_version`
+# (extractions before the stamp) or a known one is silent. Without summary.json a `partials/` directory means an
+# unfinished merge (a warning); without both (simulated data, hand-built or old directories) it is silent. An
+# unreadable summary.json warns. Returns the version (NA when unknown), invisibly.
+check_extraction = function(dir) {
+  sf = file.path(dir, "summary.json")
+  key = normalizePath(dir, mustWork = FALSE)
+  if (!file.exists(sf)) {
+    if (dir.exists(file.path(dir, "partials")) && is.null(extraction_warned[[key]])) {
+      assign(key, TRUE, envir = extraction_warned)
+      warning(sprintf(paste("%s has partials/ but no summary.json: the merge looks unfinished (summary.json is written",
+                            "last); run `scphasedcn merge` on it"), dir), call. = FALSE)
+    }
+    return(invisible(NA_real_))
+  }
+  if (!requireNamespace("yaml", quietly = TRUE)) return(invisible(NA_real_))
+  # JSON of this shape is valid YAML; json.dump() writes no final newline
+  s = tryCatch(yaml::read_yaml(sf, readLines.warn = FALSE), error = function(e) e)
+  if (inherits(s, "error") || !is.list(s)) {
+    warning(sprintf("could not read %s (%s): the extraction format is not checked", sf,
+                    if (inherits(s, "error")) conditionMessage(s) else "not a JSON object"), call. = FALSE)
+    return(invisible(NA_real_))
+  }
+  v = s$format_version
+  if (is.null(v)) return(invisible(NA_real_))
+  vn = suppressWarnings(as.numeric(v[[1]]))
+  if (length(v) != 1 || is.na(vn)) {
+    warning(sprintf("%s: format_version is not a number (%s): the extraction format is not checked", sf,
+                    paste(format(unlist(v)), collapse = ", ")), call. = FALSE)
+    return(invisible(NA_real_))
+  }
+  if (vn > EXTRACTION_FORMAT_VERSION)
+    stop(sprintf(paste("%s was written by a newer extractor (summary.json format_version %s; this R package reads up to",
+                       "%d): update the scphasedcn R package"), dir, format(vn), EXTRACTION_FORMAT_VERSION), call. = FALSE)
+  invisible(vn)
 }
 
 # ---- config -----------------------------------------------------------------------------

@@ -56,6 +56,7 @@ pool_tail_xfit: true        # cross-fit the pooled tail: region scale and thresh
 win_allelic: "auto"         # windowed allele term (normal mode): "auto" = with chromosome-scale (hybrid) phasing, true = always, false = never
 win_size: 1000000           # window size (bp) of the windowed allele term: the phase is trusted only inside one window x phase set
 win_f: 0.98                 # haplotype fraction(s) of the windowed term besides 1 - eps (always included); gain fractions are not specific per window
+win_f_gain: [0.667, 0.75, 0.8]   # gain fractions (2:1, 3:1, 4:1) of a separate windowed term (columns wag_f<fff>, computed with the windowed term) for the per-cell window gain rule of normal mode (gain_rule "auto" / "window"); a value within 0.0005 of a:b's fraction a / (a + b) is that exact fraction (0.667 = 2/3); [] = not computed (earlier versions; "auto" then uses the score rule); never computed in tumour mode
 win_bias_max: 0.1           # windows whose pooled haplotype fraction over all cells is off 0.5 by more than this are left out (shared bias)
 win_bias_min_n: 50          # ... when they have at least this many votes over all cells
 win_chrx: false             # also score chrX with the windowed term (female X-inactivation gives per-cell imbalance)
@@ -65,9 +66,15 @@ null_win_guard: true        # null-cell selection: exclude cells with a windowed
 normal:                     # normal mode: caller_normal() arguments (CLI --n-draws overrides n_draws)
   n_draws: 20000            # null pool-regions per class for the pooled thresholds
   depth_model: "t"          # depth null: "t" (Student-t per class x stratum) or "gauss"
-  resolve_gains: true       # per-cell chromosome gains need depth support and lose to a stronger nested loss / CN-LOH
+  resolve_gains: true       # per-cell chromosome gains need depth support and lose to a stronger nested loss / CN-LOH (then, with the window gain rule, the gains in its scope are decided by it)
   gain_gate: "dl"           # depth support of a gain: "dl" (gain depth LLR > 0) or "z" (opt-in: z above the midpoint and the gain_gate_q null quantile)
   gain_gate_q: 0.95         # null quantile of the "z" gain gate
+  loh_label: "z"            # labels of called per-cell loss / CN-LOH rows: "z" (relabelled by depth z: gain (nominal 3:0) above, loss below the loh_label_q null bounds, else CN-LOH; nested rows take the label of the larger LOH row; adds config columns; pools keep their labels) or "score" (best-scoring state, earlier versions)
+  loh_label_q: 0.8          # null quantile of the "z" LOH label bounds
+  gain_rule: "auto"         # per-cell gains: "auto" ("window" when the features carry the gain window columns of win_f_gain computed on chromosome-scale orientation, else "score"; a run note says which), "window" (depth z above the gain_window_q bound and the windowed gain LLR above gain_window_min, or for chromosome gains of the combined score above gain_window_min2: chrom / arm / 50Mb / 20Mb gains reportable per cell; warns without the columns) or "score" (combined score, only chromosome gains reportable: earlier versions). Results of earlier versions: loh_label "score", gain_rule "score" and win_f_gain []
+  gain_window_q: 0.99       # null quantile of the depth condition of the "window" gain rule
+  gain_window_min: 15       # threshold of the windowed gain LLR (max over win_f_gain) of the "window" gain rule
+  gain_window_min2: 3       # second tier of the "window" gain rule: a chromosome gain called by the combined score (oriented allele term) whose z passes the same depth bound is reportable when its windowed gain LLR is above this value (weak orientation-free support that artefacts of the oriented term mostly lack; lower recovers more small 2:1 chromosome gains on a correct phase and admits more score-called gains without such support, 5 is stricter); gain_window_min or more, or Inf, = tier off
   pool_loo: true            # pools are called on the leave-one-out robust score s_rob
   pool_standardize: true    # pooled best LLR standardised per region by the null pools of the same construction
 tumour:                     # tumour mode: clone_defaults() options (CLI --confirm-null / --split-pass override)

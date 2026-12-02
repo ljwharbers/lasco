@@ -291,19 +291,64 @@ git_rev = function() {
 #' (`is_null`, else `null_cell & null_region & eligible`), and the per-null-cell false arm events (called
 #' autosomal arm null rows per null cell), overall and per called state.
 #' @param scores scored table with `call_s_comb` ([caller_normal()]'s `scores`)
-#' @return list(rates = data.table class, stratum, n_null, n_called, per_1000; events = data.table state,
-#'   n_cells, arm_calls_per_cell, frac_cells)
+#' @param calls optional calls table: the state of a null row is then the `state` of its cell-level call row where it
+#'   has one (the labels of [caller_normal()] with `loh_label = "z"`, the default, or the window gain rule), else its
+#'   best-scoring state `state_comb`
+#' @details With the window gain rule ([caller_normal()] `gain_rule = "auto"`, the default, on features with gain window
+#'   columns, or `"window"`; the scores' `window_gain`
+#'   column) the rates also give `n_window_gain` and `window_gain_per_1000`, the null rows that pass the rule
+#'   ([resolve_window_gain()], either tier): its realised false rate per class x stratum and per 1,000 null rows
+#'   (`n_called` and `per_1000` stay those of the combined score), and `n_window_gain2`, those of them that pass the
+#'   second tier (chromosome gains of the combined score with window support; from the `resolved` text of their call
+#'   rows, so NA without `calls`); a null row passing it counts as a call in `events`, under the label
+#'   of its call row when `calls` are given (gain, or the label a larger LOH row of the cell gave it with
+#'   `loh_label = "z"`, [inherit_loh_label()]), else as a gain. The null
+#'   cells are selected on the score rule ([select_null_cells()]), so a cell with a real gain that the scores do not
+#'   call can be a null cell; its window gains then count here, and the rate is an upper bound.
+#' @return list(rates = data.table class, stratum, n_null, n_called, per_1000 (+ n_window_gain, n_window_gain2,
+#'   window_gain_per_1000);
+#'   events = data.table state, n_cells, arm_calls_per_cell, frac_cells)
 #' @export
-null_false_calls = function(scores) {
+null_false_calls = function(scores, calls = NULL) {
   d = as.data.table(scores)
   if (!"call_s_comb" %in% names(d)) stop("null_false_calls: no call_s_comb column (apply_thresholds first)")
   isn = null_flag(d)
+  wcol = "window_gain" %in% names(d)
   x = d[isn, .(cell, class, stratum, chrom = if ("chrom" %in% names(d)) chrom else region_chrom(region, class),
                st = state_comb, k = !is.na(call_s_comb) & call_s_comb)]
-  r1 = x[, .(n_null = .N, n_called = sum(k)), by = .(class, stratum)]
-  r2 = x[, .(stratum = "all", n_null = .N, n_called = sum(k)), by = class]
+  x[, has_call_ := FALSE]
+  t2 = if (is.null(calls)) NA else FALSE
+  if (!is.null(calls)) {
+    cc = as.data.table(calls)
+    if ("level" %in% names(cc)) cc = cc[level == "cell"]
+    kc = match(paste(d$cell[isn], d$region[isn], sep = "\r"), paste(cc$cell, cc$region, sep = "\r"))
+    set(x, i = which(!is.na(kc)), j = "st", value = as.character(cc$state[kc[!is.na(kc)]]))
+    set(x, i = which(!is.na(kc)), j = "has_call_", value = TRUE)
+    # second-tier window gains (resolve_window_gain(): `resolved` of the call row)
+    if ("resolved" %in% names(cc)) t2 = !is.na(kc) & grepl(WINDOW_TIER2_RE, cc$resolved[kc]) %in% TRUE
+  }
+  if (wcol) {
+    # window gain rule: a null row passing it is a gain call (a row of the realised null rate of the rule)
+    x[, wgn_ := d$window_gain[isn] %in% TRUE]
+    # (its label: that of its call row when `calls` are given, which a window gain nested in a larger LOH row of the
+    # cell can take from that row (inherit_loh_label()); else gain)
+    x[wgn_ == TRUE, k := TRUE]
+    x[wgn_ == TRUE & !has_call_, st := "gain"]
+    x[, k0_ := !is.na(d$call_s_comb[isn]) & d$call_s_comb[isn]]
+    x[, wg2_ := wgn_ & t2]
+    r1 = x[, .(n_null = .N, n_called = sum(k0_), n_window_gain = sum(wgn_), n_window_gain2 = sum(wg2_)), by = .(class, stratum)]
+    r2 = x[, .(stratum = "all", n_null = .N, n_called = sum(k0_), n_window_gain = sum(wgn_), n_window_gain2 = sum(wg2_)), by = class]
+  } else {
+    r1 = x[, .(n_null = .N, n_called = sum(k)), by = .(class, stratum)]
+    r2 = x[, .(stratum = "all", n_null = .N, n_called = sum(k)), by = class]
+  }
   rates = rbind(r1, r2)
   rates[, per_1000 := 1000 * n_called / n_null]
+  if (wcol) {
+    rates[, window_gain_per_1000 := 1000 * n_window_gain / n_null]
+    if (is.null(calls)) rates[, n_window_gain2 := NA_integer_]
+    setcolorder(rates, c("class", "stratum", "n_null", "n_called", "per_1000"))
+  }
   rates = rates[order(match(class, region_classes()), stratum != "all", stratum)]
   arm = x[class == "arm" & chrom %in% AUTOSOMES_CALLER]
   ev = rbindlist(lapply(c("any", "loss", "gain", "cnloh"), function(s) {
@@ -313,7 +358,8 @@ null_false_calls = function(scores) {
   }))
   list(rates = rates[], events = ev)
 }
-utils::globalVariables(c("st", "k", "region"))
+utils::globalVariables(c("st", "k", "region", "wgn_", "k0_", "n_window_gain", "window_gain_per_1000", "has_call_", "wg2_",
+                         "n_window_gain2"))
 
 # ---- top level ----------------------------------------------------------------------------------------
 
@@ -372,7 +418,16 @@ utils::globalVariables(c("st", "k", "region"))
 #' @param null_check normal mode: also run the selection-free check of the per-cell null ([null_selection_check()];
 #'   about doubles the scoring time), stored as `null_check` and written as `null_selection_check.tsv`
 #' @param caller_args extra arguments for [caller_normal()] / `caller_tumour()` (e.g. `n_draws`, `opts`); they take
-#'   precedence over `params$normal` / `params$tumour` (tumour: `opts` merged key by key)
+#'   precedence over `params$normal` / `params$tumour` (tumour: `opts` merged key by key). Normal mode: the features
+#'   built here carry the gain window columns of `params$win_f_gain` (default 2/3, 3/4, 0.8) whenever the windowed
+#'   allele term is computed (chromosome-scale phasing), and the default `gain_rule = "auto"` then applies the window
+#'   gain rule (with its second tier for chromosome gains of the combined score, `gain_window_min2`); on block
+#'   phasing (also with the columns computed there by a forced `win_allelic`), or with precomputed features without
+#'   these columns (an earlier version, or `win_f_gain: []`), it falls back to the score rule with a run note. With `gain_rule = "window"` and an empty
+#'   `params$win_f_gain` the gain fractions are set to `c(2/3, 0.75, 0.8)` (run note). The allelic mask keeps the
+#'   features' own gain columns (none when they have none). Tumour mode does not compute the gain columns. The
+#'   parameters of earlier versions: `params$win_f_gain = numeric()` and `loh_label = "score"`, `gain_rule = "score"`
+#'   (yaml: `win_f_gain: []`; `loh_label: "score"`, `gain_rule: "score"` in the `normal:` block)
 #' @param phasing phasing / block orientation of the allele features ([cell_features()]: "auto", "chromosome",
 #'   "block", "loo" or "mirrored"; both modes; ignored with precomputed `features`). Normal mode with `loo` on
 #'   block phasing (read-backed blocks without a population phase) gives a warning and a run note: it aligns allelic
@@ -405,8 +460,15 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
   sp = split_params(params)
   params = fill_params(sp$params)                       # a partial list means the defaults for the rest
   check_params(params, "call_scn")
+  gain_f_note = NULL
   if (mode == "normal") {
     caller_args = utils::modifyList(sp$normal %||% list(), as.list(caller_args))
+    # the window gain rule needs the gain window columns: one switch is enough (the features are built with them)
+    if (identical(caller_args$gain_rule, "window") && !length(params$win_f_gain)) {
+      params$win_f_gain = c(2 / 3, 0.75, 0.8)
+      gain_f_note = paste("gain_rule \"window\": win_f_gain set to 2/3, 3/4, 0.8 (the gain window columns of the rule;",
+                          "precomputed features need them already)")
+    }
   } else {
     topts = utils::modifyList(as.list(sp$tumour %||% list()), as.list(caller_args$opts %||% list()))
     if (length(topts)) caller_args$opts = topts
@@ -467,8 +529,10 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
       # chromosomes need no chromosome sizes here (cell_features builds the event table with them)
       nex = if (is.null(events)) character() else
         if (is.data.frame(events)) unique(as.character(events$chrom)) else unique(sub(":.*$", "", unlist(events)))
+      # the gain window columns (params$win_f_gain) are a normal-mode input: not computed for the tumour caller
+      pt = params; pt$win_f_gain = numeric()
       features = cell_features(dir, cells = cells, cell_meta = cm, method = "model", sex = sex, events = events, null_exclude = nex,
-                               phasing = phasing, groups = grp, params = params, verbose = verbose, ...)
+                               phasing = phasing, groups = grp, params = pt, verbose = verbose, ...)
     }
     t_feat = mins()
   } else {
@@ -574,6 +638,8 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
         nm = sum(amask$masked)
         if (nm) {
           ex = atoms_in_tiles(features$atoms, amask)
+          # (the re-aggregated features keep their own gain window columns, none for features built without them, so
+          # that the mask never decides the gain rule of gain_rule "auto")
           features = update_allelic_features(features, ex, params = params)
           long = features$long
           if (!is.null(nc_cells)) { long = copy(long); long[, null_cell := cell %in% nc_cells] }
@@ -602,7 +668,9 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
       res$null_fit$win_allelic = features$win_allelic[c("rho", "f_grid")]
       res$notes = c(res$notes, features$win_allelic$note)
     }
-    fc = null_false_calls(res$scores)
+    # with the LOH labels (loh_label = "z") or the window gain rule (as applied: null_fit$gain_rule) the false events per
+    # state follow the calls' labels
+    fc = null_false_calls(res$scores, if (!is.null(res$null_fit$loh_label) || identical(res$null_fit$gain_rule$rule, "window")) res$calls)
     res$false_calls = fc$rates
     res$false_events = fc$events
     # false-event accounting (output only): the gain gate and null options of the run
@@ -672,7 +740,7 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
     res$notes = c(null_note, res$notes)
     res$embedding = NULL
   }
-  res$notes = c(res$notes, mixed_note, phase_note)
+  res$notes = c(res$notes, mixed_note, phase_note, gain_f_note)
 
   # cells table: QC, stratum, fold, null cell, number of reportable cell calls, clone columns
   ct = as.data.table(res$cells)
@@ -839,7 +907,8 @@ utils::globalVariables("part")
 #' always the input depth t, and `allelic_rho_confirm`, refitted on the reference pool with `ref_null = "rho"`), `false_calls.tsv` + `false_events.tsv` + `expected_false.tsv`
 #' (normal mode; [event_fdr()]), `null_selection_check.tsv` (normal mode with `call_scn(null_check = TRUE)`),
 #' tumour mode: `clones.tsv`, `assignments.tsv`, `clone_segments.tsv`, `clone_profiles.tsv.gz`,
-#' `reference_pool.txt`; `regions.tsv`; `result.rds` (the object without scores and features), `params.yaml`,
+#' `reference_pool.txt`; `regions.tsv`; `result.rds` (the object without scores and features), `params.yaml` (normal
+#' mode with `gain_rule: "auto"`: a comment on that line names the rule it resolved to, `null_fit$resolved_gain_rule`),
 #' `summary.tsv` ([scphasedcn_summary()]) and `NOTES.md`. Optional: `scores.tsv.gz`, `features.tsv.gz`,
 #' `session_info.txt`.
 #' The new files are first written into a temporary directory inside `out`; when all of them are written, the files
@@ -911,7 +980,7 @@ write_scphasedcn = function(obj, out, write_scores = FALSE, write_features = FAL
   }
   sm = scphasedcn_summary(obj)
   w(sm, "summary.tsv")
-  writeLines(c("# scphasedcn caller parameters", yaml_lines(obj$params)), tp("params.yaml"))
+  writeLines(c("# scphasedcn caller parameters", params_yaml_lines(obj)), tp("params.yaml"))
   files[["params.yaml"]] = file.path(out, "params.yaml")
   if (isTRUE(session_info)) {
     writeLines(session_info_lines(), tp("session_info.txt"))
@@ -950,6 +1019,17 @@ write_scphasedcn = function(obj, out, write_scores = FALSE, write_features = FAL
     if (!file.rename(tp(nm), files[[nm]])) stop("write_scphasedcn: could not move ", nm, " into ", out, call. = FALSE)
   }
   invisible(files)
+}
+
+# params.yaml of write_scphasedcn(): the parameters of the run; with gain_rule "auto" the rule it resolved to is a comment
+# on the gain_rule line of the normal: block (the file reads back with the requested value, "auto")
+params_yaml_lines = function(obj) {
+  y = yaml_lines(obj$params)
+  gr = obj$null_fit$resolved_gain_rule
+  i = which(y == "  gain_rule: \"auto\"")
+  if (!is.null(gr) && length(i) == 1 && identical(obj$params$normal$gain_rule, "auto"))
+    y[i] = sprintf("%s  # resolved: \"%s\" (%s)", y[i], gr$rule, gsub("[\"#]", "", gr$reason))
+  y
 }
 
 # session_info.txt of write_scphasedcn(): package version and revision, then utils::sessionInfo() as printed (R version,
@@ -993,7 +1073,8 @@ read_scphasedcn = function(out) {
 #' @return data.table section, item, value, n (denominator or count), note. Sections: `cells` (cells, null
 #'   cells, multiplets, cells with a reportable call / event), `calls` (called cell / pool / clone rows per
 #'   level, class and state; `n` = reportable among them), `false_calls` (null false calls per 1,000 per class
-#'   over all strata; `n` = null rows), `false_events` (false autosomal arm calls per null cell, any state and
+#'   over all strata; `n` = null rows; with the window gain rule also `<class>|window_gain_per_1000`, the null rows
+#'   passing it), `false_events` (false autosomal arm calls per null cell, any state and
 #'   per state), `events` (reportable events per cell and per null cell, pooled calls; normal mode with
 #'   [event_fdr()] output: `cell_events_in_null_cells`, `expected_false_cell_events` (per chromosome group when there
 #'   is more than one) and `expected_false_cell_event_fraction` (lower bounds, see [event_fdr()]),
@@ -1026,6 +1107,10 @@ scphasedcn_summary = function(obj) {
     for (i in seq_len(nrow(f))) add("false_calls", paste0(f$class[i], "|per_1000"), f$per_1000[i], f$n_null[i], "null rows, CV thresholds")
     fs = as.data.table(obj$false_calls)[stratum != "all"]
     if (nrow(fs)) add("false_calls", "class_x_stratum_range_per_1000", min(fs$per_1000), nrow(fs), sprintf("max %.3f", max(fs$per_1000)))
+    if ("window_gain_per_1000" %in% names(f))
+      for (i in which(f$class %in% WINDOW_GAIN_CLASSES))
+        add("false_calls", paste0(f$class[i], "|window_gain_per_1000"), f$window_gain_per_1000[i], f$n_null[i],
+            "null rows passing the window gain rule")
   }
   if (!is.null(obj$false_events) && nrow(obj$false_events)) {
     fe = as.data.table(obj$false_events)

@@ -62,6 +62,25 @@
   default `haploid_model = FALSE` the results do not change. `simulate_scn()` gives males one chrY copy and females
   none (genomes without chrY, as all earlier fixtures, are unchanged).
 
+* **Tumour mode on hybrid-phased input: phase sets of chromosome-scale phasing are capped at 100 kb by default**
+  (new caller parameter `phase_span`, `--phase-span` of `call_scn.R`). This changes tumour-mode results on hybrid
+  (chromosome-scale) phasing. A hybrid phase (read-backed blocks joined into one phase set per chromosome by a
+  population phase) carries the switch errors of the population phase; oriented as one block per chromosome they pull
+  clonal allele fractions towards 0.5, and clone discovery collapses. With the default `phase_span = "auto"`,
+  `call_scn()` in tumour mode cuts the phase sets of every chromosome whose own phasing regime is chromosome-scale
+  (`phasing_by_chrom()`) into 100 kb chunks before the allele features are oriented, re-detects the regime (a hybrid
+  phase then counts as block phasing and is oriented per clone) and uses the capped phase sets in every later step.
+  On two samples with a hybrid phase, clone discovery failed without the cap and matched the read-backed block
+  phasing with it.
+  * Block-phased input is unchanged: its chromosomes are not capped, and a run on it is identical to a run without the
+    cap. Chromosomes still in blocks within a hybrid phase (e.g. chrX) keep their phase sets.
+  * A number caps every chromosome at that span (bp); `"off"` (also `NULL` or `Inf`; `--phase-span off`) restores the
+    previous behaviour on hybrid input. Normal mode ignores the parameter.
+  * The run notes give the span, the capped chromosomes and the regime before and after the cap; the result records
+    the cap in `feature_info$phase_span` and `params.yaml` the value asked for.
+  * New exported `cap_phase_span()` (the phase-set cap of a votes table, optionally on some chromosomes only).
+    `cell_tracks()` gains a trailing `phase_span` argument; by default it orients the BAF with the cap the run applied.
+
 * **Tumour mode fits the clone baseline (ploidy) by default** (`clone_defaults()` `ploidy = "fit"`). Up to now the
   median depth of every clone was taken to be 2 copies, so a near-triploid or whole-genome-doubled clone got
   states on a compressed scale: 2:2 as 1:1, 2:0 as 1:0, 3:0 as 2:0, and depth-neutral 2:1 often as 1:1.

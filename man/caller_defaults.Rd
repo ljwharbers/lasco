@@ -133,7 +133,20 @@ oriented term is used ("max");
 the null model \code{P(W > 15) <= 3e-7} per row): weak window values of normal cells (W 5-11 on balanced rows of
 shallow cells of a normal thyroid sample) otherwise displace the per-row null budget, while LOH gives W in the tens to hundreds;
 \item \code{null_win_guard} null-cell selection (\code{\link[=select_null_cells]{select_null_cells()}}): cells with a windowed allele LLR above the
-\code{exp(-t)} bound at the selection quantile on a chromosome or arm row are never null cells (TRUE).
+\code{exp(-t)} bound at the selection quantile on a chromosome or arm row are never null cells (TRUE);
+\item \code{phase_span} tumour mode: cap on the length of the phase sets. \code{\link[=call_scn]{call_scn()}} in tumour mode replaces each phase
+set of the capped chromosomes by its chunks of that length (\code{\link[=cap_phase_span]{cap_phase_span()}}) before the phasing regime is
+detected and the allele features are oriented, so that the phase of a chromosome-scale (hybrid) phase set is
+trusted over at most that length: its population phase has switch errors, which a chromosome-wide orientation
+turns into a loss of allelic signal and clone discovery into one clone. Values: \code{"auto"} (the default) caps at
+1e5 bp (about the size of read-backed blocks) the chromosomes whose own phasing regime is chromosome-scale
+(\code{\link[=phasing_by_chrom]{phasing_by_chrom()}}: at most 2 phase sets hold 90 \% of the chromosome's votes) and leaves block-phased
+chromosomes as they are, so block-phased input is not changed; a chromosome with so few votes that at most 2
+phase sets hold 90 \% of them counts as chromosome-scale and is capped too. One positive number caps every
+chromosome at that span (bp). \code{"off"}, \code{NULL} or \code{Inf}: no cap (the behaviour before the parameter; \code{"off"} is
+the yaml and command-line form, since a yaml \code{null} keeps the default, and a list without the key, e.g. after
+\code{params$phase_span = NULL}, is filled with the default \code{"auto"}). Normal mode ignores it (an explicit number
+gives a run note).
 }
 
 The guard bound (about 9.2) is below \code{win_min} (15), so the windowed term never raises a selected null cell's

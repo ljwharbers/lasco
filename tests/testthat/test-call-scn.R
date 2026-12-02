@@ -684,8 +684,9 @@ test_that("tumour mode on chromosome-scale phasing warns once and notes it", {
   s = sim_tum2
   d = rephased_dir("sim_tum2", unique(s$scn$bins$chrom))
   cm = data.table(cell = s$scn$cells$cell, group = s$scn$cells$cell_type)
+  # phase_span "off" pinned: the default "auto" caps these chromosome-scale phase sets (then block: no warning)
   x = call_w(d, "tumour", cell_meta = cm, cells = cm$cell, sex = "male", groups = "group", verbose = FALSE,
-             centromeres = cs_centromeres(s$scn$bins))
+             centromeres = cs_centromeres(s$scn$bins), params = utils::modifyList(caller_defaults(), list(phase_span = "off")))
   expect_equal(x$r$feature_info$phasing[["detected"]], "chromosome")
   msg = "tumour mode on chromosome-scale phasing"
   hit = grepl(msg, x$w, fixed = TRUE)

@@ -145,7 +145,20 @@ utils::globalVariables(c("z", "t_m", "t_s", "t_df", "snp1", "rho", "n_rows", "nA
 #'     the null model `P(W > 15) <= 3e-7` per row): weak window values of normal cells (W 5-11 on balanced rows of
 #'     shallow cells of a normal thyroid sample) otherwise displace the per-row null budget, while LOH gives W in the tens to hundreds;
 #'   * `null_win_guard` null-cell selection ([select_null_cells()]): cells with a windowed allele LLR above the
-#'     `exp(-t)` bound at the selection quantile on a chromosome or arm row are never null cells (TRUE).
+#'     `exp(-t)` bound at the selection quantile on a chromosome or arm row are never null cells (TRUE);
+#'   * `phase_span` tumour mode: cap on the length of the phase sets. [call_scn()] in tumour mode replaces each phase
+#'     set of the capped chromosomes by its chunks of that length ([cap_phase_span()]) before the phasing regime is
+#'     detected and the allele features are oriented, so that the phase of a chromosome-scale (hybrid) phase set is
+#'     trusted over at most that length: its population phase has switch errors, which a chromosome-wide orientation
+#'     turns into a loss of allelic signal and clone discovery into one clone. Values: `"auto"` (the default) caps at
+#'     1e5 bp (about the size of read-backed blocks) the chromosomes whose own phasing regime is chromosome-scale
+#'     ([phasing_by_chrom()]: at most 2 phase sets hold 90 % of the chromosome's votes) and leaves block-phased
+#'     chromosomes as they are, so block-phased input is not changed; a chromosome with so few votes that at most 2
+#'     phase sets hold 90 % of them counts as chromosome-scale and is capped too. One positive number caps every
+#'     chromosome at that span (bp). `"off"`, `NULL` or `Inf`: no cap (the behaviour before the parameter; `"off"` is
+#'     the yaml and command-line form, since a yaml `null` keeps the default, and a list without the key, e.g. after
+#'     `params$phase_span = NULL`, is filled with the default `"auto"`). Normal mode ignores it (an explicit number
+#'     gives a run note).
 #'
 #' The guard bound (about 9.2) is below `win_min` (15), so the windowed term never raises a selected null cell's
 #' chromosome or arm row: the per-row null false-call rates are those of the oriented scores, and the windowed calls are
@@ -204,9 +217,15 @@ caller_defaults = function() {
     win_chrx = FALSE,
     win_score = "max",
     win_min = 15,
-    null_win_guard = TRUE
+    null_win_guard = TRUE,
+    phase_span = "auto"
   )
 }
+
+# The span of caller parameter phase_span = "auto" (bp): about the size of read-backed (longphase) blocks. On two samples
+# with a hybrid phase it recovered the tumour-mode clone discovery of read-backed block phasing, which the uncapped
+# chromosome-scale phase loses (2e5 also worked); see caller_defaults().
+phase_span_auto = function() 1e5
 
 # A parameter list completed with caller_defaults() for the keys it lacks, so that a hand-built partial list means
 # "the defaults for the rest" in the user-facing entry points (caller_normal(), select_null_cells(),
@@ -237,10 +256,10 @@ warn_once = function() {
 # Validation of the numeric caller parameters (type, length, range), called by the entry points after fill_params()
 # (call_scn(), cell_features(), caller_normal(), select_null_cells(), pooled_thresholds(), null_selection_check()).
 # Stops naming the parameter, what it means and the value given; returns `params` invisibly. Keys a list lacks are not
-# checked, and `strata_labels`, `win_min`, `win_size`, `win_f_gain` may be NULL (generated labels; the code's defaults). The
-# logical options of the one-copy model (haploid_model, haploid_thr, haploid_scale) must be TRUE or FALSE. The string
-# options (calib, calib_rho, pool_events, states_normal, win_score, win_allelic, gc_method) keep their own checks where
-# they are read.
+# checked, and `strata_labels`, `win_min`, `win_size`, `win_f_gain`, `phase_span` may be NULL (generated labels; the code's
+# defaults; no cap). The logical options of the one-copy model (haploid_model, haploid_thr, haploid_scale) must be TRUE or
+# FALSE. The string options (calib, calib_rho, pool_events, states_normal, win_score, win_allelic, gc_method) keep their
+# own checks where they are read.
 check_params = function(params, where = "caller") {
   bad = function(key, what, v) stop(sprintf("%s: params$%s must be %s, not %s", where, key, what,
                                             if (is.null(v)) "NULL" else paste(format(v), collapse = ", ")), call. = FALSE)
@@ -285,6 +304,10 @@ check_params = function(params, where = "caller") {
   rule("win_f_gain", function(v) is.numeric(v) && all(is.finite(v)) && all(v > 0.5 & v < 1),
        "empty or major-haplotype fractions in (0.5, 1): the gain fractions of the windowed gain term (e.g. 0.667, 0.75, 0.8)",
        null_ok = TRUE)
+  rule("phase_span", function(v) (is.character(v) && length(v) == 1L && v %in% c("auto", "off")) ||
+                                    (is.numeric(v) && length(v) == 1L && !is.na(v) && v > 0),
+       paste("NULL (off) or one number > 0, \"auto\" (the default: 1e5 on the chromosomes with chromosome-scale phasing) or",
+             "\"off\": the tumour-mode cap on the phase-set length (bp; Inf = off)"), null_ok = TRUE)
   tiles = setdiff(region_classes(), c("arm", "chrom", "event", "segment"))
   rule("tile_sizes", function(v) is.numeric(v) && (!length(v) || (!is.null(names(v)) && all(names(v) %in% tiles) &&
                                                                     !anyDuplicated(names(v)) && all(is.finite(v) & v > 0))),

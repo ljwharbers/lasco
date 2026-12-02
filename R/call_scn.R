@@ -583,8 +583,9 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
       auto_o = if (identical(unname(ph0[["detected"]]), "chromosome")) "chromosome" else "loo"
       req = if (is.na(o) || identical(o, auto_o)) "auto" else o
     }
+    # (computed features: the parameters of the tumour feature step above, without the gain window columns)
     features = cap_features(features, span, phasing = req, groups = feature_groups(grp, features$cells$cell),
-                            params = if (feat_computed) params else NULL,
+                            params = if (feat_computed) utils::modifyList(params, list(win_f_gain = numeric())) else NULL,
                             exclude_atoms = if (feat_computed) list(...)$exclude_atoms else NULL)
     span_info = list(span = span, detected_before = unname(ph0[["detected"]]), orientation_before = unname(ph0[["orientation"]]),
                      detected = unname(features$phasing[["detected"]]), orientation = unname(features$phasing[["orientation"]]),

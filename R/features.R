@@ -1283,6 +1283,7 @@ cap_features = function(features, span, phasing = "auto", groups = NULL, params 
     add_window_columns(long, wa, cells)
     wa_info = list(rho = attr(wa, "rho"), f_grid = attr(wa, "f_grid"), windows = attr(wa, "windows"),
                    note = win_allelic_note(wa, params))
+    if (length(attr(wa, "f_gain"))) wa_info$f_gain = attr(wa, "f_gain")       # gain columns (win_f_gain), as cell_features()
   }
   setkeyv(long, c("cell", "region"))
   check_votes(votes); check_features(long)

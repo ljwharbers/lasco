@@ -4,17 +4,35 @@
 \alias{null_false_calls}
 \title{Realised false calls on the null rows of a scored table}
 \usage{
-null_false_calls(scores)
+null_false_calls(scores, calls = NULL)
 }
 \arguments{
 \item{scores}{scored table with \code{call_s_comb} (\code{\link[=caller_normal]{caller_normal()}}'s \code{scores})}
+
+\item{calls}{optional calls table: the state of a null row is then the \code{state} of its cell-level call row where it
+has one (the labels of \code{\link[=caller_normal]{caller_normal()}} with \code{loh_label = "z"}, the default, or the window gain rule), else its
+best-scoring state \code{state_comb}}
 }
 \value{
-list(rates = data.table class, stratum, n_null, n_called, per_1000; events = data.table state,
-n_cells, arm_calls_per_cell, frac_cells)
+list(rates = data.table class, stratum, n_null, n_called, per_1000 (+ n_window_gain, n_window_gain2,
+window_gain_per_1000);
+events = data.table state, n_cells, arm_calls_per_cell, frac_cells)
 }
 \description{
 Rates per class x depth stratum (and per class over all strata) of \code{call_s_comb} on the null rows
 (\code{is_null}, else \code{null_cell & null_region & eligible}), and the per-null-cell false arm events (called
 autosomal arm null rows per null cell), overall and per called state.
+}
+\details{
+With the window gain rule (\code{\link[=caller_normal]{caller_normal()}} \code{gain_rule = "auto"}, the default, on features with gain window
+columns, or \code{"window"}; the scores' \code{window_gain}
+column) the rates also give \code{n_window_gain} and \code{window_gain_per_1000}, the null rows that pass the rule
+(\code{\link[=resolve_window_gain]{resolve_window_gain()}}, either tier): its realised false rate per class x stratum and per 1,000 null rows
+(\code{n_called} and \code{per_1000} stay those of the combined score), and \code{n_window_gain2}, those of them that pass the
+second tier (chromosome gains of the combined score with window support; from the \code{resolved} text of their call
+rows, so NA without \code{calls}); a null row passing it counts as a call in \code{events}, under the label
+of its call row when \code{calls} are given (gain, or the label a larger LOH row of the cell gave it with
+\code{loh_label = "z"}, \code{\link[=inherit_loh_label]{inherit_loh_label()}}), else as a gain. The null
+cells are selected on the score rule (\code{\link[=select_null_cells]{select_null_cells()}}), so a cell with a real gain that the scores do not
+call can be a null cell; its window gains then count here, and the rate is an upper bound.
 }

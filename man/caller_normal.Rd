@@ -24,7 +24,13 @@ caller_normal(
   pool_loo = TRUE,
   pool_standardize = TRUE,
   null_chroms = paste0("chr", 1:22),
-  phasing = NULL
+  phasing = NULL,
+  loh_label = "z",
+  loh_label_q = 0.8,
+  gain_rule = "auto",
+  gain_window_q = 0.99,
+  gain_window_min = 15,
+  gain_window_min2 = 3
 )
 }
 \arguments{
@@ -76,13 +82,41 @@ same construction) before the per-class pooled thresholds}
 
 \item{phasing}{the features' phasing record (\code{features$phasing} of \code{\link[=cell_features]{cell_features()}}, named \code{detected},
 \code{orientation}; \code{\link[=call_scn]{call_scn()}} passes it) or NULL; used by \code{params$states_normal = "auto"} only}
+
+\item{loh_label}{labels of the called per-cell LOH rows: \code{"z"} (default: relabelled by depth z,
+\code{\link[=resolve_loh_label]{resolve_loh_label()}}, and nested rows take the label of the larger LOH row they lie in, \code{\link[=inherit_loh_label]{inherit_loh_label()}};
+see Details) or \code{"score"} (the best-scoring state, the rule of earlier versions)}
+
+\item{loh_label_q}{null quantile of the depth bounds of \code{loh_label = "z"} (0.80: about 20 \% of true CN-LOH rows
+with null depth are labelled gain or loss by depth)}
+
+\item{gain_rule}{per-cell gains: \code{"auto"} (default: \code{"window"} when the features carry the gain window columns,
+else \code{"score"}, with a run note), \code{"window"} (depth and the windowed gain LLR, \code{\link[=resolve_window_gain]{resolve_window_gain()}}, with the
+arm extent of chromosome gains, \code{\link[=window_gain_extent]{window_gain_extent()}}; falls back to \code{"score"} with a warning without the
+columns) or \code{"score"} (the combined score, chromosome gains reportable: the rule of earlier versions); see Details}
+
+\item{gain_window_q}{null quantile of the depth condition of \code{gain_rule = "window"} (0.99)}
+
+\item{gain_window_min}{threshold of the windowed gain LLR of \code{gain_rule = "window"} (15)}
+
+\item{gain_window_min2}{threshold of the windowed gain LLR of the second tier of the window rule (3): chromosome
+gains called by the combined score that pass the depth condition need only this weak orientation-free support,
+which artefacts of the oriented allele term mostly lack (\code{\link[=resolve_window_gain]{resolve_window_gain()}}). A lower value recovers more
+small 2:1 chromosome gains when the population phase is right and admits more score-called gains without
+orientation-free support (the null windowed LLR of such rows exceeds 3 about four times as often as 5); 5 is the
+stricter setting. \code{gain_window_min} or more, or \code{Inf}, switches the tier off}
 }
 \value{
 \code{scphasedcn} (mode normal) with \code{scores}, \code{thresholds} (column \code{level}:
 cell (folds 0 to \code{n_folds}), pool_type, pool_knn (fold 0 only)), \code{calls} (cell and pool level; \code{resolved}
-for gains changed by \code{\link[=resolve_nested]{resolve_nested()}}; with \code{gain_gate = "z"} also its \code{gate_z}, \code{gate_thr}), \code{events},
+for gains changed by \code{\link[=resolve_nested]{resolve_nested()}}; with \code{gain_gate = "z"} also its \code{gate_z}, \code{gate_thr}; with
+\code{loh_label = "z"} (default) also \code{label_z_dn}, \code{label_z_up}, \code{config}, and \code{resolved} of the relabelled rows; when
+the window gain rule ran also \code{wg}, \code{wg_f}, \code{gate_z}, \code{gate_thr}, \code{config}), \code{events}
+(with \code{loh_label = "z"} or the window gain rule also \code{config}),
 \code{pools}, \code{null_fit = list(tpar, rho, null_cells, selection, state_set, pool_scale, sex, vote_bins, rho_chrom)} (\code{vote_bins}: the \code{\link[=vote_bins]{vote_bins()}} table with \code{params$calib = "votes"}; \code{rho_chrom}: the
-\code{\link[=rho_by_chrom]{rho_by_chrom()}} table with \code{params$calib_rho = "chrom"})
+\code{\link[=rho_by_chrom]{rho_by_chrom()}} table with \code{params$calib_rho = "chrom"}; with \code{loh_label = "z"} also
+\code{loh_label = list(rule, q)}; with the window gain rule applied also \code{gain_rule = list(rule, q, w, f, gain_gate, w2)};
+with \code{gain_rule = "auto"} also \code{resolved_gain_rule = list(requested, rule, reason)})
 }
 \description{
 \enumerate{
@@ -102,7 +136,9 @@ Calibration policy (defaults): null cells are selected on autosomal rows
 and null rows are autosomal (\code{\link[=select_null_cells]{select_null_cells()}} \code{chroms}, \code{null_chroms});
 per-cell chromosome gains need depth support and lose to a stronger nested
 loss / CN-LOH (\code{\link[=resolve_nested]{resolve_nested()}}, \code{resolve_gains}; opt-in \code{gain_gate = "z"} gates on a null quantile of z
-instead of the sign of the gain depth LLR); pooled state scores are
+instead of the sign of the gain depth LLR), and on chromosome-scale phasing the per-cell gains of chromosomes,
+arms, 50 Mb and 20 Mb tiles are then decided by the window gain rule (\code{gain_rule = "auto"}, below); pooled state
+scores are
 standardised per region by the median / MAD of the null pools of the same
 construction (\code{\link[=pool_scale]{pool_scale()}}, \code{pool_standardize}), and a pooled call must
 survive dropping its most influential cell (\code{pool_loo}: pools are called on
@@ -128,4 +164,71 @@ thresholds computed under the same set). With a set other than \code{normal} the
 The windowed allele term (\code{params$win_score}) applies to the allelic rows whose fraction has a window column
 (\code{1 - eps}, always in the \code{normal_att} grid), so under \code{normal_att} the 0.98 loss / CN-LOH rows take the better of
 the oriented and the windowed LLR and the attenuated rows stay oriented; \code{f_state} is taken after that substitution.
+
+Labels of LOH rows (\code{loh_label}): with \code{"score"} (the rule of earlier versions) a called LOH row takes the label of
+its best-scoring state. Loss (1:0) and CN-LOH (2:0) share their allelic rows, so loss vs CN-LOH is decided by the
+sign of the loss depth term, and the normal state set has no allele-specific gain: complete LOH with clearly raised
+depth (3:0 and more) is labelled CN-LOH. With \code{"z"} (the default) the called per-cell loss / CN-LOH rows that carry
+allele votes are relabelled after \code{\link[=resolve_nested]{resolve_nested()}} by their depth z against the depth null of their class x stratum
+(\code{\link[=resolve_loh_label]{resolve_loh_label()}}: \code{gain} above the larger of the gain midpoint and the \code{loh_label_q} null quantile, \code{loss}
+below the smaller of the loss midpoint and the lower null quantile, else \code{cnloh}). No call is added or removed and
+scores, thresholds, \code{called} and \code{reportable} stay as they are; pools keep their labels (the step is per cell).
+About \code{1 - loh_label_q} of true CN-LOH rows with null depth are labelled gain (and as many loss), so the default
+\code{loh_label_q = 0.80} trades labels of null-depth CN-LOH rows for the labels of real 3:0 gains and losses with a weak
+depth contrast (benchmarked on real data); a true loss whose z is not beyond the lower bound (a noisy cell, a weak
+depth contrast) is labelled CN-LOH.
+The calls then carry \code{label_z_dn}, \code{label_z_up} (the bounds used) and \code{config}, the nominal copy-number
+configuration of the label of each called per-cell row: \code{1:0} loss, \code{2:0} cnloh, \code{3:0} a gain relabelled from an
+LOH row (complete LOH with raised depth: three or more copies of one haplotype), and for other gains the gain row
+with the better allelic fit (\code{2:1} or \code{3:1}). The events carry the \code{config} of their top region.
+Each row is labelled on its own z, so the nested rows of one cell and chromosome can disagree (a 20 Mb tile labelled
+gain under a chromosome-wide CN-LOH); as the last label step, the called rows of the LOH family (loss 1:0, CN-LOH
+2:0, gain 3:0) nested in a larger called, reportable LOH-family row of the cell take its label and configuration
+(\code{\link[=inherit_loh_label]{inherit_loh_label()}}), except an arm / 50 Mb row whose own loss / gain label is decisive (z beyond the 0.99 null
+quantile); a run note counts the inherited labels.
+
+Order of the per-cell steps (each step only with its option): \code{\link[=resolve_nested]{resolve_nested()}}, the window gain rule
+(\code{\link[=resolve_window_gain]{resolve_window_gain()}}), the LOH labels (\code{\link[=resolve_loh_label]{resolve_loh_label()}}), the extent of the chromosome window gains
+(\code{\link[=window_gain_extent]{window_gain_extent()}}: after the LOH labels, so that an arm labelled gain by its z counts as carrying the gain),
+the configurations (\code{label_config()}) and the label inheritance (\code{\link[=inherit_loh_label]{inherit_loh_label()}}). The inheritance changes
+no \code{reportable} flag and its parents must be reportable, so a chromosome gain reported at arm level passes no label
+on and the inheritance cannot undo the extent rule; the extent rule changes no label. The extent rule and the
+inheritance decide per cell x chromosome on sorted rows, so their result does not depend on the row order.
+
+Per-cell gains (\code{gain_rule}): with the score rule (\code{"score"}, the rule of earlier versions) a per-cell gain is a row
+whose best-scoring state is gain and whose combined score passes its threshold; on chromosome-scale phasing the
+oriented allele term of a large gain is pulled towards 0.5 by switch errors of the population phase and vetoes it,
+and only chromosome gains are reportable per cell. With the window rule and gain window columns in the features
+(\verb{wag_f<fff>}: \code{\link[=cell_features]{cell_features()}} with \code{params$win_f_gain}, by default \code{c(0.667, 0.75, 0.8)}, i.e. 2/3, 3/4, 4/5,
+computed with the windowed allele term on chromosome-scale phasing) the per-cell gains of chromosomes, arms,
+50 Mb and 20 Mb tiles (autosomal, allele channel) are
+decided after \code{\link[=resolve_nested]{resolve_nested()}} by \code{\link[=resolve_window_gain]{resolve_window_gain()}}: a gain when z exceeds the larger of the gain midpoint
+and the \code{gain_window_q} quantile of the depth null and the windowed gain LLR exceeds \code{gain_window_min}. A second
+tier confirms whole-chromosome gains that the combined score calls: a chromosome row called as a gain by the score
+rule (the oriented allele term) whose z passes the same depth condition and whose windowed gain LLR exceeds
+\code{gain_window_min2} (default 3) is also a reportable gain (\code{resolved} \code{"score gain, window support"}). On small
+chromosomes with a correct population phase the windowed LLR of a 2:1 gain stays below \code{gain_window_min} while the
+oriented term calls it clearly; score-called chromosome gains that are artefacts of the oriented term rarely have
+even this weak orientation-free support. Arms and tiles have no second tier. Passing
+rows are called, reportable gains (also rows whose best state was neutral, loss or CN-LOH); called gains in scope
+that pass neither tier are no longer reportable. A chromosome window gain with exactly one passing arm, whose other arm
+shows no gain, is reported at the arm's extent (\code{\link[=window_gain_extent]{window_gain_extent()}}: the chromosome row stays called,
+not reportable; the run note counts them). Scores, thresholds, null cells and pools are not changed; chrX,
+depth-only rows and named events keep the score rule. The calls then carry \code{wg}, \code{wg_f}, \code{gate_z}, \code{gate_thr} and
+\code{config} (as with \code{loh_label = "z"}; a window gain is \code{3:0} when its LOH window term is above \code{win_min}, else the
+configuration of the best gain fraction), the scores \code{wg}, \code{wg_f} and \code{window_gain} (the rule's verdict, NA out of
+scope), \code{null_fit$gain_rule} records the rule and a run note counts the window gains by class and the score-based
+gains it switched off. The rule needs chromosome-scale phasing, and its recall is limited by the per-cell depth
+noise. \code{gain_rule = "auto"} (the default) applies the window rule when the features carry gain window columns
+computed on chromosome-scale orientation (\code{phasing} \code{orientation} \code{"chromosome"}, else the features' \code{orient}
+labels \code{"anchored"}; the condition under which \code{params$win_allelic = "auto"} computes the windowed term; without
+either record the columns suffice) and the score rule otherwise (block phasing, also with \code{win_allelic = TRUE}
+forced there, where the 1 Mb x phase-set units hold one or two molecules and the windowed term has little power;
+\code{win_allelic = FALSE}, features built with \code{win_f_gain} empty or by an earlier version), without a warning; a run note says which rule ran and why, and \code{null_fit$resolved_gain_rule}
+records \code{requested} ("auto"), the resolved \code{rule} and the \code{reason} (\code{null_fit$gain_rule} is there only when the
+window rule ran). \code{"window"} asked for explicitly falls back to the score rule with a run note and a warning.
+
+Results of earlier versions: \code{loh_label = "score"}, \code{gain_rule = "score"} and features built with
+\code{params$win_f_gain = numeric()} (yaml: \code{loh_label: "score"} and \code{gain_rule: "score"} in the \verb{normal:} block,
+\verb{win_f_gain: []}) give the calls, events, thresholds, null cells and scores of the version before these defaults.
 }

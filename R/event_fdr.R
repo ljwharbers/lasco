@@ -191,6 +191,38 @@ borrowed_stat = function(sc, idx, cls, pol, gate) {
 #' X-inactivation driven allelic imbalance. A class without null rows (named events) takes the rate of its
 #' sd_class's null rows called as event rows (per sd_class x stratum; that call rate also stands for its events).
 #' [null_selection_check()] measures how much the selection lowers the rate.
+#'
+#' **LOH labels.** With `caller_normal(loh_label = "z")` (the default; recorded as `null_fit$loh_label`) the calls and
+#' events carry the depth-consistent labels of [resolve_loh_label()]. A relabelled row keeps its score and reportable
+#' flag, so its p- and q-value are those of the row under the score-based labels (`loh_label = "score"`); the expected false calls / events are
+#' counted per state of the new labels (a relabelled null row counts under its new state), and the null rows that a
+#' named event borrows are labelled by the same rule. The same holds for the labels that nested rows take from a larger
+#' LOH row of the cell ([inherit_loh_label()]); a borrowed null row is a single row and inherits nothing.
+#'
+#' **Window gain rule.** When [caller_normal()] applied the window gain rule (`gain_rule = "auto"`, the default, on
+#' features with gain window columns, or `"window"`; recorded as `null_fit$gain_rule`, which a run that resolved
+#' `"auto"` to the score rule does not have) the
+#' per-cell gains of chromosomes, arms, 50 Mb and 20 Mb tiles in the rule's scope are reportable only as window gains
+#' ([resolve_window_gain()], [call_policy()] `gain_rule`): the tested rows then also include the 20 Mb rows (which
+#' raises m and so every q of the run), an uncalled gain in scope counts as not reportable, and a window gain is
+#' tested by the model p-value of the rule, `p = (1 - q) x min(1, n_f x exp(-Wg))` (q the null quantile of its depth
+#' condition, n_f the number of gain fractions, Wg its windowed gain LLR): under the null the depth condition passes
+#' with probability about `1 - q` and, independently, `P(max_f W(f) >= Wg) <= n_f exp(-Wg)`. It is a model bound, not
+#' a calibration against the null cells (the exp(-t) bound assumes independent votes inside a window); the realised
+#' rate of the rule on the null rows is in `expected_false` (window gains of the null cells are reportable gain calls)
+#' and in [null_false_calls()]. Window gains leave the conformal statistic of the other rows, also as null rows. A
+#' window gain keeps the model p-value when a larger LOH row of the cell gave it its label ([inherit_loh_label()]). A
+#' second-tier gain (a chromosome gain called by the combined score, with the depth condition and the weak windowed
+#' support of `gain_window_min2`; `resolved` `"score gain, window support"`) is a call of the score rule: it is tested
+#' by the conformal p-value of its score, not by the model p-value, and as a null row it is part of the conformal
+#' statistic as every reportable call. A
+#' chromosome window gain reported at an arm's extent (not reportable, [resolve_window_gain()]) has `p = 1`, as every
+#' row that is not reportable, and its arm carries the event.
+#' Named events, chrX and depth-only rows keep the score rule and its gate. The chrX row of the chromosome gains in
+#' `expected_false` borrows the autosomal null rate of chromosome gains, which is now the window rule's, while chrX
+#' gains keep the score rule; arm / 50 Mb / 20 Mb gains have no chrX row. The null cells are selected on the score
+#' rule ([select_null_cells()]), so a cell with a real gain that the scores do not call stays a null cell, and its
+#' window gains count in this null rate: on data with such cells the rate is an upper bound that includes real gains.
 #' @param obj normal-mode `scphasedcn` with `scores` ([caller_normal()]; [call_scn()] with `keep_scores`)
 #' @param tail "exponential" (tail model beyond the top `tail_n` null scores) or "none" (the conformal p-value only)
 #' @param tail_n null scores above the tail anchor (per calibration group)
@@ -206,7 +238,9 @@ borrowed_stat = function(sc, idx, cls, pol, gate) {
 #'   NA for pool events), `expected_false` (class, state, chrom_group, null_borrowed, n_rows, n_tested, n_called,
 #'   n_events, n_null, n_null_called, n_null_events, null_per_1000, expected_false_calls (+ `_lo`, `_hi`),
 #'   expected_false_events (+ `_lo`, `_hi`), false_frac_calls, false_frac_events), `groups` (per calibration group:
-#'   class, stratum, n_null, p_floor = 1 / (n + 1), borrowed) and `info` (m, tail, tail_n, alpha, the gain gate)
+#'   class, stratum, n_null, p_floor = 1 / (n + 1), borrowed) and `info` (m, tail, tail_n, alpha, the gain gate;
+#'   `gain_rule`, the run's `null_fit$gain_rule`, when the window gain rule was applied; `resolved_gain_rule`, the
+#'   run's `null_fit$resolved_gain_rule`, when it ran with `gain_rule = "auto"`)
 #' @export
 event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_gains = NULL, gain_min_dl = NULL,
                      gain_gate = NULL, gain_gate_q = NULL, alpha = 0.05) {
@@ -217,10 +251,18 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
   na = obj$params$normal %||% list()
   resolve_gains = resolve_gains %||% na$resolve_gains %||% TRUE
   gain_min_dl = gain_min_dl %||% na$gain_min_dl %||% 0
-  # the gate type: given, else recorded (call_scn), else "z" when resolve_nested() left its gate columns in the calls
-  gain_gate = gain_gate %||% na$gain_gate %||% (if ("gate_thr" %in% names(obj$calls)) "z" else "dl")
+  # the window gain rule as the run applied it (caller_normal() records it in null_fit only when it ran: gain_rule
+  # "window", or "auto" on features with the gain window columns)
+  gw = obj$null_fit$gain_rule
+  if (!is.null(gw) && !identical(gw$rule, "window")) gw = NULL
+  # the gate type: given, else recorded (call_scn; with the window rule also in null_fit), else "z" when
+  # resolve_nested() left its gate columns in the calls (the window rule writes gate columns of its own)
+  gain_gate = gain_gate %||% na$gain_gate %||% gw$gain_gate %||% (if (is.null(gw) && "gate_thr" %in% names(obj$calls)) "z" else "dl")
   if (!identical(length(gain_gate), 1L) || !gain_gate %in% c("dl", "z")) stop("event_fdr: gain_gate must be 'dl' or 'z'")
   gain_gate_q = gain_gate_q %||% na$gain_gate_q %||% 0.95
+  # the LOH labels of the run (caller_normal(loh_label = "z") records its rule in null_fit): the calls carry
+  # the new labels; the null rows that named events borrow are labelled alike below
+  loh = obj$null_fit$loh_label
   params = obj$params %||% caller_defaults()
   gate = list(resolve = resolve_gains, type = gain_gate, min_dl = gain_min_dl, q = gain_gate_q, tpar = obj$null_fit$tpar,
               params = utils::modifyList(caller_defaults(), params[intersect(names(params), c("shifts", "sd_floor"))]))
@@ -243,12 +285,30 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
   # (the gate of the run: "dl" or, opt-in, "z"; a called gain the gate removed already has reportable = FALSE)
   x[, rep_ := reportable %in% TRUE]
   gi = which(!(x$called %in% TRUE) & x$class %in% c("chrom", "event") & x$state == "gain")
+  # window gain rule: a gain in its scope is reportable only as a window gain, and every passing row is called, so an
+  # uncalled gain in scope is not reportable; the window gains are tested by the rule's model p-value (below), not by
+  # the conformal p-value of their combined score, and leave the conformal statistic (s_ = -Inf), also as null rows
+  wrow = rep(FALSE, nrow(x))
+  if (!is.null(gw) && "window_gain" %in% names(sc)) {
+    wsc = !is.na(sc$window_gain[k])
+    set(x, i = which(!(x$called %in% TRUE) & x$state == "gain" & wsc), j = "rep_", value = FALSE)
+    gi = gi[!wsc[gi]]
+    # (whatever its final label: a window gain nested in a larger LOH row can take that row's label, inherit_loh_label())
+    wrow = sc$window_gain[k] %in% TRUE & x$called %in% TRUE
+    # a second-tier gain (a chromosome gain of the combined score with window support: wg not above the rule's w, which
+    # every first-tier gain is) is a score call: tested by the conformal p-value of its score, and a null row of the
+    # conformal statistic as every reportable call
+    if ("wg" %in% names(sc) && is.numeric(gw$w)) wrow = wrow & (as.numeric(sc$wg[k]) > gw$w) %in% TRUE
+  }
   if (length(gi)) set(x, i = gi[gain_gate_fails(sc, k[gi], gate)], j = "rep_", value = FALSE)
-  x[, s_ := fifelse(rep_ & !is.na(score), score, -Inf)]
+  x[, s_ := fifelse(rep_ & !is.na(score) & !wrow, score, -Inf)]
   x[, promoted_ := !is.na(resolved) & startsWith(resolved, "replaces")]
   sex = obj$null_fit$sex
-  pol = call_policy("normal", sex)
-  rep_classes = unique(pol[level == "cell" & reportable == TRUE, class])
+  pol = call_policy("normal", sex, if (is.null(gw)) "score" else "window")
+  # the window rule's rows (arm / 50 Mb / 20 Mb gains included) can be reportable: tested, and in expected_false
+  pol_t = copy(pol)
+  if ("rule" %in% names(pol_t)) pol_t[rule == "window", reportable := TRUE]
+  rep_classes = unique(pol_t[level == "cell" & reportable == TRUE, class])
   tested = (x$class %in% rep_classes | x$promoted_) & !is.na(x$thr)
   # calibration groups on the scored rows of the calls (the thresholds' groups, from all null rows of the run)
   cols = intersect(c("class", "sd_class", "stratum", "hstratum"), names(sc))
@@ -287,6 +347,16 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
       set(x, i = t_, j = "p", value = conformal_p(x$s_[t_], cs[cal], cp[cal], tn))
     }
   }
+  # window gains: the model p-value of the rule. A null row passes the depth condition with probability about
+  # 1 - q (the null quantile of the gate) and, independently, has n_f exp(-Wg) >= P(max_f W(f) >= Wg) under the null
+  # model of the windowed LLR (P(W(f) > t) <= exp(-t) per fraction), so p = (1 - q) min(1, n_f exp(-Wg)) is a valid
+  # p-value for the rule (a bound: it relies on the model, see resolve_window_gain()). A window gain that is not
+  # reportable (a chromosome reported at an arm's extent) keeps p = 1, as every row that is not reportable
+  wt = which(wrow & tested & x$rep_)
+  if (length(wt)) {
+    wgv = if ("wg" %in% names(sc)) as.numeric(sc$wg[k[wt]]) else as.numeric(obj$calls$wg[ci[wt]])
+    set(x, i = wt, j = "p", value = (1 - gw$q) * pmin(1, length(gw$f) * exp(-wgv)))
+  }
   m = sum(tested & !is.na(x$p))
   x[, q := NA_real_]
   it = which(tested & !is.na(x$p))
@@ -308,9 +378,15 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
     ke[!isc] = NA_integer_
     ev[, null_cell := fifelse(isc, cell %in% nullc, NA)]
     ev[, `:=`(p = x$p[ke], q = x$q[ke], null_borrowed = x$null_borrowed[ke])]
-  } else ev = data.table(cell = character(), chrom = character(), start = numeric(), end = numeric(), state = character(),
-                         top_region = character(), score = numeric(), level = character(), top_class = character(),
-                         n_regions = integer(), null_cell = logical(), p = numeric(), q = numeric(), null_borrowed = logical())
+  } else {
+    ev = data.table(cell = character(), chrom = character(), start = numeric(), end = numeric(), state = character(),
+                    top_region = character(), score = numeric(), level = character(), top_class = character(),
+                    n_regions = integer(), null_cell = logical(), p = numeric(), q = numeric(), null_borrowed = logical())
+    if ("config" %in% names(calls)) {                          # as consolidate_calls() orders it
+      ev[, config := character()]
+      setcolorder(ev, c(setdiff(names(ev), c("config", "null_cell", "p", "q", "null_borrowed")), "config"))
+    }
+  }
   # expected false calls / events per class x state x chromosome group
   # (a class that borrows: its sd_class's null rows called as rows of the class, at their own (= the borrowed) thresholds)
   bnull = NULL
@@ -318,10 +394,23 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
   if (nrow(bc) && "thr_s_comb" %in% names(sc)) bnull = rbindlist(lapply(seq_len(nrow(bc)), function(i) {
     idx = which(sc$is_null %in% TRUE & sc$class == bc$sd_class[i])
     s = borrowed_stat(sc, idx, bc$class[i], pol, gate)
-    data.table(class = bc$class[i], sd_class = bc$sd_class[i], stratum = as.character(sc$stratum[idx]),
-               state = as.character(sc$state_comb[idx]), called = is.finite(s) & !is.na(sc$thr_s_comb[idx]) & above_thr(s, sc$thr_s_comb[idx]))
+    b = data.table(class = bc$class[i], sd_class = bc$sd_class[i], stratum = as.character(sc$stratum[idx]),
+                   state = as.character(sc$state_comb[idx]), called = is.finite(s) & !is.na(sc$thr_s_comb[idx]) & above_thr(s, sc$thr_s_comb[idx]))
+    # the LOH labels of the run (caller_normal(loh_label = "z")): a null row called as an event row takes the
+    # label the event row would get (its score and reportable flag, hence s, do not depend on the label)
+    if (!is.null(loh)) {
+      j = which(b$called & b$state %in% c("loss", "cnloh"))
+      if (length(j)) {
+        lb = loh_label_rows(sc[idx[j], .(cell, region, state = state_comb)], sc, loh$q, obj$null_fit$tpar, gate$params)
+        set(b, i = j[lb$use], j = "state", value = lb$state)
+      }
+    }
+    b
   }))
-  ef = expected_false_table(x, tested, ev, pol, bnull)
+  ef = expected_false_table(x, tested, ev, pol_t, bnull)
+  # window rule: arm / 50 Mb / 20 Mb gains are reportable only through it, i.e. only on autosomes (its scope); their
+  # chrX / chrY groups cannot have reportable calls
+  if (!is.null(gw) && nrow(ef)) ef = ef[!(class %in% setdiff(WINDOW_GAIN_CLASSES, "chrom") & state == "gain" & chrom_group != "A")]
   # calibration groups: class / stratum of each key, n_null, resolution
   groups = rbindlist(grp)
   if (nrow(groups)) {
@@ -343,6 +432,8 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
               gain_gate = gain_gate, gain_gate_q = if (gain_gate == "z") gain_gate_q else NA_real_,
               n_q_below = sum(ce$q < alpha, na.rm = TRUE), n_cell_events = nrow(ce), n_cell_events_null_cells = sum(ce$null_cell %in% TRUE),
               n_null_cells = length(nullc), p_floor_max = if (nrow(groups)) max(groups$p_floor) else NA_real_)
+  if (!is.null(gw)) info$gain_rule = gw
+  if (!is.null(obj$null_fit$resolved_gain_rule)) info$resolved_gain_rule = obj$null_fit$resolved_gain_rule
   list(calls = out_calls[], events = ev[], expected_false = ef, groups = groups, info = info)
 }
 

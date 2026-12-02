@@ -60,8 +60,9 @@ as the caller oriented them; \code{"none"} is not affected.
 \code{confirmed} (a reportable call with \code{source} confirmed: one of the cell's events in the result's \code{events}),
 \code{inherited} (a reportable call with \code{source} inherited: the clone's segment carried to the cell without its own
 confirmation), or \code{clone} (neutral, or a clone segment without a reportable call in the cell). Normal mode: the cell's events (nominal states of their labels: loss 1:0,
-cnloh 2:0, gain 2:1, gain_as 3:0, amp 3:1, del 0:0; on a haploid chromosome loss 0:0, gain 2:0, amp 3:0) on a
-neutral baseline; events without coordinates take those of their \code{top_region}, else the whole chromosome.
+cnloh 2:0, gain 2:1, gain_as 3:0, amp 3:1, del 0:0; on a haploid chromosome loss 0:0, gain 2:0, amp 3:0; a gain
+event with \code{config} 3:0, \code{\link[=caller_normal]{caller_normal()}} with \code{loh_label = "z"} or the window gain rule, as gain_as; other
+gain configurations, e.g. 2:1, 3:1 or 4:1 of a window gain, as an ordinary gain) on a neutral baseline; events without coordinates take those of their \code{top_region}, else the whole chromosome.
 Expected log2 \code{c * log2(max(cn, 0.2) / base)} (\code{c} the clone's depth contrast, 1 in normal mode or when the
 result has none) and expected major fraction \code{0.5 + a * (f - 0.5)} (\code{a} the clone's orientation attenuation,
 likewise 1). Haploid chromosomes are the chrX / chrY rows with \code{allelic_ok} FALSE in the result's regions; a

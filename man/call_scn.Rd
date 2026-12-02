@@ -88,7 +88,16 @@ or a cells x components matrix with cell row names}
 about doubles the scoring time), stored as \code{null_check} and written as \code{null_selection_check.tsv}}
 
 \item{caller_args}{extra arguments for \code{\link[=caller_normal]{caller_normal()}} / \code{caller_tumour()} (e.g. \code{n_draws}, \code{opts}); they take
-precedence over \code{params$normal} / \code{params$tumour} (tumour: \code{opts} merged key by key)}
+precedence over \code{params$normal} / \code{params$tumour} (tumour: \code{opts} merged key by key). Normal mode: the features
+built here carry the gain window columns of \code{params$win_f_gain} (default 2/3, 3/4, 0.8) whenever the windowed
+allele term is computed (chromosome-scale phasing), and the default \code{gain_rule = "auto"} then applies the window
+gain rule (with its second tier for chromosome gains of the combined score, \code{gain_window_min2}); on block
+phasing (also with the columns computed there by a forced \code{win_allelic}), or with precomputed features without
+these columns (an earlier version, or \verb{win_f_gain: []}), it falls back to the score rule with a run note. With \code{gain_rule = "window"} and an empty
+\code{params$win_f_gain} the gain fractions are set to \code{c(2/3, 0.75, 0.8)} (run note). The allelic mask keeps the
+features' own gain columns (none when they have none). Tumour mode does not compute the gain columns. The
+parameters of earlier versions: \code{params$win_f_gain = numeric()} and \code{loh_label = "score"}, \code{gain_rule = "score"}
+(yaml: \verb{win_f_gain: []}; \code{loh_label: "score"}, \code{gain_rule: "score"} in the \verb{normal:} block)}
 
 \item{phasing}{phasing / block orientation of the allele features (\code{\link[=cell_features]{cell_features()}}: "auto", "chromosome",
 "block", "loo" or "mirrored"; both modes; ignored with precomputed \code{features}). Normal mode with \code{loo} on

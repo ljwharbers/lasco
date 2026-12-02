@@ -14,7 +14,9 @@ consolidate_calls(calls, regions = NULL, reportable_only = TRUE)
 \item{reportable_only}{only reportable calls}
 }
 \value{
-data.table cell, chrom, start, end, state, top_region, score, level, top_class, n_regions
+data.table cell, chrom, start, end, state, top_region, score, level, top_class, n_regions; plus \code{config}
+(that of the top region) when the calls have a \code{config} column (\code{\link[=caller_normal]{caller_normal()}} with \code{loh_label = "z"} or
+\code{gain_rule = "window"})
 }
 \description{
 Per cell (or pool / clone) x chromosome x state, called regions nested in a

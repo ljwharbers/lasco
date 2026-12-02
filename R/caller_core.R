@@ -109,6 +109,13 @@ utils::globalVariables(c("z", "t_m", "t_s", "t_df", "snp1", "rho", "n_rows", "nA
 #'   * `win_size` window size of that term (1e6 bp): the phase is trusted only inside one window x phase set;
 #'   * `win_f` fractions of the windowed term in addition to `1 - eps` (the loss / CN-LOH rows, always included); 0.98
 #'     by default (= `1 - eps`); gain fractions are not specific at window level ([win_f_grid()]);
+#'   * `win_f_gain` gain fractions of a separate windowed term (columns `wag_f<fff>`, [win_gain_grid()]), used only by
+#'     the per-cell window gain rule of normal mode (`caller_normal(gain_rule = "auto")`, the default, or `"window"`;
+#'     [resolve_window_gain()]): `c(0.667, 0.75, 0.8)` by default, the fractions of 2:1, 3:1 and 4:1 (a value within
+#'     0.0005 of the fraction `a / (a + b)` of a copy-number configuration a:b is taken as that exact fraction, so 0.667
+#'     is 2/3), computed whenever the windowed term is (chromosome-scale phasing); empty (`numeric()`, yaml `[]`) = not
+#'     computed, as in earlier versions (the gain rule `"auto"` then falls back to the score rule). Tumour mode
+#'     ([call_scn()]) never computes them. The `wal_f<fff>` columns, the scores and the null-cell guard do not use it;
 #'   * `win_bias_max`, `win_bias_min_n` windows whose haplotype fraction pooled over all cells is off 0.5 by more than
 #'     `win_bias_max` (0.1) on at least `win_bias_min_n` (50) votes are left out (shared allelic bias);
 #'   * `win_chrx` also score chrX with the windowed term (FALSE: female X-inactivation gives per-cell imbalance);
@@ -174,6 +181,7 @@ caller_defaults = function() {
     win_allelic = "auto",
     win_size = 1e6,
     win_f = 0.98,
+    win_f_gain = c(0.667, 0.75, 0.8),
     win_bias_max = 0.1,
     win_bias_min_n = 50,
     win_chrx = FALSE,
@@ -213,9 +221,9 @@ warn_once = function() {
 # Validation of the numeric caller parameters (type, length, range), called by the entry points after fill_params()
 # (call_scn(), cell_features(), caller_normal(), select_null_cells(), pooled_thresholds(), null_selection_check()).
 # Stops naming the parameter, what it means and the value given; returns `params` invisibly. Keys a list lacks are not
-# checked, and `strata_labels`, `win_min`, `win_size`, `phase_span` may be NULL (generated labels; the code's defaults;
-# no cap). The string options (calib, calib_rho, pool_events, states_normal, win_score, win_allelic, gc_method) keep their
-# own checks where they are read.
+# checked, and `strata_labels`, `win_min`, `win_size`, `win_f_gain`, `phase_span` may be NULL (generated labels; the code's
+# defaults; no cap). The string options (calib, calib_rho, pool_events, states_normal, win_score, win_allelic, gc_method)
+# keep their own checks where they are read.
 check_params = function(params, where = "caller") {
   bad = function(key, what, v) stop(sprintf("%s: params$%s must be %s, not %s", where, key, what,
                                             if (is.null(v)) "NULL" else paste(format(v), collapse = ", ")), call. = FALSE)
@@ -257,6 +265,9 @@ check_params = function(params, where = "caller") {
   rule("win_min", function(v) num1(v) && v >= 0, "one number >= 0: the windowed allele LLR above which it replaces the oriented one (15)",
        null_ok = TRUE)
   rule("win_size", function(v) num1(v) && v > 0, "one number > 0: the window size (bp) of the windowed allele term (1e6)", null_ok = TRUE)
+  rule("win_f_gain", function(v) is.numeric(v) && all(is.finite(v)) && all(v > 0.5 & v < 1),
+       "empty or major-haplotype fractions in (0.5, 1): the gain fractions of the windowed gain term (e.g. 0.667, 0.75, 0.8)",
+       null_ok = TRUE)
   rule("phase_span", function(v) is.numeric(v) && length(v) == 1L && !is.na(v) && v > 0,
        "NULL (off) or one number > 0: the tumour-mode cap on the phase-set length (bp; e.g. 1e5; Inf = off)", null_ok = TRUE)
   tiles = setdiff(region_classes(), c("arm", "chrom", "event", "segment"))

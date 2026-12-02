@@ -193,7 +193,7 @@ test_that("consolidate_calls: without coordinates the arms of a chromosome stay 
   e5 = r$events[cell == "cell_0005" & level == "cell" & chrom == "chr1"]
   expect_setequal(e5$top_region, c("chr1p", "chr1q"))
   # with regions (coordinates) the events are those of the 0.1.1 rule
-  rr = caller_normal(f3, regions = rn_rg, n_draws = 500)
+  rr = caller_normal(f3, regions = rn_rg, n_draws = 500, loh_label = "score", gain_rule = "score")
   expect_identical(rr$events, consolidate_calls_011(rr$calls, rn_rg))
 })
 

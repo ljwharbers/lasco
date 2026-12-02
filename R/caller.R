@@ -309,7 +309,7 @@ score_cells = function(d, states = caller_states("normal"), tpar = NULL, rho, ep
         next
       }
       h = hs$shift[k]
-      shr = fifelse(is.finite(ee) & ee >= 0, log2((2^h * ee + 0.5) / (ee + 0.5)), h)
+      shr = one_copy_shift(h, ee)
       dl = ll_depth_shift(d$z[hp] / zk, shr / (sdp[hp] * zk), tph, one_sided = TRUE)
       cs = dl + d[[paste0("al_", s)]][hp]
       set(d, i = hp, j = paste0("dl_", s), value = dl)
@@ -346,6 +346,11 @@ score_cells = function(d, states = caller_states("normal"), tpar = NULL, rho, ep
   }
   d[]
 }
+
+# Per-row log2 shift of a one-copy state of log2 shift `h` (caller_states(ploidy = 1)) at the row's expected count `e`
+# with the pseudocount of the features (log2((x + 0.5) / (e + 0.5))): a complete loss (x = 0) of a region with few
+# expected fragments reaches it. `h` itself where e is NA or negative.
+one_copy_shift = function(h, e) fifelse(is.finite(e) & e >= 0, log2((2^h * e + 0.5) / (e + 0.5)), h)
 
 # ---- folds and thresholds -------------------------------------------------------------------------
 
@@ -1519,7 +1524,9 @@ gain_gate_z = function(rows, scores, gate_q, tpar, params) {
 # null of the row's class x stratum (or N(0, 1) without tpar). `up` is the "z" gain gate of resolve_nested(); `up` and
 # `dn` together the depth rule of resolve_loh_label(). NA z, or NA class / stratum with tpar, gives NA. A class x
 # stratum that tpar has no fit for (a named event: no null rows) takes the fit of the row's sd_class in that stratum,
-# as complete_tpar() does for score_cells; without one it stops (match_depth_null)
+# as complete_tpar() does for score_cells; without one it stops (match_depth_null). One-copy rows of the one-copy model
+# (`ploidy` 1 with params$haploid_model) are on the scale score_cells() scores them on: z / z_scale and the per-row
+# one-copy shifts of params$haploid_shifts (one_copy_shift()) over pmax(sd_null, sd_floor) x z_scale
 depth_null_bounds = function(rows, scores, gate_q, tpar, params, what = "resolve_nested: gate 'z'") {
   rows = as.data.table(rows)
   need = c("z", "sd_null", if (!is.null(tpar)) c("class", "stratum"))
@@ -1528,16 +1535,28 @@ depth_null_bounds = function(rows, scores, gate_q, tpar, params, what = "resolve
     miss = setdiff(need, names(sc))
     if (length(miss)) stop(what, " needs `scores` column(s) ", paste(miss, collapse = ", "))
     k = match(paste(rows$cell, rows$region, sep = "|"), paste(sc$cell, sc$region, sep = "|"))
-    sc[k, intersect(c(need, "sd_class"), names(sc)), with = FALSE]
+    sc[k, intersect(c(need, "sd_class", "ploidy", "e", "z_scale"), names(sc)), with = FALSE]
   } else {
     miss = setdiff(need, names(rows))
     if (length(miss)) stop(what, " needs `scores` or calls column(s) ", paste(miss, collapse = ", "))
-    rows[, intersect(c(need, "sd_class"), names(rows)), with = FALSE]
+    rows[, intersect(c(need, "sd_class", "ploidy", "e", "z_scale"), names(rows)), with = FALSE]
   }
   z = as.numeric(src$z)
   sdp = pmax(fifelse(is.na(src$sd_null), 1, as.numeric(src$sd_null)), params$sd_floor)
   mu = params$shifts[["gain"]] / sdp
   mu_l = params$shifts[["loss"]] / sdp
+  # one-copy rows of the one-copy model (`ploidy` 1 with params$haploid_model): their gain / loss are the one-copy
+  # states, scored by score_cells() on z / z_scale with the per-row one-copy shifts, so the bounds use the same scale
+  h1 = if (isTRUE(params$haploid_model) && "ploidy" %in% names(src)) which(src$ploidy %in% 1) else integer()
+  if (length(h1)) {
+    hs = params$haploid_shifts %||% caller_defaults()$haploid_shifts
+    ee = if ("e" %in% names(src)) as.numeric(src$e[h1]) else rep(NA_real_, length(h1))
+    zk = if ("z_scale" %in% names(src)) as.numeric(src$z_scale[h1]) else rep(1, length(h1))
+    zk[!is.finite(zk) | zk <= 0] = 1
+    z[h1] = z[h1] / zk
+    mu[h1] = one_copy_shift(hs[["gain"]], ee) / (sdp[h1] * zk)
+    mu_l[h1] = one_copy_shift(hs[["loss"]], ee) / (sdp[h1] * zk)
+  }
   m = rep(0, nrow(rows)); s = rep(1, nrow(rows)); q = rep(stats::qnorm(gate_q), nrow(rows))
   if (!is.null(tpar)) {
     m[] = NA_real_; s[] = NA_real_; q[] = NA_real_
@@ -2849,6 +2868,14 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
   if (isTRUE(params$haploid_model) && !"ploidy" %in% names(d) && "ploidy" %in% names(regions))   # one-copy regions
     d[, ploidy := as.integer(regions$ploidy)[match(region, regions$region)]]
   hap = isTRUE(params$haploid_model) && "ploidy" %in% names(d) && any(d$ploidy %in% 1)
+  if (hap) {
+    # one-copy rows have no allele channel: marked depth-only (region_set() already does so for male chrX / chrY; this
+    # covers regions or features from elsewhere), so the per-cell label steps of normal mode (resolve_loh_label(),
+    # label_config(), inherit_loh_label()) and the window gain rule, which work on the allele channel only, leave their
+    # one-copy loss / gain labels and calls as scored
+    if (!"allelic_ok" %in% names(d)) d[, allelic_ok := TRUE]
+    d[ploidy %in% 1, allelic_ok := FALSE]
+  }
   # 1. null cells
   nc_col = if ("null_cell" %in% names(d)) d$null_cell else NULL
   use_sel = null_cells == "select" || (null_cells == "auto" && (is.null(nc_col) || all(is.na(nc_col)) || all(nc_col %in% TRUE)))
@@ -3040,8 +3067,10 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
     if (length(hx)) {
       p0 = params; p0$haploid_model = FALSE
       r0 = score_cells(sp[hx], states, tpar, if (is.null(rho_tab)) rho else rho_rows(sp[hx], rho_tab, rho), depth_model = depth_model,
-                       params = p0, keep_rows = TRUE)
-      for (cn in grep("^(dl|al|cl|ar|dr)_|^(s|state)_(comb|depth|allelic)$", names(r0), value = TRUE)) set(sp, i = hx, j = cn, value = r0[[cn]])
+                       params = p0, keep_rows = TRUE, window = if (has_win) win_score else "none")
+      if (ss$set != "normal") r0[, f_state := state_f(r0, states, if (has_win) win_score else "none", params)]
+      for (cn in grep("^(dl|al|cl|ar|dr)_|^(s|state)_(comb|depth|allelic)$|^f_state$", names(r0), value = TRUE))
+        set(sp, i = hx, j = cn, value = r0[[cn]])
     }
   }
   # pooled null: the null rows, plus for a male the chrX / chrY rows of the null cells (one copy is their null state),

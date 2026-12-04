@@ -131,6 +131,15 @@ test_that("cdna_support: an expected shift below the detectable shift is no powe
   expect_false(e$support)
 })
 
+test_that("cdna_support: a tile class longer than every neutral stretch has no tiles (typed, empty)", {
+  terr = data.table(chrom = c("chr1", "chr2"), start = c(0, 5e6), end = c(15e6, 12e6))
+  t = cdna_tiles(terr, 20e6)
+  expect_equal(nrow(t), 0L)
+  expect_equal(names(t), c("chrom", "start", "end"))
+  expect_equal(nrow(t[chrom != "chr1"]), 0L)
+  expect_equal(nrow(cdna_tiles(terr, 5e6)), 4L)
+})
+
 test_that("cdna_support: refuses a mismatched SNP table and a normal-mode result", {
   d = file.path(tempfile("cdna"), "d"); on.exit(unlink(dirname(d), recursive = TRUE))
   s = sim_cdna_case(d, drop_snp = TRUE, vote_rate = 0.01)

@@ -355,13 +355,15 @@ cdna_territory = function(ctx) {
 
 # non-overlapping tiles of length L on the territory
 cdna_tiles = function(terr, L) {
-  if (!nrow(terr)) return(data.table(chrom = character(), start = numeric(), end = numeric()))
-  rbindlist(lapply(seq_len(nrow(terr)), function(i) {
+  none = data.table(chrom = character(), start = numeric(), end = numeric())
+  if (!nrow(terr)) return(none)
+  out = rbindlist(lapply(seq_len(nrow(terr)), function(i) {
     n = floor((terr$end[i] - terr$start[i]) / L)
     if (n < 1) return(NULL)
     s = terr$start[i] + (seq_len(n) - 1) * L
     data.table(chrom = terr$chrom[i], start = s, end = s + L)
   }))
+  if (!nrow(out)) none else out   # no stretch as long as L: the typed empty table, not a table without columns
 }
 
 # unit index range [a, b) of windows (chrom, start, end) in the genome-ordered units

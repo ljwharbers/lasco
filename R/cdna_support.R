@@ -176,6 +176,25 @@ cell_half = function(cells) {
          USE.NAMES = FALSE)
 }
 
+# The SNP tables of the DNA and cDNA allele layers, checked to be the same (cheap: no matrices are read). Used by
+# cdna_context() and by call_scn.R --cdna before the caller runs.
+cdna_check_inputs = function(dir, cdna) {
+  dna_file = file.path(dir, "alleles_dna.h5ad")
+  if (!file.exists(dna_file)) stop("cdna_support: no alleles_dna.h5ad in ", dir, call. = FALSE)
+  if (length(cdna) != 1L || !file.exists(cdna)) stop("cdna_support: no cDNA allele layer at ", cdna, call. = FALSE)
+  dm = allele_h5_meta(dna_file)
+  cm = allele_h5_meta(cdna)
+  key = c("chrom", "pos", "ref", "alt", "hap_of_alt", "ps")
+  miss = setdiff(key, intersect(names(dm$var), names(cm$var)))
+  if (length(miss)) stop("cdna_support: the allele tables lack column(s) ", paste(miss, collapse = ", "), call. = FALSE)
+  same = nrow(dm$var) == nrow(cm$var) && all(vapply(key, function(k) identical(as.character(dm$var[[k]]), as.character(cm$var[[k]])), TRUE))
+  if (!same)
+    stop(sprintf(paste("cdna_support: the SNP tables of %s (%d SNPs) and %s (%d SNPs) differ (chrom, pos, ref, alt, hap_of_alt,",
+                       "ps): build the cDNA layer with the SNP VCF of the DNA extraction (`scphasedcn alleles-cdna --snps`)"),
+                 dna_file, nrow(dm$var), cdna, nrow(cm$var)), call. = FALSE)
+  list(dna_file = dna_file, dna = dm, cdna = cm, key = key)
+}
+
 # Everything the tests need, read once: cells and groups of the result, units, DNA pseudobulks per group, cDNA per cell.
 cdna_context = function(result, dir, cdna, span = 1e5, orient_exclude_carriers = FALSE, verbose = TRUE) {
   if (is.character(result)) result = read_scphasedcn(result)
@@ -188,25 +207,18 @@ cdna_context = function(result, dir, cdna, span = 1e5, orient_exclude_carriers =
     stop("cdna_support: the result has no clone segments or assignments", call. = FALSE)
   if (!is.numeric(span) || length(span) != 1L || !is.finite(span) || span <= 0)
     stop("cdna_support: `span` must be one positive number (bp)", call. = FALSE)
-  dna_file = file.path(dir, "alleles_dna.h5ad")
-  if (!file.exists(dna_file)) stop("cdna_support: no alleles_dna.h5ad in ", dir, call. = FALSE)
-  if (length(cdna) != 1L || !file.exists(cdna)) stop("cdna_support: no cDNA allele layer at ", cdna, call. = FALSE)
   notes = character()
   cdna_say(verbose, "reading the SNP tables")
-  dm = allele_h5_meta(dna_file)
-  cm = allele_h5_meta(cdna)
-  key = c("chrom", "pos", "ref", "alt", "hap_of_alt", "ps")
-  miss = setdiff(key, intersect(names(dm$var), names(cm$var)))
-  if (length(miss)) stop("cdna_support: the allele tables lack column(s) ", paste(miss, collapse = ", "), call. = FALSE)
-  same = nrow(dm$var) == nrow(cm$var) && all(vapply(key, function(k) identical(as.character(dm$var[[k]]), as.character(cm$var[[k]])), TRUE))
-  if (!same)
-    stop(sprintf(paste("cdna_support: the SNP tables of %s (%d SNPs) and %s (%d SNPs) differ (chrom, pos, ref, alt, hap_of_alt,",
-                       "ps): build the cDNA layer with the SNP VCF of the DNA extraction (`scphasedcn alleles-cdna --snps`)"),
-                 dna_file, nrow(dm$var), cdna, nrow(cm$var)), call. = FALSE)
+  chk = cdna_check_inputs(dir, cdna)
+  dna_file = chk$dna_file; dm = chk$dna; cm = chk$cdna; key = chk$key
+  rm(chk)
   snp = dm$var[, ..key]
   cdna_file_cells = cm$cells
   rm(cm)
-  snp[, `:=`(pos = as.numeric(pos), ps = as.numeric(ps), hap_of_alt = as.integer(hap_of_alt))]
+  # hap_of_alt: 1 / 2 (extractor; 0 unphased), or A / B (the package's simulator)
+  hoa = as.character(snp$hap_of_alt)
+  snp[, `:=`(pos = as.numeric(pos), ps = as.numeric(ps),
+             hap_of_alt = fifelse(hoa %in% c("1", "A"), 1L, fifelse(hoa %in% c("2", "B"), 2L, 0L)))]
   auto = grepl("^(chr)?[0-9]+$", snp$chrom)
   use_snp = auto & snp$hap_of_alt %in% c(1L, 2L) & (snp$ps >= 0) %in% TRUE
   snp[, bin := floor((pos - 1) / span)]
@@ -252,7 +264,16 @@ cdna_context = function(result, dir, cdna, span = 1e5, orient_exclude_carriers =
     v[, bin := floor(as.numeric(bin_start) / span)]
     v[, unit := u$unit[match(paste(chrom, as.numeric(ps), bin), paste(u$chrom, u$ps, u$bin))]]
     v[, ci := match(cell, ccells)]
+    n_v = nrow(v)
+    n_off = v[is.na(unit) & grepl("^(chr)?[0-9]+$", chrom), .N]
+    n_nonauto = v[!grepl("^(chr)?[0-9]+$", chrom), .N]
+    n_nocell = v[!is.na(unit) & is.na(ci), .N]
     v = v[!is.na(unit) & !is.na(ci)]
+    notes = c(notes, sprintf(paste("cDNA vote rows: %d; used %d; not autosomal %d; autosomal without a unit of the SNP table %d;",
+                                   "cells not usable in the result %d"), n_v, nrow(v), n_nonauto, n_off, n_nocell))
+    if (n_off > 0) warning(sprintf(paste("cdna_support: %d autosomal vote rows of %s match no unit (phase set x bin) of the SNP",
+                                          "table: the vote table and the h5ad do not belong together, or `span` differs"),
+                                    n_off, votes_file), call. = FALSE)
     CA = sparseMatrix(i = v$ci, j = v$unit, x = as.numeric(v$nA), dims = c(length(ccells), nrow(u)))
     CB = sparseMatrix(i = v$ci, j = v$unit, x = as.numeric(v$nB), dims = c(length(ccells), nrow(u)))
     cdna_how = "votes"
@@ -541,4 +562,4 @@ utils::globalVariables(c("..key", "bin", "unit", "usable", "ref", "half", "gkey"
                          "conf_", "grp", "ok", "established", "null_size", "used", "n_tiles", "rate_tested", "chrom_", "doublet",
                          "normal", "confident", "assigned", "clone", "cell", "label", "state", "nA", "nB", "ps", "pos",
                          "hap_of_alt", "start", "end", "chrom", "event", "false", "p", "outcome", "reason", "support",
-                         "null_n", "p_min", "null_q95", "min_shift", "null_false", "expected_shift"))
+                         "null_n", "p_min", "null_q95", "min_shift", "null_false", "expected_shift", "hoa"))

@@ -5,7 +5,7 @@
 # haplotype with probability `f_event` for the C1 cells on the loss, 0.5 everywhere else.
 
 sim_cdna_case = function(dir, f_event = 0.8, seed = 1, vote_rate = 0.06, dna_rate = 0.3, shuffle = FALSE,
-                         drop_snp = FALSE, cdna_votes = TRUE) {
+                         drop_snp = FALSE, cdna_votes = TRUE, f_dna_event = 1) {
   set.seed(seed)
   chroms = paste0("chr", 1:13)
   L = 150e6; span = 1e5
@@ -14,11 +14,12 @@ sim_cdna_case = function(dir, f_event = 0.8, seed = 1, vote_rate = 0.06, dna_rat
   snps[, `:=`(ref = "A", alt = "C", hap_of_alt = sample(1:2, n, replace = TRUE), ps = 1e6 * (match(chrom, chroms)) + 1)]
   cells = data.table(cell = sprintf("cell%03d", 1:70), clone = rep(c("C1", "C0", "C2"), c(30, 30, 10)))
   on_event = snps$chrom == "chr13" & snps$pos <= 100e6
-  # DNA: per cell and SNP a read with probability dna_rate; haplotype A on the loss for C1, else either
+  # DNA: per cell and SNP a read with probability dna_rate; haplotype A on the loss for C1 (probability
+  # f_dna_event), else either
   nd = rbinom(1, nrow(cells) * n, dna_rate)
   di = sample.int(nrow(cells), nd, replace = TRUE); dj = sample.int(n, nd, replace = TRUE)
   key = unique(data.table(i = di, j = dj))
-  hapA = ifelse(cells$clone[key$i] == "C1" & on_event[key$j], TRUE, runif(nrow(key)) < 0.5)
+  hapA = runif(nrow(key)) < ifelse(cells$clone[key$i] == "C1" & on_event[key$j], f_dna_event, 0.5)
   alt = ifelse(snps$hap_of_alt[key$j] == 1L, hapA, !hapA)
   dna = list(DP = sparseMatrix(i = key$j, j = key$i, x = 1, dims = c(n, nrow(cells))),
              AD = sparseMatrix(i = key$j, j = key$i, x = as.numeric(alt), dims = c(n, nrow(cells))))
@@ -117,6 +118,19 @@ test_that("cdna_support: too few carrier UMIs or too small a null is no power, n
   expect_true(is.na(r2$events$p))
 })
 
+test_that("cdna_support: an expected shift below the detectable shift is no power, not 'not supported'", {
+  d = file.path(tempfile("cdna"), "c2"); on.exit(unlink(dirname(d), recursive = TRUE))
+  # a weak DNA imbalance, sparse cDNA, no cDNA shift
+  s = sim_cdna_case(d, f_event = 0.5, seed = 6, vote_rate = 0.002, f_dna_event = 0.55)
+  r = cdna_support(s$result, s$dir, s$cdna, min_umi = 20, verbose = FALSE)
+  e = r$events
+  expect_gt(e$p, 0.05)
+  expect_lt(e$expected_shift, e$min_shift)
+  expect_equal(e$outcome, "no power")
+  expect_equal(e$reason, "expected shift below the detectable shift")
+  expect_false(e$support)
+})
+
 test_that("cdna_support: refuses a mismatched SNP table and a normal-mode result", {
   d = file.path(tempfile("cdna"), "d"); on.exit(unlink(dirname(d), recursive = TRUE))
   s = sim_cdna_case(d, drop_snp = TRUE, vote_rate = 0.01)
@@ -173,4 +187,28 @@ test_that("call_scn.R --cdna: needs tumour mode and an existing file, and fails 
   expect_false(is.null(attr(log, "status")))
   expect_true(any(grepl("--cdna: no cDNA allele layer", log, fixed = TRUE)), info = paste(log, collapse = "\n"))
   expect_false(dir.exists(out))
+})
+
+test_that("call_scn.R --cdna: tumour mode end to end writes cdna_support.tsv and a NOTES line", {
+  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("SCPHASEDCN_TEST_CLI", "FALSE"))))
+  run = function(...) suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
+                                               c(system.file("scripts", "call_scn.R", package = "scphasedcn"), ...),
+                                               stdout = TRUE, stderr = TRUE))
+  s = sim_tum2
+  d = tempfile("cdnacli_tum"); on.exit(unlink(d, recursive = TRUE))
+  invisible(capture.output(suppressMessages(write_sim_dataset(s, d))))
+  cs = s$scn$bins[, .(len = max(end)), by = chrom]
+  cen = file.path(d, "centromeres.tsv")
+  fwrite(cs[, .(chrom, cstart = 1, cen_left = 0.4 * len, cen_right = 0.4 * len, cend = len)], cen, sep = "\t")
+  # the DNA allele counts stand in for a cDNA layer (same SNP table; no vote table: the SNP-level fallback)
+  cdir = file.path(d, "cdna"); dir.create(cdir)
+  file.copy(file.path(d, "alleles_dna.h5ad"), file.path(cdir, "alleles_cdna.h5ad"))
+  out = file.path(d, "out")
+  log = run("--dir", d, "--out", out, "--sex", "male", "--mode", "tumour", "--centromeres", cen, "--cores", "1",
+            "--seed=3", "--cdna", file.path(cdir, "alleles_cdna.h5ad"))
+  expect_null(attr(log, "status"), info = paste(tail(log, 30), collapse = "\n"))
+  expect_true(file.exists(file.path(out, "cdna_support.tsv")))
+  expect_true(file.exists(file.path(out, "clone_segments.tsv")))
+  notes = readLines(file.path(out, "NOTES.md"))
+  expect_true(any(grepl("cDNA support (cdna_support.tsv)", notes, fixed = TRUE)), info = paste(notes, collapse = "\n"))
 })

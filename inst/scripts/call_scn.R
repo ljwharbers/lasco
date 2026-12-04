@@ -170,6 +170,8 @@ null_cells = if (nc %in% c("auto", "features", "select")) nc else split_list(nc)
 mult = split_list(a$multiplets)
 ctrl = if (nzchar(a$control_regions)) fread(a$control_regions) else NULL
 cli_log("call_scn: sample ", s$name, ", mode ", mode, ", dir ", dir, ", out ", out)
+# --cdna: the SNP tables of the DNA and cDNA allele layers must match; checked before the caller runs
+if (nzchar(a$cdna)) invisible(tryCatch(scphasedcn:::cdna_check_inputs(dir, a$cdna), error = function(e) fail(conditionMessage(e))))
 
 # with --features the feature step is skipped: its inputs (sex, centromeres) are not passed
 pre = nzchar(a$features)
@@ -184,9 +186,16 @@ args = commandArgs(trailingOnly = TRUE)
 args = ifelse(grepl("^[A-Za-z0-9_./:=,+@%-]+$", args), args, shQuote(args))
 res$notes = c(res$notes, paste("command: Rscript call_scn.R", paste(args, collapse = " ")))
 cds = NULL
+cdna_err = NULL
 if (nzchar(a$cdna)) {
-  cds = cdna_support(res, dir, a$cdna)
-  print(cds)
+  # a failure here keeps the caller's result: it is written with a note, then the script exits with an error
+  cds = tryCatch(cdna_support(res, dir, a$cdna), error = function(e) e)
+  if (inherits(cds, "error")) {
+    cdna_err = conditionMessage(cds); cds = NULL
+    res$notes = c(res$notes, paste("cDNA support failed:", cdna_err))
+  } else print(cds)
+}
+if (!is.null(cds)) {
   nr = cds$null_rates
   res$notes = c(res$notes, sprintf("cDNA support (cdna_support.tsv): %s; realised null rate at alpha %g per tile class: %s",
                                    if (nrow(cds$events)) paste(sprintf("%s %d", names(table(cds$events$outcome)),
@@ -203,5 +212,6 @@ if (!is.null(cds)) {
   fwrite(cds$events, file.path(out, "cdna_support.tsv"), sep = "\t")
   files = c(files, file.path(out, "cdna_support.tsv"))
 }
+if (nzchar(a$cdna) && is.null(cds)) fail("--cdna: cdna_support() failed (the caller's result is written to ", out, "): ", cdna_err)
 print(scphasedcn_summary(res))
 cli_log("wrote ", length(files), " files to ", out, " (", round(as.numeric(difftime(Sys.time(), t0, units = "mins")), 1), " min)")

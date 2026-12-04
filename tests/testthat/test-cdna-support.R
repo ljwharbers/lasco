@@ -155,3 +155,22 @@ test_that("cdna_support: a CN-LOH event is provisional", {
   expect_true(r$events$provisional)
   expect_equal(r$events$outcome, "supported")
 })
+
+test_that("call_scn.R --cdna: needs tumour mode and an existing file, and fails before any work", {
+  # the script loads the installed package: run it under R CMD check (or SCPHASEDCN_TEST_CLI=true after an install)
+  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("SCPHASEDCN_TEST_CLI", "FALSE"))))
+  run = function(...) suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
+                                               c(system.file("scripts", "call_scn.R", package = "scphasedcn"), ...),
+                                               stdout = TRUE, stderr = TRUE))
+  d = tempfile("cdnacli"); on.exit(unlink(d, recursive = TRUE))
+  write_sim_dataset(simulate_scn(n_cells = 12, seed = 1), d)
+  out = file.path(d, "never")
+  f = file.path(d, "alleles_cdna.h5ad"); writeLines("x", f)
+  log = run("--dir", d, "--out", out, "--sex", "female", "--mode", "normal", "--cdna", f)
+  expect_false(is.null(attr(log, "status")))
+  expect_true(any(grepl("--cdna needs tumour mode", log, fixed = TRUE)), info = paste(log, collapse = "\n"))
+  log = run("--dir", d, "--out", out, "--sex", "female", "--mode", "tumour", "--cdna", file.path(d, "missing.h5ad"))
+  expect_false(is.null(attr(log, "status")))
+  expect_true(any(grepl("--cdna: no cDNA allele layer", log, fixed = TRUE)), info = paste(log, collapse = "\n"))
+  expect_false(dir.exists(out))
+})

@@ -155,7 +155,9 @@ def test_merge_cdna_layout_and_dna_untouched(genome, extracted, cdna_bam, cdna_v
                for k in new)
     c = ad.read_h5ad(out / "alleles_cdna.h5ad")
     d = ad.read_h5ad(out / "alleles_dna.h5ad")
-    assert list(c.var.columns) == list(d.var.columns) and list(c.layers.keys()) == list(d.layers.keys()) == ["AD"]
+    # newer anndata lists X under the layer key None: compare the named layers only
+    named = lambda x: [k for k in x.layers.keys() if k is not None]
+    assert list(c.var.columns) == list(d.var.columns) and named(c) == named(d) == ["AD"]
     assert list(c.obs_names) == list(d.obs_names)
     assert c.uns["format_version"] == d.uns["format_version"] and int(c.uns["params"]["binsize"]) == 100_000
     assert c.n_vars == 5 and int(c.X.sum()) == 11 and int(c.layers["AD"].sum()) == 4

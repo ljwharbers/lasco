@@ -267,6 +267,24 @@ test_that("cdna_support: an event without comparison cells is no power, 'no comp
   expect_equal(e$outcome, "no power")
   expect_equal(e$reason, "no comparison cells")
   expect_true(is.na(e$p))
+  # balanced clones without a usable cell are not named as the comparison
+  expect_equal(e$comparison, "none")
+})
+
+test_that("cdna_loco: a tile with too few tiles on the other chromosomes is not scored", {
+  # alpha 0.05: p can reach alpha only against at least 19 other tiles. 20 tiles on chr1, 5 on chr2:
+  # a chr1 tile has 5 others (not a test: NA), a chr2 tile has 20 (scored)
+  v = c(seq(0.01, 0.20, by = 0.01), 0.50, 0.15, 0.05, 0.00, -0.10)
+  chrom = rep(c("chr1", "chr2"), c(20, 5))
+  lf = cdna_loco(v, chrom, 0.05)
+  expect_true(all(is.na(lf[1:20])))
+  # 0.50 exceeds all 20 chr1 tiles: p = 1 / 21 <= 0.05; the other four have several chr1 tiles at or above them
+  expect_identical(lf[21:25], c(TRUE, FALSE, FALSE, FALSE, FALSE))
+  # one tile fewer on the other chromosomes (18 < 19) and nothing is scored
+  keep = c(1:18, 21:25)
+  expect_true(all(is.na(cdna_loco(v[keep], chrom[keep], 0.05))))
+  # a looser alpha needs fewer: at alpha 0.2 four other tiles are enough, so the chr1 tiles (5 others) are scored
+  expect_false(anyNA(cdna_loco(v, chrom, 0.2)))
 })
 
 test_that("cdna_support: thin DNA of a small clone without allelic signal is no power, not 'not supported'", {

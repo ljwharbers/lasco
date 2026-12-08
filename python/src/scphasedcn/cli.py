@@ -536,7 +536,7 @@ def cmd_alleles_cdna(a):
     import pandas as pd
     from .alleles import check_vcf, load_snps, AlleleAccumulator
     from .cdna import (scan_cdna, collapse_umis, allele_matrices, unit_votes, read_rna2atac, PARTIAL_FILES,
-                       VOTE_COLUMNS)
+                       VOTE_COLUMNS, MIN_TAGGED_READS_NO_CELL)
     from .writers import save_csr_dict, write_json, write_done, file_fingerprint, cells_digest, DONE_FORMAT
 
     t0 = time.time()
@@ -566,18 +566,31 @@ def cmd_alleles_cdna(a):
              f"haplotype votes")
     acc = AlleleAccumulator(snps, min_bq=a.min_bq)
     rna2atac = read_rna2atac(a.barcode_map)
+    # DONE goes before the BAM scan (as in extract): a rerun that dies on the way never leaves the earlier partial
+    # marked finished
+    pdir = Path(a.out) / "partials_cdna" / a.chrom
+    pdir.mkdir(parents=True, exist_ok=True)
+    (pdir / "DONE").unlink(missing_ok=True)
     obs, ctr = scan_cdna(a.bam, a.chrom, cells, acc, rna2atac, umi_tag=a.umi_tag, cb_tag=a.cb_tag,
                          min_mapq=a.min_mapq, index_filename=a.index)
     n_tagged = ctr["n_reads"] - ctr["n_skipped_flag"] - ctr["n_mapq_fail"] - ctr["n_no_cb"]
     if n_tagged > 0 and ctr["n_no_umi"] == n_tagged:
+        _log(f"alleles-cdna {a.chrom}: counters {json.dumps(ctr)}")
         raise SystemExit(f"alleles-cdna {a.chrom}: none of the {n_tagged} passing reads with a {a.cb_tag} tag has a "
                          f"{a.umi_tag} tag: is it the UMI tag of this BAM (corrected UMIs are often UB, raw UR)?")
     if ctr["n_no_umi"]:
         _log(f"warning: {ctr['n_no_umi']} passing reads without a {a.umi_tag} tag (or an empty one) were skipped")
     mapped = ctr["n_mapped_direct"] + ctr["n_mapped_via_map"]
-    if mapped == 0 and n_tagged > ctr["n_no_umi"]:
-        _log(f"WARNING: no read's {a.cb_tag} matched a listed cell" + ("" if a.barcode_map else
-             " (a cDNA BAM's barcodes are usually GEX barcodes: give the --barcode-map of the DNA cells)"))
+    n_both = n_tagged - ctr["n_no_umi"]   # passing reads with both tags
+    if mapped == 0 and n_both > 0:
+        hint = "" if a.barcode_map else \
+            " (a cDNA BAM's barcodes are usually GEX barcodes: give the --barcode-map of the DNA cells)"
+        if n_both >= MIN_TAGGED_READS_NO_CELL:
+            _log(f"alleles-cdna {a.chrom}: counters {json.dumps(ctr)}")
+            raise SystemExit(f"alleles-cdna {a.chrom}: none of the {n_both} passing reads with a {a.cb_tag} and a "
+                             f"{a.umi_tag} tag has the barcode of a listed cell{hint}")
+        _log(f"WARNING: no read's {a.cb_tag} matched a listed cell ({n_both} passing reads with both tags, fewer than "
+             f"{MIN_TAGGED_READS_NO_CELL})" + hint)
     cu, uu, su, call = collapse_umis(obs["cell"], obs["umi"], obs["snp"], obs["allele"])
     del obs
     al = allele_matrices(cu, su, call, len(cells), len(snps))
@@ -585,9 +598,6 @@ def cmd_alleles_cdna(a):
     votes.insert(1, "chrom", a.chrom)
     votes["cell"] = np.asarray(cells, dtype=object)[votes["cell"].to_numpy()] if len(votes) else pd.Series(dtype=str)
     votes = votes[VOTE_COLUMNS]
-    pdir = Path(a.out) / "partials_cdna" / a.chrom
-    pdir.mkdir(parents=True, exist_ok=True)
-    (pdir / "DONE").unlink(missing_ok=True)
     save_csr_dict(pdir / "alleles.npz", al)
     sdf = snps.frame(); sdf["n_other"] = acc.n_other; sdf["n_lowbq"] = acc.n_lowbq
     sdf.to_csv(pdir / "snps.tsv", sep="\t")
@@ -716,7 +726,11 @@ def build_parser():
     s = sub.add_parser("merge-cdna", help="merge the cDNA partials into alleles_cdna.h5ad, cdna_votes.tsv.gz and "
                                           "summary_cdna.json (the DNA outputs of the directory are not touched)")
     s.add_argument("--out", required=True, help="the --out directory of alleles-cdna")
-    s.add_argument("--chroms", help="comma list (default: every finished partial)")
+    s.add_argument("--chroms", help="comma list, in the order of the DNA layer (the chromosomes and order of its "
+                                    "alleles_dna.h5ad); each needs a finished partial, other partials are ignored "
+                                    "(default: every partial under partials_cdna/ in the order chr1-22, X, Y, M, then "
+                                    "the others alphabetically, a `chr` prefix optional; a partial without DONE is an "
+                                    "error)")
     s.set_defaults(func=cmd_merge_cdna)
     return p
 

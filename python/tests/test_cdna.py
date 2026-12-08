@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from conftest import CELL_A, CELL_B, qpos_of, write_bam, write_vcf
+from conftest import CELL_A, CELL_B, qpos_of, sample_args, write_bam, write_vcf
 from scphasedcn.cli import main
 from scphasedcn.writers import load_csr_dict
 
@@ -139,7 +139,7 @@ def _digest(d: Path) -> dict:
     return {str(f.relative_to(d)): hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(d.rglob("*")) if f.is_file()}
 
 
-def test_merge_cdna_layout_and_dna_untouched(genome, extracted, cdna_bam, cdna_vcf, barcode_map, tmp_path):
+def test_merge_cdna_layout_and_dna_untouched(genome, extracted, bam, cdna_bam, cdna_vcf, barcode_map, tmp_path):
     import anndata as ad
     out = tmp_path / "x"
     shutil.copytree(extracted, out)
@@ -165,6 +165,131 @@ def test_merge_cdna_layout_and_dna_untouched(genome, extracted, cdna_bam, cdna_v
     assert list(v.columns) == ["cell", "chrom", "ps", "bin_start", "nA", "nB"] and int(v.nA.sum() + v.nB.sum()) == 6
     s = json.loads((out / "summary_cdna.json").read_text())
     assert s["chroms"] == ["chr1", "chr2"] and s["votes"]["n_umi_votes"] == 6 and s["binsize"] == 100_000
+    # with the SNP VCF and the chromosomes (in their order) of the DNA extraction, the SNP table is that of the DNA
+    # layer: contents and row order (SNPs on two chromosomes, so the chromosome order counts too)
+    y = tmp_path / "y"
+    snps2 = write_vcf(tmp_path / "snps2.vcf", [("chr1", 5001, "C", "T", "PASS", ["0|1:5000"]),
+                                               ("chr1", 9001, "G", "A", "PASS", ["0/1:."]),
+                                               ("chr2", 1001, "A", "G", "PASS", ["0|1:1000"]),
+                                               ("chr2", 1501, "C", "T", "PASS", ["1|0:1000"])])
+    dna = sample_args(genome, bam, snps2, y)
+    for ch in ("chr1", "chr2"):
+        assert main(["extract", "--chrom", ch] + dna) == 0
+        assert main(cdna_args(genome, cdna_bam, snps2, barcode_map, y, chrom=ch)) == 0
+    assert main(["merge", "--out", str(y), "--chroms", "chr1,chr2"]) == 0
+    assert main(["merge-cdna", "--out", str(y)]) == 0       # default order: that of the DNA merge here
+    c = ad.read_h5ad(y / "alleles_cdna.h5ad")
+    d = ad.read_h5ad(y / "alleles_dna.h5ad")
+    cols = ["chrom", "pos", "ref", "alt", "hap_of_alt", "ps"]
+    assert list(d.var["chrom"].unique()) == ["chr1", "chr2"] and d.n_vars == 4
+    pd.testing.assert_frame_equal(c.var[cols], d.var[cols])
+    assert list(c.var_names) == list(d.var_names)
+
+
+def _merge_outputs(out: Path) -> dict:
+    names = ("alleles_cdna.h5ad", "cdna_votes.tsv.gz", "summary_cdna.json")
+    return {n: hashlib.sha256((out / n).read_bytes()).hexdigest() for n in names if (out / n).exists()}
+
+
+def test_merge_cdna_output_order(genome, cdna_bam, cdna_vcf, barcode_map, tmp_path, monkeypatch):
+    """Everything is read and checked before the outputs change; then vote table, h5ad, summary in that order."""
+    import anndata
+    assert main(cdna_args(genome, cdna_bam, cdna_vcf, barcode_map, tmp_path)) == 0
+    assert main(["merge-cdna", "--out", str(tmp_path)]) == 0
+    first = _merge_outputs(tmp_path)
+    assert len(first) == 3
+    # a merge that fails its checks (a vote table with other columns) leaves the earlier outputs untouched
+    pv = tmp_path / "partials_cdna" / "chr2" / "votes.tsv"
+    good = pv.read_text()
+    pv.write_text(good.replace("bin_start", "bin", 1))
+    with pytest.raises(SystemExit, match=r"partial chr2 \(votes.tsv\)"):
+        main(["merge-cdna", "--out", str(tmp_path)])
+    assert _merge_outputs(tmp_path) == first
+    pv.write_text(good)
+    # a merge that dies after its checks (here: writing the h5ad) leaves no h5ad and no summary
+    def boom(self, *a, **k):
+        raise RuntimeError("killed while writing the h5ad")
+    monkeypatch.setattr(anndata.AnnData, "write_h5ad", boom)
+    with pytest.raises(RuntimeError, match="killed"):
+        main(["merge-cdna", "--out", str(tmp_path)])
+    assert not (tmp_path / "alleles_cdna.h5ad").exists() and not (tmp_path / "summary_cdna.json").exists()
+    assert (tmp_path / "cdna_votes.tsv.gz").exists()     # written first
+    assert not list(tmp_path.glob(".tmp.*"))
+    monkeypatch.undo()
+    assert main(["merge-cdna", "--out", str(tmp_path)]) == 0
+    assert _merge_outputs(tmp_path).keys() == first.keys()
+
+
+def test_merge_cdna_unfinished_partial(genome, cdna_bam, cdna_vcf, barcode_map, tmp_path, capsys):
+    for ch in ("chr1", "chr2"):
+        assert main(cdna_args(genome, cdna_bam, cdna_vcf, barcode_map, tmp_path, chrom=ch)) == 0
+    (tmp_path / "partials_cdna" / "chrX").mkdir()        # a failed or still running job: no DONE
+    with pytest.raises(SystemExit, match=r"without DONE.*chrX.*--chroms"):
+        main(["merge-cdna", "--out", str(tmp_path)])
+    assert not (tmp_path / "alleles_cdna.h5ad").exists()
+    capsys.readouterr()
+    assert main(["merge-cdna", "--out", str(tmp_path), "--chroms", "chr1,chr2"]) == 0   # named: chrX is ignored
+    assert "2 chromosomes (chr1, chr2)" in capsys.readouterr().err
+
+
+def test_chrom_order_key():
+    from scphasedcn.cdna import chrom_order_key
+    from scphasedcn.config import MAIN_CHROMS
+    assert sorted(list(reversed(MAIN_CHROMS)) + ["chrUn_x", "chr1_alt"], key=chrom_order_key) == \
+        MAIN_CHROMS + ["chr1_alt", "chrUn_x"]
+    names = ["10", "MT", "GL000220.1", "2", "Y", "X", "1", "22", "KI270728.1"]
+    assert sorted(names, key=chrom_order_key) == ["1", "2", "10", "22", "X", "Y", "MT", "GL000220.1", "KI270728.1"]
+
+
+def test_merge_cdna_default_order_without_chr_prefix(genome, barcode_map, tmp_path, capsys):
+    """Names without `chr`: the default merge order is natural (1, 2, 10), not text order (1, 10, 2)."""
+    chroms = [("1", 100_000), ("10", 100_000), ("2", 100_000)]
+    vcf = write_vcf(tmp_path / "snps.vcf", [(c, 1001, "A", "G", "PASS", ["0|1:1000"]) for c, _ in chroms],
+                    contigs=chroms)
+    bam = write_bam(tmp_path / "cdna.bam", [((f"r{c}", c, 900, "200M"), dict(cb=GEX_A, tags=[("UB", "AAAA")]))
+                                            for c, _ in chroms], chroms=chroms)
+    out = tmp_path / "out"
+    for c, _ in chroms:
+        assert main(cdna_args(genome, bam, vcf, barcode_map, out, chrom=c)) == 0
+    capsys.readouterr()
+    assert main(["merge-cdna", "--out", str(out)]) == 0
+    assert "3 chromosomes (1, 2, 10)" in capsys.readouterr().err
+    assert json.loads((out / "summary_cdna.json").read_text())["chroms"] == ["1", "2", "10"]
+
+
+def test_alleles_cdna_rerun_removes_done_before_scan(genome, cdna_bam, cdna_vcf, barcode_map, tmp_path, monkeypatch):
+    import scphasedcn.cdna as cdna
+    assert main(cdna_args(genome, cdna_bam, cdna_vcf, barcode_map, tmp_path)) == 0
+    done = tmp_path / "partials_cdna" / "chr2" / "DONE"
+    assert done.exists()
+    def killed(*a, **k):
+        raise RuntimeError("killed during the BAM scan")
+    monkeypatch.setattr(cdna, "scan_cdna", killed)
+    with pytest.raises(RuntimeError, match="killed"):
+        main(cdna_args(genome, cdna_bam, cdna_vcf, barcode_map, tmp_path))
+    assert not done.exists()
+
+
+def test_alleles_cdna_no_listed_cell(genome, cdna_vcf, barcode_map, tmp_path, capsys):
+    """Passing reads with both tags but none of a listed cell: an error from MIN_TAGGED_READS_NO_CELL reads on (no
+    DONE), a warning below (DONE written)."""
+    from scphasedcn.cdna import MIN_TAGGED_READS_NO_CELL
+    assert MIN_TAGGED_READS_NO_CELL == 1000
+    for n, fails in ((MIN_TAGGED_READS_NO_CELL - 1, False), (MIN_TAGGED_READS_NO_CELL, True)):
+        specs = [((f"gx{i}", "chr2", 950, "150M"), dict(cb=GEX_X, tags=[("UB", f"U{i}")])) for i in range(n)]
+        bam = write_bam(tmp_path / f"gx{n}.bam", specs)
+        out = tmp_path / f"out{n}"
+        done = out / "partials_cdna" / "chr2" / "DONE"
+        capsys.readouterr()
+        if fails:
+            with pytest.raises(SystemExit, match=f"none of the {n} passing reads .* listed cell"):
+                main(cdna_args(genome, bam, cdna_vcf, barcode_map, out))
+            assert not done.exists()
+            assert "n_unmapped_barcode" in capsys.readouterr().err      # the counters are logged
+        else:
+            assert main(cdna_args(genome, bam, cdna_vcf, barcode_map, out)) == 0
+            assert done.exists()
+            assert "WARNING: no read's CB matched a listed cell" in capsys.readouterr().err
 
 
 def test_merge_cdna_refuses_mixed_inputs(genome, cdna_bam, cdna_vcf, barcode_map, tmp_path):

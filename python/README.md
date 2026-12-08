@@ -80,17 +80,25 @@ pre-release extractor that was removed before 0.1.0; it is read only by the R fu
 (tumour mode) and never changes the DNA outputs of the directory.
 
 ```bash
-for c in $(echo chr{1..22} chrX); do       # one cluster job per chromosome
+for c in $(echo chr{1..22} chrX); do       # the chromosomes with SNPs in the VCF; one cluster job each
   scphasedcn alleles-cdna --bam cdna.genome.dedup.bam --snps het_phased.vcf.gz --phased \
       --barcodes barcodes.tsv.gz --barcode-map barcode_mapping.tsv --umi-tag UB --chrom $c --out results/sample/cdna
 done
 scphasedcn merge-cdna --out results/sample/cdna
 ```
 
-- `--snps`: the same VCF as the DNA extraction (`cdna_support()` refuses a layer whose SNP table differs from that of
-  `alleles_dna.h5ad`). SNPs inside an intron gap (CIGAR `N`) of a spliced read are not observed.
+- The layer must match the DNA layer: every chromosome that has SNPs in the VCF, merged in the order of the DNA
+  layer, and the `--snps`, `--phased` and `--vcf-sample` of the DNA extraction; otherwise its SNP table differs from
+  that of `alleles_dna.h5ad` and `cdna_support()` refuses it. A chromosome without SNPs in the VCF (usually chrY and
+  chrM) adds nothing to the table and need not be run; chrM holds a large share of a cDNA library's reads. SNPs
+  inside an intron gap (CIGAR `N`) of a spliced read are not observed.
+- One cDNA BAM and one cell list per run: a sample of several libraries needs one cDNA layer per library, combined
+  the way its DNA extraction was (there is no command for that here).
 - `--umi-tag` is required (no default: pipelines differ; e.g. `UB` = corrected UMI, `UR` = raw UMI). A chromosome on
   which no passing read with a cell barcode carries the tag stops with an error naming it.
+- A chromosome on which at least 1,000 passing reads carry both tags but none has the barcode of a listed cell stops
+  with an error (no `DONE`; usually a cell list or barcode map of another space or library); with fewer such reads it
+  is a warning.
 - Cell barcodes: the cDNA `CB` is in RNA-barcode space. With `--barcode-map` a read's barcode is translated to its
   ATAC partner when the map lists it, and is looked up as is otherwise; the whitelist may be in either space.
 - UMI collapse: per cell x UMI x SNP the majority allele (ties dropped) gives one count to `alleles_cdna.h5ad`
@@ -98,10 +106,16 @@ scphasedcn merge-cdna --out results/sample/cdna
 - Votes: per cell x UMI x unit one haplotype vote (the majority over the UMI's phased SNP calls in the unit, ties
   dropped), unit = phase set and `--binsize` bin (default 100 kb) of the SNP: `cdna_votes.tsv.gz` (`cell`, `chrom`,
   `ps`, `bin_start`, `nA`, `nB`). The pre-release extractor filed one whole-UMI vote under the phase set of the UMI's
-  first SNP (dropping the UMI when that SNP was unphased); the two rules agree on UMIs within one unit.
+  first SNP and dropped the UMI when that SNP was unphased; the current rule then votes with the UMI's later phased
+  SNPs of the unit. Otherwise the two rules agree on UMIs within one unit.
 - Records kept: primary, not duplicate, not QC-fail, MAPQ >= `--min-mapq` (30); bases at `--min-bq` (10).
-- Output: `partials_cdna/<chrom>/` per chromosome; `merge-cdna` writes `alleles_cdna.h5ad`, `cdna_votes.tsv.gz` and
-  `summary_cdna.json` and refuses partials of different cells or inputs.
+- Output: `partials_cdna/<chrom>/` per chromosome, marked finished by its `DONE` (removed when a rerun starts, written
+  last). `merge-cdna` writes `alleles_cdna.h5ad`, `cdna_votes.tsv.gz` and `summary_cdna.json` and refuses partials of
+  different cells or inputs. Without `--chroms` it merges every partial, in the order chr1-22, X, Y, M, then the
+  others alphabetically (a `chr` prefix optional), and a partial without `DONE` (a failed or still running job) is an
+  error; `--chroms` names the chromosomes to merge, in the order of the DNA layer. It reads and checks every partial
+  before it changes an output, then writes the vote table, the h5ad and the summary in that order: an
+  `alleles_cdna.h5ad` always has the vote table of its own merge next to it, and an interrupted merge leaves no h5ad.
 
 Fragments whose start lies in the blacklist are flagged (`flags` bit 8) and left out of the depth layers (the
 "clean" fragments, `n_clean`), but their SNP observations stay in the allele counts and their `hap` / `ps` in the
@@ -231,7 +245,7 @@ A merge writes the outputs of the layers its partials have and removes those of 
 | `--chrom` | - | the chromosome |
 | `--binsize` | 100000 | bin of the vote unit (phase set x bin) |
 | `--min-mapq`, `--min-bq` | 30, 10 | as `extract` |
-| `--out` | - | output directory (`partials_cdna/<chrom>/`; `merge-cdna --out` the same directory, `--chroms` a comma list, default every finished partial) |
+| `--out` | - | output directory (`partials_cdna/<chrom>/`; `merge-cdna --out` the same directory, `--chroms` a comma list in the order of the DNA layer, default every partial, all finished) |
 
 `index-check`:
 

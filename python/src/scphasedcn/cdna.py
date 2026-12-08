@@ -36,6 +36,9 @@ PARTIAL_FILES = ["alleles.npz", "snps.tsv", "votes.tsv", "cells.txt", "params.js
 # the inputs recorded per partial (DONE) that must agree across the merged partials
 CDNA_INPUTS = ("cells", "bam", "snps", "phased", "vcf_sample", "barcode_map", "cb_tag", "umi_tag", "binsize",
                "min_mapq", "min_bq")
+# alleles-cdna: a chromosome with at least this many passing reads carrying both tags (cell barcode and UMI), none of
+# them of a listed cell, is an error (wrong barcode space or cell list); with fewer it is a warning
+MIN_TAGGED_READS_NO_CELL = 1000
 
 
 def _strip1(x: str) -> str:
@@ -180,15 +183,34 @@ def _read_cells(pdir: Path) -> list[str]:
         return [line.rstrip("\n") for line in fh if line.strip()]
 
 
+_NATURAL = {**{str(i): i for i in range(1, 23)}, "X": 23, "Y": 24, "M": 25, "MT": 25}
+
+
+def chrom_order_key(name: str) -> tuple:
+    """Sort key of the default chromosome order of `merge-cdna`: an optional `chr` prefix ignored, 1..22, X, Y, M / MT,
+    then the other names alphabetically. For chr-prefixed names this is the order of MAIN_CHROMS (that of `run`)."""
+    base = name[3:] if name.startswith("chr") else name
+    rank = _NATURAL.get(base)
+    return (0, rank, name) if rank is not None else (1, 0, name)
+
+
 def merge_cdna(out, chroms: list[str] | None = None, log=None) -> dict:
     """Merge the finished cDNA partials (`<out>/partials_cdna/<chrom>/`, written by `alleles-cdna`) into
     `<out>/alleles_cdna.h5ad` (the layout of alleles_dna.h5ad: X = DP, layers AD, obs = cells, var = SNPs; uns params
-    and format_version), `<out>/cdna_votes.tsv.gz` (columns VOTE_COLUMNS) and `<out>/summary_cdna.json` (written
-    last). `chroms` None: every finished partial, in the order chr1-22, X, Y, M then others; named chromosomes without a
-    finished partial are an error. Partials must share the cell list and the inputs recorded in their DONE
-    (CDNA_INPUTS). The DNA outputs of `out` (summary.json, bins, alleles_dna.h5ad, fragments) are never touched."""
+    and format_version), `<out>/cdna_votes.tsv.gz` (columns VOTE_COLUMNS) and `<out>/summary_cdna.json`.
+
+    `chroms` None: every partial under partials_cdna/, in the order of `chrom_order_key` (chr1-22, X, Y, M, then the
+    others alphabetically); a partial directory without DONE (a failed or still running job) is then an error. Named
+    `chroms` are merged in the order given (it must be that of the DNA layer); each needs a finished partial, other
+    partials are ignored. Partials must share the cell list and the inputs recorded in their DONE (CDNA_INPUTS), and
+    each vote table must have exactly the columns VOTE_COLUMNS.
+
+    Everything is read and checked before any output changes; then the three outputs are removed and written again in
+    the order vote table, h5ad, summary (each through a temporary file). So an `alleles_cdna.h5ad` always has the vote
+    table of the same merge next to it, an interrupted merge leaves no h5ad (and no summary), and a merge that fails
+    its checks leaves the outputs of an earlier merge as they were. The DNA outputs of `out` (summary.json, bins,
+    alleles_dna.h5ad, fragments) are never touched."""
     import anndata as ad
-    from .config import MAIN_CHROMS
     from .merge import _stack_layers, _snps, _uns_safe, _fmt
     from .writers import read_done, write_via_tmp, write_json, FORMAT_VERSION
     t0 = time.time()
@@ -197,9 +219,13 @@ def merge_cdna(out, chroms: list[str] | None = None, log=None) -> dict:
     if not P.is_dir():
         raise SystemExit(f"merge-cdna: no {P} (run `scphasedcn alleles-cdna --out {out}` per chromosome first)")
     if chroms is None:
-        done = [d.name for d in P.iterdir() if d.is_dir() and (d / "DONE").exists()]
-        order = {c: i for i, c in enumerate(MAIN_CHROMS)}
-        chroms = sorted(done, key=lambda c: (order.get(c, len(order)), c))
+        found = sorted((d.name for d in P.iterdir() if d.is_dir()), key=chrom_order_key)
+        unfinished = [c for c in found if not (P / c / "DONE").exists()]
+        if unfinished:
+            raise SystemExit(f"merge-cdna: partials without DONE (a failed or still running alleles-cdna job) for "
+                             f"{', '.join(unfinished)}; rerun alleles-cdna on them, or name the chromosomes to merge "
+                             f"with --chroms (in the order of the DNA layer)")
+        chroms = found
     missing = [c for c in chroms if not (P / c / "DONE").exists()]
     if missing:
         raise SystemExit(f"merge-cdna: no finished partial (partials_cdna/<chrom>/DONE) for {', '.join(missing)}")
@@ -236,20 +262,32 @@ def merge_cdna(out, chroms: list[str] | None = None, log=None) -> dict:
     a = ad.AnnData(X=al["DP"], obs=pd.DataFrame(index=cells), var=snps, layers={"AD": al["AD"]})
     a.uns["params"] = _uns_safe(params)
     a.uns["format_version"] = FORMAT_VERSION
-    (out / "summary_cdna.json").unlink(missing_ok=True)
-    write_via_tmp(out / "alleles_cdna.h5ad", lambda p: a.write_h5ad(p, compression="gzip"))
-    votes = pd.concat([pd.read_csv(d / "votes.tsv", sep="\t", dtype={"cell": str, "chrom": str}) for d in dirs],
-                      ignore_index=True)
-    votes = votes[VOTE_COLUMNS]
-    write_via_tmp(out / "cdna_votes.tsv.gz",
-                  lambda p: votes.to_csv(p, sep="\t", index=False, compression={"method": "gzip", "mtime": 0}))
+    vt = []
+    for d in dirs:
+        try:
+            v = pd.read_csv(d / "votes.tsv", sep="\t", dtype={"cell": str, "chrom": str})
+        except pd.errors.EmptyDataError:
+            v = pd.DataFrame()
+        if list(v.columns) != VOTE_COLUMNS:
+            got = ", ".join(map(str, v.columns)) or "none"
+            raise SystemExit(f"merge-cdna: the vote table of partial {d.name} (votes.tsv) has the columns {got}, not "
+                             f"{', '.join(VOTE_COLUMNS)}; re-extract it with alleles-cdna")
+        vt.append(v)
+    votes = pd.concat(vt, ignore_index=True)
     summary = {"format_version": FORMAT_VERSION, "chroms": chroms, "n_cells": len(cells), "binsize": params.get("binsize"),
                "alleles_cdna": {"n_snps": int(a.n_vars), "n_phased": int((snps["hap_of_alt"] > 0).sum()),
                                 "total_dp": int(al["DP"].sum()), "total_ad": int(al["AD"].sum())},
                "votes": {"n_rows": int(len(votes)), "n_umi_votes": int(votes.nA.sum() + votes.nB.sum()),
                          "n_cells_with_votes": int(votes.cell.nunique())},
-               "params": params, "merge_seconds": round(time.time() - t0, 1)}
+               "params": params}
+    # all read and checked: now the outputs, an h5ad only ever next to the vote table of its own merge
+    for f in ("summary_cdna.json", "alleles_cdna.h5ad", "cdna_votes.tsv.gz"):
+        (out / f).unlink(missing_ok=True)
+    write_via_tmp(out / "cdna_votes.tsv.gz",
+                  lambda p: votes.to_csv(p, sep="\t", index=False, compression={"method": "gzip", "mtime": 0}))
+    write_via_tmp(out / "alleles_cdna.h5ad", lambda p: a.write_h5ad(p, compression="gzip"))
+    summary["merge_seconds"] = round(time.time() - t0, 1)
     write_via_tmp(out / "summary_cdna.json", lambda p: write_json(p, summary))
-    log(f"merge-cdna: {len(chroms)} chromosomes, {a.n_vars} SNPs, DP {summary['alleles_cdna']['total_dp']}, "
-        f"{summary['votes']['n_umi_votes']} UMI votes -> {out}")
+    log(f"merge-cdna: {len(chroms)} chromosomes ({', '.join(chroms)}), {a.n_vars} SNPs, DP "
+        f"{summary['alleles_cdna']['total_dp']}, {summary['votes']['n_umi_votes']} UMI votes -> {out}")
     return summary

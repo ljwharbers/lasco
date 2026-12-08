@@ -209,8 +209,16 @@ if (!is.null(cds)) {
 files = write_scphasedcn(res, out, write_scores = isTRUE(a$write_scores), write_features = isTRUE(a$write_features),
                          session_info = TRUE)
 if (!is.null(cds)) {
-  fwrite(cds$events, file.path(out, "cdna_support.tsv"), sep = "\t")
-  files = c(files, file.path(out, "cdna_support.tsv"))
+  # after write_scphasedcn() (which clears a cdna_support.tsv of an earlier result): written to a temporary name in the
+  # output directory and moved into place, as write_scphasedcn() does; a result without events gives a header-only table
+  f_cds = file.path(out, "cdna_support.tsv")
+  tmp_cds = file.path(out, sprintf(".cdna_support.tsv.tmp-%d", Sys.getpid()))
+  fwrite(cds$events, tmp_cds, sep = "\t")
+  if (!file.rename(tmp_cds, f_cds)) {
+    unlink(tmp_cds)
+    fail("--cdna: could not move cdna_support.tsv into ", out)
+  }
+  files[["cdna_support.tsv"]] = f_cds
 }
 if (nzchar(a$cdna) && is.null(cds)) fail("--cdna: cdna_support() failed (the caller's result is written to ", out, "): ", cdna_err)
 print(scphasedcn_summary(res))

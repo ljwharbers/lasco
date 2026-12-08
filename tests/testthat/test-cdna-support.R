@@ -2,10 +2,15 @@
 # phased SNP per 100 kb unit; clone C1 (30 cells) carries a 100 Mb loss on chr13 (0-100 Mb), clone C0 (30 cells) is
 # the normal clone and the reference pool, clone C2 (10 cells) is neutral. DNA: the C1 cells' reads on the loss are
 # all of haplotype A; everywhere else either haplotype. cDNA votes: one vote per UMI per unit, of the DNA major
-# haplotype with probability `f_event` for the C1 cells on the loss, 0.5 everywhere else.
+# haplotype with probability `f_event` for the C1 cells on the loss, 0.5 everywhere else. Write-time options (the
+# random stream of a seed does not depend on them): `cdna_cells` (indices of the cells kept in the cDNA layer),
+# `cdna_suffix` (appended to the cDNA cell ids), `cdna_count_cells` (indices of the cells whose cDNA counts and votes are
+# kept; the others stay in the layer with no count), `cdna_snp_rows` (function of the SNP table giving the rows of the
+# cDNA layer's SNP table, in order).
 
 sim_cdna_case = function(dir, f_event = 0.8, seed = 1, vote_rate = 0.06, dna_rate = 0.3, shuffle = FALSE,
-                         drop_snp = FALSE, cdna_votes = TRUE, f_dna_event = 1) {
+                         drop_snp = FALSE, cdna_votes = TRUE, f_dna_event = 1, cdna_cells = NULL, cdna_suffix = "",
+                         cdna_count_cells = NULL, cdna_snp_rows = NULL) {
   set.seed(seed)
   chroms = paste0("chr", 1:13)
   L = 150e6; span = 1e5
@@ -39,9 +44,20 @@ sim_cdna_case = function(dir, f_event = 0.8, seed = 1, vote_rate = 0.06, dna_rat
   dir.create(ddir, recursive = TRUE, showWarnings = FALSE); dir.create(cdir, recursive = TRUE, showWarnings = FALSE)
   write_alleles_h5ad(list(DP = dna$DP[, ord], AD = dna$AD[, ord], snps = snps), cells[ord, .(cell)], file.path(ddir, "alleles_dna.h5ad"))
   ksnp = if (drop_snp) seq_len(n)[-5] else seq_len(n)
-  write_alleles_h5ad(list(DP = cd$DP[ksnp, ord], AD = cd$AD[ksnp, ord], snps = snps[ksnp]), cells[ord, .(cell)],
-                     file.path(cdir, "alleles_cdna.h5ad"))
-  if (cdna_votes) fwrite(votes[sample.int(nrow(votes))], file.path(cdir, "cdna_votes.tsv.gz"), sep = "\t")
+  if (!is.null(cdna_snp_rows)) ksnp = cdna_snp_rows(snps)
+  cord = if (is.null(cdna_cells)) ord else ord[ord %in% cdna_cells]
+  if (!is.null(cdna_count_cells)) {
+    z = setdiff(seq_len(nrow(cells)), cdna_count_cells)
+    cd$DP[, z] = 0; cd$AD[, z] = 0
+    cd = lapply(cd, Matrix::drop0)
+  }
+  write_alleles_h5ad(list(DP = cd$DP[ksnp, cord], AD = cd$AD[ksnp, cord], snps = snps[ksnp]),
+                     data.table(cell = paste0(cells$cell[cord], cdna_suffix)), file.path(cdir, "alleles_cdna.h5ad"))
+  votes = votes[sample.int(nrow(votes))]
+  if (!is.null(cdna_cells)) votes = votes[cell %in% cells$cell[cdna_cells]]
+  if (!is.null(cdna_count_cells)) votes = votes[cell %in% cells$cell[cdna_count_cells]]
+  votes[, cell := paste0(cell, cdna_suffix)]
+  if (cdna_votes) fwrite(votes, file.path(cdir, "cdna_votes.tsv.gz"), sep = "\t")
   segs = rbindlist(lapply(c("C0", "C1", "C2"), function(k) {
     s = data.table(clone = k, chrom = chroms, start = 0, end = L, state = "1:1", label = "neutral", confident = TRUE)
     if (k == "C1") s = rbind(s[chrom != "chr13"],
@@ -79,8 +95,9 @@ test_that("cdna_support: a planted cDNA shift on a long loss is supported via th
   expect_false(e$provisional)
   # realised false-support rate per size class, with its tile count; classes under 100 tiles not established
   nr = r$null_rates
-  expect_equal(nr$null_size, c(10e6, 20e6, 50e6))
-  expect_equal(nr$established, c(TRUE, FALSE, FALSE))
+  expect_equal(nr$null_size, c(5e6, 10e6, 20e6, 50e6))
+  expect_equal(nr$n_tiles, c(360L, 180L, 84L, 36L))
+  expect_equal(nr$established, c(TRUE, TRUE, FALSE, FALSE))
   expect_true(all(nr$rate_all <= 0.15))
   # with min_null 30 the 50 Mb class (36 tiles off chr13) is used
   r2 = cdna_support(s$result, s$dir, s$cdna, min_null = 30, verbose = FALSE)
@@ -177,6 +194,176 @@ test_that("cdna_support: a CN-LOH event is provisional", {
   r = cdna_support(s$result, s$dir, s$cdna, verbose = FALSE)
   expect_true(r$events$provisional)
   expect_equal(r$events$outcome, "supported")
+})
+
+test_that("cdna_support: the null territory needs only the event's carriers and comparison balanced", {
+  d = file.path(tempfile("cdna"), "t"); on.exit(unlink(dirname(d), recursive = TRUE))
+  s = sim_cdna_case(d, f_event = 0.8)
+  # no stretch is neutral in every clone: C2 carries a 2:1 gain on chr1-12, the comparison clone C0 is 2:2 (balanced,
+  # labelled gain) on chr1-6 and chr13. The old territory (every clone neutral) is empty; the C1 event's territory (C1
+  # and C0 balanced) is chr1-12 and chr13 100-150 Mb
+  sg = copy(s$result$segments)
+  sg[clone == "C2" & chrom != "chr13", `:=`(state = "2:1", label = "gain")]
+  sg[clone == "C0" & chrom %in% paste0("chr", c(1:6, 13)), `:=`(state = "2:2", label = "gain")]
+  s$result$segments = sg
+  # on every chromosome some clone has no neutral segment
+  nn = sg[, .(n_neutral = sum(label == "neutral")), by = .(chrom, clone)]
+  expect_true(all(nn[, .(some_clone_without = any(n_neutral == 0)), by = chrom]$some_clone_without))
+  r = cdna_support(s$result, s$dir, s$cdna, verbose = FALSE)
+  e = r$events[clones == "C1"]
+  expect_equal(nrow(e), 1L)
+  expect_equal(e$comparison, "reference pool")
+  expect_equal(e$null_size, 10e6)
+  expect_equal(e$null_n, 180L)
+  expect_equal(e$outcome, "supported")
+  # the C2 gains: territory of C2 and C0 is chr13 only (15 tiles of 10 Mb, 30 of 5 Mb off the event): no power
+  e2 = r$events[clones == "C2"]
+  expect_equal(nrow(e2), 12L)
+  expect_true(all(e2$reason == "null too small"))
+  # n_tiles: the largest tile count of one event; rates only over events with a tile scored off its chromosome
+  expect_equal(r$null_rates[null_size == 10e6]$n_tiles, 180L)
+  expect_true(all(is.finite(r$null_rates$rate_all)))
+})
+
+test_that("cdna_support: the 5 Mb class is used when the larger classes have fewer than min_null tiles", {
+  d = file.path(tempfile("cdna"), "t5"); on.exit(unlink(dirname(d), recursive = TRUE))
+  s = sim_cdna_case(d, f_event = 0.8)
+  # C0 has no segments on chr7-12: genome a clone's segments do not cover is not territory. Off chr13: chr1-6, so
+  # 50 / 20 / 10 Mb tiles 18 / 42 / 90 (< 100), 5 Mb 180
+  s$result$segments = s$result$segments[!(clone == "C0" & chrom %in% paste0("chr", 7:12))]
+  r = cdna_support(s$result, s$dir, s$cdna, verbose = FALSE)
+  e = r$events
+  expect_equal(e$null_size, 5e6)
+  expect_equal(e$null_n, 180L)
+  expect_equal(e$outcome, "supported")
+  expect_equal(r$null_rates$n_tiles, c(180L, 90L, 42L, 18L))
+})
+
+test_that("cdna_support: a reference-pool cell of a clone imbalanced over the event is not a comparison cell", {
+  d = file.path(tempfile("cdna"), "rp"); on.exit(unlink(dirname(d), recursive = TRUE))
+  s = sim_cdna_case(d, f_event = 0.8)
+  s$result$assignments = copy(s$result$assignments)[clone == "C2", ref_pool := TRUE]
+  # C2 balanced over the event: its 10 reference-pool cells join the 30 of C0
+  r = cdna_support(s$result, s$dir, s$cdna, verbose = FALSE)
+  expect_equal(r$events$n_comparison, 40L)
+  # C2 with a 5 Mb loss inside the event (too short to be an event itself): imbalanced over the event, left out
+  s$result$segments = rbind(s$result$segments[!(clone == "C2" & chrom == "chr13")],
+                            data.table(clone = "C2", chrom = "chr13", start = c(0, 5e6), end = c(5e6, 150e6),
+                                       state = c("1:0", "1:1"), label = c("loss", "neutral"), confident = TRUE))
+  r = cdna_support(s$result, s$dir, s$cdna, verbose = FALSE)
+  expect_equal(nrow(r$events), 1L)
+  expect_equal(r$events$comparison, "reference pool")
+  expect_equal(r$events$n_comparison, 30L)
+})
+
+test_that("cdna_support: an event without comparison cells is no power, 'no comparison cells'", {
+  d = file.path(tempfile("cdna"), "nc"); on.exit(unlink(dirname(d), recursive = TRUE))
+  s = sim_cdna_case(d, f_event = 0.8)
+  # only the carriers are usable cells
+  s$result$assignments = copy(s$result$assignments)[clone != "C1", confident := FALSE]
+  r = cdna_support(s$result, s$dir, s$cdna, verbose = FALSE)
+  e = r$events
+  expect_equal(e$n_comparison, 0L)
+  expect_equal(e$outcome, "no power")
+  expect_equal(e$reason, "no comparison cells")
+  expect_true(is.na(e$p))
+})
+
+test_that("cdna_support: thin DNA of a small clone without allelic signal is no power, not 'not supported'", {
+  d = file.path(tempfile("cdna"), "thin"); on.exit(unlink(dirname(d), recursive = TRUE))
+  # no DNA or cDNA imbalance; 8 carriers (4 per half) with ~0.14 DNA reads per cell and unit
+  s = sim_cdna_case(d, f_event = 0.5, seed = 7, vote_rate = 0.3, dna_rate = 0.15, f_dna_event = 0.5)
+  s$result$assignments = copy(s$result$assignments)[clone == "C1" & !(cell %in% sprintf("cell%03d", 1:8)), confident := FALSE]
+  expect_equal(sort(unique(cell_half(sprintf("cell%03d", 1:8)))), 1:2)
+  r = cdna_support(s$result, s$dir, s$cdna, verbose = FALSE)
+  e = r$events
+  expect_equal(e$n_carriers, 8L)
+  expect_gte(e$n_umi, 50)
+  expect_gt(e$p, 0.05)
+  # the DNA fraction on units its own DNA oriented is inflated (sized: 0.93); the cross-fitted one is not (0.50)
+  expect_gt(e$f_dna_carriers, 0.8)
+  expect_true(is.finite(e$f_dna_crossfit))
+  expect_lt(abs(e$f_dna_crossfit - 0.5), 0.06)
+  # the old rule (f_dna_carriers - 0.5 = 0.43 against min_shift 0.12) would have said "not supported"
+  expect_gt(e$f_dna_carriers - 0.5, e$min_shift)
+  expect_lt(e$expected_shift, e$min_shift)
+  expect_equal(e$outcome, "no power")
+  expect_equal(e$reason, "expected shift below the detectable shift")
+})
+
+test_that("cdna_support: the cross-fitted DNA fraction tracks a planted DNA fraction; the planted shift is supported", {
+  d = file.path(tempfile("cdna"), "pl"); on.exit(unlink(dirname(d), recursive = TRUE))
+  # DNA of the carriers 0.8 of haplotype A on the loss, deep enough (~9.5 reads per half and unit) for each half to
+  # orient the other almost always; cDNA 0.8
+  s = sim_cdna_case(d, f_event = 0.8, seed = 9, dna_rate = 1, f_dna_event = 0.8)
+  r = cdna_support(s$result, s$dir, s$cdna, verbose = FALSE)
+  e = r$events
+  expect_lt(abs(e$f_dna_crossfit - 0.8), 0.03)
+  expect_equal(e$expected_shift, e$f_dna_crossfit - 0.5)
+  expect_gt(e$expected_shift, e$min_shift)
+  expect_equal(e$outcome, "supported")
+  # f_dna_carriers stays the fraction on units oriented by all carriers' DNA
+  expect_lt(abs(e$f_dna_carriers - 0.8), 0.03)
+})
+
+test_that("cdna_support: cell ids that differ between the layers, and a layer without counts, stop clearly", {
+  base = tempfile("cdna"); on.exit(unlink(base, recursive = TRUE))
+  # cDNA cell ids with a suffix: no cell of the DNA layer is in the cDNA layer (checked before the caller runs too)
+  s = sim_cdna_case(file.path(base, "g1"), vote_rate = 0.01, cdna_suffix = "-1")
+  expect_error(cdna_check_inputs(s$dir, s$cdna), "no cell of .*alleles_dna.h5ad.* is among the cells of the cDNA allele layer")
+  expect_error(cdna_support(s$result, s$dir, s$cdna, verbose = FALSE), "cell ids of the two files differ")
+  # the layers share cells, but no usable cell of the result is in the cDNA layer
+  s = sim_cdna_case(file.path(base, "g2"), vote_rate = 0.01, cdna_cells = 1:30)
+  s$result$assignments = copy(s$result$assignments)[clone == "C1", confident := FALSE]
+  expect_error(cdna_check_inputs(s$dir, s$cdna), NA)
+  expect_error(cdna_support(s$result, s$dir, s$cdna, verbose = FALSE), "no usable cell of the result .* is among the cells of the cDNA")
+  # every cell in the layer, no count at all (as after a wrong barcode map): votes (header only) and h5ad fallback
+  s = sim_cdna_case(file.path(base, "g3"), vote_rate = 0.01, cdna_count_cells = integer(0))
+  expect_error(cdna_check_inputs(s$dir, s$cdna), NA)
+  expect_error(cdna_support(s$result, s$dir, s$cdna, verbose = FALSE), "holds no cDNA count of the 70 usable cells.*barcode map")
+  unlink(file.path(dirname(s$cdna), "cdna_votes.tsv.gz"))
+  expect_error(cdna_support(s$result, s$dir, s$cdna, verbose = FALSE), "holds no cDNA count.*SNP-level.*barcode map")
+})
+
+test_that("cdna_support: a SNP-table mismatch names the chromosomes missing or the order that differs", {
+  base = tempfile("cdna"); on.exit(unlink(base, recursive = TRUE))
+  s = sim_cdna_case(file.path(base, "m1"), vote_rate = 0.001, cdna_snp_rows = function(x) which(x$chrom != "chr13"))
+  expect_error(cdna_check_inputs(s$dir, s$cdna), "SNP tables .* differ .*missing from the cDNA layer: chr13$")
+  swap = function(x) { i = seq_len(nrow(x)); c(i[x$chrom == "chr2"], i[x$chrom == "chr1"], i[!(x$chrom %in% c("chr1", "chr2"))]) }
+  s = sim_cdna_case(file.path(base, "m2"), vote_rate = 0.001, cdna_snp_rows = swap)
+  expect_error(cdna_check_inputs(s$dir, s$cdna), "same chromosomes in another order \\(DNA: chr1, chr2, chr3, .*cDNA: chr2, chr1, chr3")
+  s = sim_cdna_case(file.path(base, "m3"), vote_rate = 0.001, drop_snp = TRUE)
+  expect_error(cdna_check_inputs(s$dir, s$cdna), "same order but different SNPs.*--vcf-sample")
+})
+
+test_that("cdna_support: a result without events has the full events schema", {
+  d = file.path(tempfile("cdna"), "z"); on.exit(unlink(dirname(d), recursive = TRUE))
+  s = sim_cdna_case(d, f_event = 0.8)
+  r1 = cdna_support(s$result, s$dir, s$cdna, verbose = FALSE)
+  r0 = cdna_support(s$result, s$dir, s$cdna, min_size = 1e9, verbose = FALSE)
+  expect_equal(nrow(r0$events), 0L)
+  expect_identical(names(r0$events), names(r1$events))
+  expect_identical(lapply(r0$events, class), lapply(r1$events, class))
+  expect_equal(nrow(r0$null_rates), 0L)
+  # what call_scn.R --cdna writes: a header-only table
+  f = file.path(dirname(d), "cdna_support.tsv")
+  fwrite(r0$events, f, sep = "\t")
+  expect_identical(readLines(f), paste(names(r1$events), collapse = "\t"))
+  expect_output(print(r0), "0 events")
+})
+
+test_that("write_scphasedcn: a rewrite of the result clears cdna_support.tsv of the earlier one", {
+  expect_true("cdna_support.tsv" %in% scphasedcn_output_files())
+  rg = fake_regions(tiles = c("20Mb" = 2e7))
+  ff = fake_features(100, rg, seed = 10)
+  fe = list(long = ff, regions = rg, cells = unique(ff[, .(cell, stratum, n_frag)]))
+  res = call_scn(tempdir(), "normal", features = fe, embedding = FALSE, verbose = FALSE, caller_args = list(n_draws = 500))
+  out = tempfile("cdna_write"); on.exit(unlink(out, recursive = TRUE))
+  write_scphasedcn(res, out)
+  writeLines("old", file.path(out, "cdna_support.tsv"))
+  files = write_scphasedcn(res, out)
+  expect_false(file.exists(file.path(out, "cdna_support.tsv")))
+  expect_false("cdna_support.tsv" %in% basename(files))
 })
 
 test_that("call_scn.R --cdna: needs tumour mode and an existing file, and fails before any work", {

@@ -12,7 +12,7 @@ cdna_support(
   alpha = 0.05,
   min_umi = 50,
   min_null = 100,
-  null_sizes = c(1e+07, 2e+07, 5e+07),
+  null_sizes = c(5e+06, 1e+07, 2e+07, 5e+07),
   power = 0.8,
   span = 1e+05,
   orient_exclude_carriers = FALSE,
@@ -35,7 +35,7 @@ is read from the same directory when present)}
 
 \item{min_null}{fewest usable null tiles off the event's chromosome for a size class}
 
-\item{null_sizes}{tile size classes of the null (bp)}
+\item{null_sizes}{tile size classes of the null (bp; default 5, 10, 20 and 50 Mb)}
 
 \item{power}{power of \code{min_shift}}
 
@@ -46,11 +46,13 @@ is read from the same directory when present)}
 \item{verbose}{log progress}
 }
 \value{
-list of class \code{cdna_support}: \code{events} (one row per event: coordinates, \code{state}, \code{label}, \code{clones},
-\code{comparison}, \code{provisional}, \code{n_carriers}, \code{n_carriers_cdna}, \code{n_comparison}, \code{n_comparison_cdna}, \code{n_units},
-\code{n_umi}, \code{n_umi_comparison}, \code{f_cdna_carriers}, \code{f_cdna_comparison}, \code{stat}, \code{f_dna_carriers}, \code{expected_shift},
-\code{null_size}, \code{null_n}, \code{p_min}, \code{null_q95}, \code{min_shift}, \code{p}, \code{support}, \code{outcome}, \code{reason}, \code{null_false}),
-\code{null_rates} (per size class), \code{tiles} (the null tiles of every event), \code{notes}, \code{params}
+list of class \code{cdna_support}: \code{events} (one row per event: \code{event}, \code{chrom}, \code{start}, \code{end}, \code{size_mb},
+\code{state}, \code{label}, \code{clones}, \code{confident}, \code{comparison}, \code{provisional}, \code{n_carriers}, \code{n_carriers_cdna},
+\code{n_comparison}, \code{n_comparison_cdna}, \code{n_units}, \code{n_umi}, \code{n_umi_comparison}, \code{f_cdna_carriers},
+\code{f_cdna_comparison}, \code{stat}, \code{f_dna_carriers}, \code{f_dna_crossfit}, \code{expected_shift}, \code{null_size}, \code{null_n}, \code{p_min},
+\code{null_q95}, \code{min_shift}, \code{p}, \code{support}, \code{outcome}, \code{reason}, \code{null_false}; a result without events gives the same
+columns and types with no row), \code{null_rates} (per size class: \code{n_events_tested}, \code{rate_tested}, \code{n_events},
+\code{rate_all}, \code{n_tiles}, \code{n_tile_tests}, \code{established}), \code{tiles} (the null tiles of every event), \code{notes}, \code{params}
 }
 \description{
 Tests every clone-level allelic event of a tumour-mode \code{\link[=call_scn]{call_scn()}} result in the cDNA alleles of the same nuclei
@@ -62,7 +64,9 @@ extraction).
 CN-LOH, allele-specific gains) on the autosomes, at least \code{min_size} long. Segments with the same coordinates and
 state in several clones form one event. Carriers: the confident, non-doublet, non-multiplet cells of the clone(s)
 carrying the segment. Comparison: the result's reference pool; without one, the cells of the normal clone(s); without
-those, the cells of the clones whose segments over the event are all balanced.
+those, the cells of the other clones. In every branch only cells of clones balanced over the event are taken (the
+clone has a segment overlapping the event and all its overlapping segments have \code{nA == nB}), so a reference-pool cell
+of a clone that carries an imbalance on the event is not a comparison cell.
 
 \strong{Statistic.} Units are phase sets capped at \code{span} bp (the phase set and the \code{span} bin of the SNP; long-range
 phase is never used). Each unit is oriented to the carriers' DNA major haplotype (their pseudobulk of
@@ -77,27 +81,42 @@ monoallelic locus expressed in the comparison cells (e.g. an immunoglobulin locu
 comparison fraction of one segment.
 
 \strong{Null.} The same statistic, same carriers, comparison and orientation rule, on non-overlapping tiles of fixed size
-classes (\code{null_sizes}, default 10, 20 and 50 Mb) laid on the genome where every clone of the result is neutral (so
-carriers and comparison cells are DNA-balanced there and no tile overlaps a clone event), off the event's chromosome
-(leave-one-chromosome-out). An event is tested against the largest class not longer than the event that has at least
-\code{min_null} usable tiles (a carrier and a comparison UMI in the tile), else the next smaller class. A null of tiles
-shorter than the event is wider than the event's own sampling spread, so this is conservative; it avoids the trap of
-same-length tiles, too few for a long event for its empirical p to reach \code{alpha}. Empirical p = (1 + tiles at or above
-the event) / (1 + tiles); \code{p_min} is the smallest attainable. Label permutation is not used (it is anti-conservative
-here: carriers and comparison cells differ in expression state genome-wide).
+classes (\code{null_sizes}, default 5, 10, 20 and 50 Mb) laid on the event's null territory: the autosomal genome where
+every clone of the event's carriers and every clone of its comparison cells is allele-balanced (all of that clone's
+segments there have \code{nA == nB}, whatever the copy number: 1:1, 2:2, 3:3 ...; genome a clone's segments do not cover
+is not territory; other clones of the result do not matter), off the event's chromosome (leave-one-chromosome-out).
+Tiles start at the start of each stretch of territory. An event is tested against the largest class not longer than
+the event that has at least \code{min_null} usable tiles (a carrier and a comparison UMI in the tile), else the next
+smaller class. A null of tiles shorter than the event is wider than the event's own sampling spread, so this is
+conservative; it avoids the trap of same-length tiles, too few for a long event for its empirical p to reach \code{alpha}.
+Empirical p = (1 + tiles at or above the event) / (1 + tiles); \code{p_min} is the smallest attainable. Label permutation
+is not used (it is anti-conservative here: carriers and comparison cells differ in expression state genome-wide).
 
-\strong{Outcomes} (\code{outcome}, with \code{reason}): \code{"no power"} when the 10 Mb class has fewer than \code{min_null} usable tiles
-("null too small"), the carriers have fewer than \code{min_umi} informative UMIs on the event, or the comparison cells
-none; else \code{"supported"} when \code{p <= alpha}; else \code{"no power"} when the shift expected from the DNA
-(\code{expected_shift}, the carriers' DNA haplotype fraction on the oriented units minus 0.5: cDNA tracks the DNA fraction)
-is smaller than the smallest shift the event's null detects with probability \code{power} (\code{min_shift}); else
-\code{"not supported"}. \code{min_shift} is an upper bound of the power: real cDNA shifts are attenuated (more for gains than
-for losses) and the DNA fraction is measured on units oriented by the same DNA.
+\strong{Inputs refused.} The SNP tables of the two layers differ (the message says whether chromosomes are missing, in
+another order, or the SNPs differ); no cell id of \code{alleles_dna.h5ad} is in the cDNA layer, or no usable cell of the
+result is; the usable cells have no cDNA count at all (as after a wrong barcode map or tag at extraction).
+
+\strong{Expected shift.} cDNA tracks the DNA haplotype fraction, so the shift expected from the DNA is the carriers' DNA
+fraction of the major haplotype minus 0.5, cross-fitted: the carriers are split in the two fixed halves (by cell
+barcode); over the event's units, each half's DNA counts of the haplotype that the \emph{other} half's DNA calls major are
+pooled over the two halves and divided by the pooled DNA counts (units where the other half is tied are left out):
+\code{f_dna_crossfit} (\code{NA} when a half has no carrier or no count), \code{expected_shift = f_dna_crossfit - 0.5} (it can be
+negative). \code{f_dna_carriers} is the same fraction on units oriented by the same DNA: inflated for small clones and thin
+DNA (with one read per unit it is 1), so it is reported but not used.
+
+\strong{Outcomes} (\code{outcome}, with \code{reason}): \code{"no power"} when the event has no comparison cells ("no comparison cells"),
+no class has \code{min_null} usable tiles ("null too small"), the carriers have fewer than \code{min_umi} informative UMIs on
+the event, or the comparison cells none there; else \code{"supported"} when \code{p <= alpha}; else \code{"no power"} when \code{expected_shift}
+is not finite or smaller than the smallest shift the event's null detects with probability \code{power} (\code{min_shift});
+else \code{"not supported"}. \code{min_shift} is an upper bound of the power: real cDNA shifts are attenuated (more for gains
+than for losses); the cross-fit orients with half the carriers, so \code{expected_shift} errs low, towards \code{"no power"}.
 
 \strong{Realised null rate.} Per size class, each usable tile of each event's null is scored against the tiles of the
 other chromosomes; \code{null_rates} gives the share with p <= alpha (mean over the events tested with the class, and over
-all events long enough for it), with the number of tiles; a class with fewer than 100 tiles behind its rate is
-flagged \code{established = FALSE}.
+all events long enough for it). A tile with fewer than 1 / \code{alpha} - 1 tiles on the other chromosomes is not scored
+(its p could not reach \code{alpha}); \code{n_tile_tests} counts the scored ones. \code{n_tiles} is the largest number of usable tiles any single event has in the class
+(events have their own tile grids, which overlap, so their union is not a count of independent tiles); a class with
+\code{n_tiles} below 100 is flagged \code{established = FALSE}.
 
 What it does not do: no expression dosage, no normal mode (per-cell support is not validated), clone level only.
 CN-LOH events are flagged \code{provisional}. Calibration was shown on one tumour with a cDNA allele layer.

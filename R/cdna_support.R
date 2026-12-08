@@ -2,7 +2,8 @@
 # What: cDNA allelic support of the clone-level events of a tumour-mode result: the carriers' cDNA haplotype fraction on
 #       the event's orientation units (phase set capped at `span`, oriented to the carriers' DNA major haplotype),
 #       minus the comparison cells' fraction on the same oriented units, against a null of the same statistic on
-#       fixed-size tiles of genome where every clone is DNA-balanced (leave-one-chromosome-out).
+#       fixed-size tiles of genome where the event's carriers and comparison cells are allele-balanced
+#       (leave-one-chromosome-out).
 # Why: SPLONGGET gives long-read cDNA of the same nuclei; allele-specific expression tracks the DNA haplotype fraction,
 #      so the cDNA alleles are a second, molecule-independent check of the allelic clone events.
 # Inputs: a tumour-mode call_scn() result, the DNA extraction directory (alleles_dna.h5ad) and the cDNA allele layer
@@ -19,7 +20,9 @@
 #' CN-LOH, allele-specific gains) on the autosomes, at least `min_size` long. Segments with the same coordinates and
 #' state in several clones form one event. Carriers: the confident, non-doublet, non-multiplet cells of the clone(s)
 #' carrying the segment. Comparison: the result's reference pool; without one, the cells of the normal clone(s); without
-#' those, the cells of the clones whose segments over the event are all balanced.
+#' those, the cells of the other clones. In every branch only cells of clones balanced over the event are taken (the
+#' clone has a segment overlapping the event and all its overlapping segments have `nA == nB`), so a reference-pool cell
+#' of a clone that carries an imbalance on the event is not a comparison cell.
 #'
 #' **Statistic.** Units are phase sets capped at `span` bp (the phase set and the `span` bin of the SNP; long-range
 #' phase is never used). Each unit is oriented to the carriers' DNA major haplotype (their pseudobulk of
@@ -34,27 +37,42 @@
 #' comparison fraction of one segment.
 #'
 #' **Null.** The same statistic, same carriers, comparison and orientation rule, on non-overlapping tiles of fixed size
-#' classes (`null_sizes`, default 10, 20 and 50 Mb) laid on the genome where every clone of the result is neutral (so
-#' carriers and comparison cells are DNA-balanced there and no tile overlaps a clone event), off the event's chromosome
-#' (leave-one-chromosome-out). An event is tested against the largest class not longer than the event that has at least
-#' `min_null` usable tiles (a carrier and a comparison UMI in the tile), else the next smaller class. A null of tiles
-#' shorter than the event is wider than the event's own sampling spread, so this is conservative; it avoids the trap of
-#' same-length tiles, too few for a long event for its empirical p to reach `alpha`. Empirical p = (1 + tiles at or above
-#' the event) / (1 + tiles); `p_min` is the smallest attainable. Label permutation is not used (it is anti-conservative
-#' here: carriers and comparison cells differ in expression state genome-wide).
+#' classes (`null_sizes`, default 5, 10, 20 and 50 Mb) laid on the event's null territory: the autosomal genome where
+#' every clone of the event's carriers and every clone of its comparison cells is allele-balanced (all of that clone's
+#' segments there have `nA == nB`, whatever the copy number: 1:1, 2:2, 3:3 ...; genome a clone's segments do not cover
+#' is not territory; other clones of the result do not matter), off the event's chromosome (leave-one-chromosome-out).
+#' Tiles start at the start of each stretch of territory. An event is tested against the largest class not longer than
+#' the event that has at least `min_null` usable tiles (a carrier and a comparison UMI in the tile), else the next
+#' smaller class. A null of tiles shorter than the event is wider than the event's own sampling spread, so this is
+#' conservative; it avoids the trap of same-length tiles, too few for a long event for its empirical p to reach `alpha`.
+#' Empirical p = (1 + tiles at or above the event) / (1 + tiles); `p_min` is the smallest attainable. Label permutation
+#' is not used (it is anti-conservative here: carriers and comparison cells differ in expression state genome-wide).
 #'
-#' **Outcomes** (`outcome`, with `reason`): `"no power"` when the 10 Mb class has fewer than `min_null` usable tiles
-#' ("null too small"), the carriers have fewer than `min_umi` informative UMIs on the event, or the comparison cells
-#' none; else `"supported"` when `p <= alpha`; else `"no power"` when the shift expected from the DNA
-#' (`expected_shift`, the carriers' DNA haplotype fraction on the oriented units minus 0.5: cDNA tracks the DNA fraction)
-#' is smaller than the smallest shift the event's null detects with probability `power` (`min_shift`); else
-#' `"not supported"`. `min_shift` is an upper bound of the power: real cDNA shifts are attenuated (more for gains than
-#' for losses) and the DNA fraction is measured on units oriented by the same DNA.
+#' **Inputs refused.** The SNP tables of the two layers differ (the message says whether chromosomes are missing, in
+#' another order, or the SNPs differ); no cell id of `alleles_dna.h5ad` is in the cDNA layer, or no usable cell of the
+#' result is; the usable cells have no cDNA count at all (as after a wrong barcode map or tag at extraction).
+#'
+#' **Expected shift.** cDNA tracks the DNA haplotype fraction, so the shift expected from the DNA is the carriers' DNA
+#' fraction of the major haplotype minus 0.5, cross-fitted: the carriers are split in the two fixed halves (by cell
+#' barcode); over the event's units, each half's DNA counts of the haplotype that the *other* half's DNA calls major are
+#' pooled over the two halves and divided by the pooled DNA counts (units where the other half is tied are left out):
+#' `f_dna_crossfit` (`NA` when a half has no carrier or no count), `expected_shift = f_dna_crossfit - 0.5` (it can be
+#' negative). `f_dna_carriers` is the same fraction on units oriented by the same DNA: inflated for small clones and thin
+#' DNA (with one read per unit it is 1), so it is reported but not used.
+#'
+#' **Outcomes** (`outcome`, with `reason`): `"no power"` when the event has no comparison cells ("no comparison cells"),
+#' no class has `min_null` usable tiles ("null too small"), the carriers have fewer than `min_umi` informative UMIs on
+#' the event, or the comparison cells none there; else `"supported"` when `p <= alpha`; else `"no power"` when `expected_shift`
+#' is not finite or smaller than the smallest shift the event's null detects with probability `power` (`min_shift`);
+#' else `"not supported"`. `min_shift` is an upper bound of the power: real cDNA shifts are attenuated (more for gains
+#' than for losses); the cross-fit orients with half the carriers, so `expected_shift` errs low, towards `"no power"`.
 #'
 #' **Realised null rate.** Per size class, each usable tile of each event's null is scored against the tiles of the
 #' other chromosomes; `null_rates` gives the share with p <= alpha (mean over the events tested with the class, and over
-#' all events long enough for it), with the number of tiles; a class with fewer than 100 tiles behind its rate is
-#' flagged `established = FALSE`.
+#' all events long enough for it). A tile with fewer than 1 / `alpha` - 1 tiles on the other chromosomes is not scored
+#' (its p could not reach `alpha`); `n_tile_tests` counts the scored ones. `n_tiles` is the largest number of usable tiles any single event has in the class
+#' (events have their own tile grids, which overlap, so their union is not a count of independent tiles); a class with
+#' `n_tiles` below 100 is flagged `established = FALSE`.
 #'
 #' What it does not do: no expression dosage, no normal mode (per-cell support is not validated), clone level only.
 #' CN-LOH events are flagged `provisional`. Calibration was shown on one tumour with a cDNA allele layer.
@@ -66,19 +84,21 @@
 #' @param alpha support level of the empirical p
 #' @param min_umi fewest carrier UMIs on the event's oriented units for a test
 #' @param min_null fewest usable null tiles off the event's chromosome for a size class
-#' @param null_sizes tile size classes of the null (bp)
+#' @param null_sizes tile size classes of the null (bp; default 5, 10, 20 and 50 Mb)
 #' @param power power of `min_shift`
 #' @param span unit cap (bp); must equal the bin size of the vote table
 #' @param orient_exclude_carriers orient each carrier half's cDNA by the other half's DNA
 #' @param verbose log progress
-#' @return list of class `cdna_support`: `events` (one row per event: coordinates, `state`, `label`, `clones`,
-#'   `comparison`, `provisional`, `n_carriers`, `n_carriers_cdna`, `n_comparison`, `n_comparison_cdna`, `n_units`,
-#'   `n_umi`, `n_umi_comparison`, `f_cdna_carriers`, `f_cdna_comparison`, `stat`, `f_dna_carriers`, `expected_shift`,
-#'   `null_size`, `null_n`, `p_min`, `null_q95`, `min_shift`, `p`, `support`, `outcome`, `reason`, `null_false`),
-#'   `null_rates` (per size class), `tiles` (the null tiles of every event), `notes`, `params`
+#' @return list of class `cdna_support`: `events` (one row per event: `event`, `chrom`, `start`, `end`, `size_mb`,
+#'   `state`, `label`, `clones`, `confident`, `comparison`, `provisional`, `n_carriers`, `n_carriers_cdna`,
+#'   `n_comparison`, `n_comparison_cdna`, `n_units`, `n_umi`, `n_umi_comparison`, `f_cdna_carriers`,
+#'   `f_cdna_comparison`, `stat`, `f_dna_carriers`, `f_dna_crossfit`, `expected_shift`, `null_size`, `null_n`, `p_min`,
+#'   `null_q95`, `min_shift`, `p`, `support`, `outcome`, `reason`, `null_false`; a result without events gives the same
+#'   columns and types with no row), `null_rates` (per size class: `n_events_tested`, `rate_tested`, `n_events`,
+#'   `rate_all`, `n_tiles`, `n_tile_tests`, `established`), `tiles` (the null tiles of every event), `notes`, `params`
 #' @export
 cdna_support = function(result, dir, cdna, min_size = 10e6, alpha = 0.05, min_umi = 50, min_null = 100,
-                        null_sizes = c(10e6, 20e6, 50e6), power = 0.8, span = 1e5, orient_exclude_carriers = FALSE,
+                        null_sizes = c(5e6, 10e6, 20e6, 50e6), power = 0.8, span = 1e5, orient_exclude_carriers = FALSE,
                         verbose = TRUE) {
   ctx = cdna_context(result, dir, cdna, span = span, orient_exclude_carriers = orient_exclude_carriers, verbose = verbose)
   ev = cdna_events(ctx, min_size = min_size)
@@ -101,6 +121,9 @@ print.cdna_support = function(x, ...) {
 # ---- inputs ------------------------------------------------------------------------------------------------------
 
 cdna_say = function(verbose, ...) if (isTRUE(verbose)) message(format(Sys.time(), "[%H:%M:%S] "), "cdna_support: ", ...)
+
+# the first id of a cell list, for messages
+cdna_first = function(x) if (length(x)) as.character(x[1]) else "none"
 
 # the SNP table (var) and cells (obs) of an allele h5ad
 allele_h5_meta = function(file) {
@@ -188,10 +211,30 @@ cdna_check_inputs = function(dir, cdna) {
   miss = setdiff(key, intersect(names(dm$var), names(cm$var)))
   if (length(miss)) stop("cdna_support: the allele tables lack column(s) ", paste(miss, collapse = ", "), call. = FALSE)
   same = nrow(dm$var) == nrow(cm$var) && all(vapply(key, function(k) identical(as.character(dm$var[[k]]), as.character(cm$var[[k]])), TRUE))
-  if (!same)
-    stop(sprintf(paste("cdna_support: the SNP tables of %s (%d SNPs) and %s (%d SNPs) differ (chrom, pos, ref, alt, hap_of_alt,",
-                       "ps): build the cDNA layer with the SNP VCF of the DNA extraction (`scphasedcn alleles-cdna --snps`)"),
-                 dna_file, nrow(dm$var), cdna, nrow(cm$var)), call. = FALSE)
+  if (!same) {
+    # the common causes first: merge-cdna covered other chromosomes (an unfinished one) or merged them in another order
+    dch = unique(as.character(dm$var$chrom)); cch = unique(as.character(cm$var$chrom))
+    lst = function(x, n = 12L) paste(c(utils::head(x, n), if (length(x) > n) sprintf("... (%d in all)", length(x))), collapse = ", ")
+    why = if (length(setdiff(dch, cch)) || length(setdiff(cch, dch))) {
+      paste(c(if (length(setdiff(dch, cch))) sprintf("chromosome(s) of the DNA layer missing from the cDNA layer: %s", lst(setdiff(dch, cch))),
+              if (length(setdiff(cch, dch))) sprintf("chromosome(s) of the cDNA layer not in the DNA layer: %s", lst(setdiff(cch, dch)))),
+            collapse = "; ")
+    } else if (!identical(dch, cch)) {
+      k = which(dch != cch)[1]   # listed from the first position that differs
+      sprintf("the same chromosomes in another order (%sDNA: %s; cDNA: %s)", if (k > 1) sprintf("from position %d, ", k) else "",
+              lst(dch[k:length(dch)]), lst(cch[k:length(cch)]))
+    } else {
+      paste("the same chromosomes in the same order but different SNPs: build the cDNA layer with the same `--snps`,",
+            "`--phased` and `--vcf-sample` as the DNA extraction (`scphasedcn alleles-cdna`)")
+    }
+    stop(sprintf("cdna_support: the SNP tables of %s (%d SNPs) and %s (%d SNPs) differ (chrom, pos, ref, alt, hap_of_alt, ps): %s",
+                 dna_file, nrow(dm$var), cdna, nrow(cm$var), why), call. = FALSE)
+  }
+  # the same nuclei: at least one cell id in common (the cDNA layer may hold fewer cells)
+  if (!any(dm$cells %in% cm$cells))
+    stop(sprintf(paste("cdna_support: no cell of %s (%d cells, e.g. %s) is among the cells of the cDNA allele layer %s",
+                       "(%d cells, e.g. %s): the cell ids of the two files differ (e.g. the suffixes of a combined extraction)"),
+                 dna_file, length(dm$cells), cdna_first(dm$cells), cdna, length(cm$cells), cdna_first(cm$cells)), call. = FALSE)
   list(dna_file = dna_file, dna = dm, cdna = cm, key = key)
 }
 
@@ -239,7 +282,9 @@ cdna_context = function(result, dir, cdna, span = 1e5, orient_exclude_carriers =
   asg[, ref := flag("ref_pool")]
   cells = asg[usable == TRUE]
   if (!nrow(cells)) stop("cdna_support: the result has no confident, non-doublet assigned cells", call. = FALSE)
-  cells[, half := if (isTRUE(orient_exclude_carriers)) cell_half(cell) else 1L]
+  # the two fixed halves of the cells (by barcode): the cross-fitted expected shift, and the orientation with
+  # orient_exclude_carriers = TRUE
+  cells[, half := cell_half(cell)]
   cells[, gkey := paste(clone, ref, half, sep = "|")]
   gk = c_sort(cells$gkey)
   cells[, group := match(gkey, gk)]
@@ -248,6 +293,11 @@ cdna_context = function(result, dir, cdna, span = 1e5, orient_exclude_carriers =
   cdna_say(verbose, sprintf("DNA haplotype counts per group (%d groups, %d units) from %s", length(gk), nrow(u), dna_file))
   rg = cells$group[match(dm$cells, cells$cell)]
   if (!any(!is.na(rg))) stop("cdna_support: no cell of the result is in ", dna_file, call. = FALSE)
+  if (!any(cells$cell %in% cdna_file_cells))
+    stop(sprintf(paste("cdna_support: no usable cell of the result (%d confident, non-doublet assigned cells, e.g. %s) is",
+                       "among the cells of the cDNA allele layer %s (%d cells, e.g. %s): the cell ids differ (e.g. the",
+                       "suffixes of a combined extraction)"),
+                 nrow(cells), cdna_first(cells$cell), cdna, length(cdna_file_cells), cdna_first(cdna_file_cells)), call. = FALSE)
   dna = h5_allele_units(dna_file, snp_unit, snp$hap_of_alt, nrow(u), rg, n_groups = length(gk), by = "group")
   # cDNA per cell
   votes_file = file.path(dirname(cdna), "cdna_votes.tsv.gz")
@@ -297,6 +347,13 @@ cdna_context = function(result, dir, cdna, span = 1e5, orient_exclude_carriers =
   }
   rm(dm)
   CA = as(CA, "CsparseMatrix"); CB = as(CB, "CsparseMatrix")
+  # the cells are in the layer but carry no cDNA at all: no read's barcode matched them at extraction
+  if (sum(CA) + sum(CB) == 0)
+    stop(sprintf(paste("cdna_support: the cDNA allele layer %s holds no cDNA count of the %d usable cells of the result (%s):",
+                       "no read's barcode matched these cells at extraction; the likely cause is the barcode map",
+                       "(--barcode-map) or the barcode / UMI tag given to `scphasedcn alleles-cdna`"),
+                 cdna, length(ccells), if (cdna_how == "votes") basename(votes_file) else "SNP-level UMI counts of the h5ad"),
+         call. = FALSE)
   segs = as.data.table(result$segments)
   segs[, `:=`(start = as.numeric(start), end = as.numeric(end), chrom = as.character(chrom), clone = as.character(clone))]
   ab = tstrsplit(as.character(segs$state), ":", fixed = TRUE)
@@ -324,15 +381,19 @@ cdna_events = function(ctx, min_size = 10e6) {
   ev[]
 }
 
-# genome where every (non-doublet) clone of the result is neutral, autosomes
-cdna_territory = function(ctx) {
-  s = ctx$segs[grepl("^(chr)?[0-9]+$", chrom) & !(clone %in% ctx$dbl_clones)]
-  clones = c_sort(s$clone)
+# the null territory of a set of clones: autosomal genome where every clone of the set is allele-balanced (all of its
+# segments there have sA == sB, non-NA; genome a clone's segments do not cover is not territory). Doublet clones are
+# ignored; a clone of the set without segments leaves no territory.
+cdna_territory = function(ctx, clones) {
+  none = data.table(chrom = character(), start = numeric(), end = numeric())
+  clones = c_sort(setdiff(unique(as.character(clones)), ctx$dbl_clones))
+  if (!length(clones)) return(none)
+  s = ctx$segs[grepl("^(chr)?[0-9]+$", chrom) & clone %in% clones]
   out = list()
   for (ch in unique(s$chrom)) {
     cur = NULL
     for (k in clones) {
-      t = s[clone == k & chrom == ch & label == "neutral"][order(start)]
+      t = s[clone == k & chrom == ch & !is.na(sA) & !is.na(sB) & sA == sB][order(start)]
       iv = if (nrow(t)) as.matrix(t[, .(start, end)]) else matrix(numeric(), 0, 2)
       if (is.null(cur)) { cur = iv; next }
       res = list()
@@ -346,9 +407,9 @@ cdna_territory = function(ctx) {
     if (!is.null(cur) && nrow(cur)) out[[ch]] = data.table(chrom = ch, start = cur[, 1], end = cur[, 2])
   }
   t = rbindlist(out)
-  if (!nrow(t)) return(data.table(chrom = character(), start = numeric(), end = numeric()))
+  if (!nrow(t)) return(none)
   t = t[order(chrom_rank(chrom), start)]
-  # adjacent neutral segments of one chromosome join
+  # adjacent balanced pieces of one chromosome join (e.g. 1:1 next to 2:2)
   t[, grp := cumsum(c(TRUE, chrom[-1] != chrom[-.N] | start[-1] > end[-.N]))]
   t[, .(chrom = chrom[1], start = min(start), end = max(end)), by = grp][, grp := NULL][]
 }
@@ -391,11 +452,13 @@ cdna_prefix = function(ctx, car_cells, cmp_cells) {
   halves = sort(unique(car$half))
   ci_n = match(cmp_cells, cells$cell)
   nA = colSums(ctx$CA[ci_n, , drop = FALSE]); nB = colSums(ctx$CB[ci_n, , drop = FALSE])
-  parts = lapply(halves, function(h) {
-    o = if (ctx$orient_exclude_carriers && length(halves) > 1) {
-      d = gsum(unique(car[half != h, group])); sign(d$A - d$B)
-    } else sign(dall$A - dall$B)
-    ci = match(car[half == h, cell], cells$cell)
+  # orientation parts: all carriers oriented by all carriers' DNA (default), or each half by the other half's DNA
+  pdef = if (ctx$orient_exclude_carriers && length(halves) > 1) {
+    lapply(halves, function(h) { d = gsum(unique(car[half != h, group])); list(cells = car[half == h, cell], o = sign(d$A - d$B)) })
+  } else list(list(cells = car$cell, o = sign(dall$A - dall$B)))
+  parts = lapply(pdef, function(pd) {
+    o = pd$o
+    ci = match(pd$cells, cells$cell)
     cA = colSums(ctx$CA[ci, , drop = FALSE]); cB = colSums(ctx$CB[ci, , drop = FALSE])
     ori = o != 0
     list(mC = ifelse(o > 0, cA, cB) * ori, tC = (cA + cB) * ori, mN = ifelse(o > 0, nA, nB) * ori, tN = (nA + nB) * ori,
@@ -403,9 +466,17 @@ cdna_prefix = function(ctx, car_cells, cmp_cells) {
   })
   pre = function(x) c(0, cumsum(x))
   od = sign(dall$A - dall$B)
+  # cross-fitted DNA fraction: each half's DNA counts of the haplotype the other half's DNA calls major (ties of the
+  # other half left out), pooled over the two halves; NULL when a half has no carrier
+  cf = NULL
+  if (identical(as.integer(halves), 1:2)) {
+    d1 = gsum(unique(car[half == 1L, group])); d2 = gsum(unique(car[half == 2L, group]))
+    o1 = sign(d1$A - d1$B); o2 = sign(d2$A - d2$B)
+    cf = list(maj = pre((o2 > 0) * d1$A + (o2 < 0) * d1$B + (o1 > 0) * d2$A + (o1 < 0) * d2$B),
+              tot = pre((o2 != 0) * (d1$A + d1$B) + (o1 != 0) * (d2$A + d2$B)))
+  }
   list(P = lapply(parts, function(p) lapply(p[c("mC", "tC", "mN", "tN")], pre)),
-       dmaj = pre(pmax(dall$A, dall$B) * (od != 0)), dtot = pre((dall$A + dall$B) * (od != 0)),
-       n_or = pre(as.numeric(Reduce(`|`, lapply(parts, function(p) p$o != 0)))), parts = parts)
+       dmaj = pre(pmax(dall$A, dall$B) * (od != 0)), dtot = pre((dall$A + dall$B) * (od != 0)), cf = cf, parts = parts)
 }
 
 # the statistic on windows [a, b) (unit index ranges): fC - fN combined over orientation groups
@@ -423,47 +494,80 @@ cdna_stat = function(pp, a, b) {
 
 cdna_empirical_p = function(x, null) (1 + sum(null >= x)) / (1 + length(null))
 
-# realised false support of a null: each tile against the tiles of the other chromosomes
+# realised false support of a null: each tile against the tiles of the other chromosomes. A tile with too few tiles on
+# the other chromosomes for its empirical p to reach alpha (fewer than 1 / alpha - 1) is not a test: NA, not "not
+# false" (on a genome whose balanced territory sits on few chromosomes it would pull the rate down mechanically)
 cdna_loco = function(v, chrom, alpha) {
+  n_min = ceiling(1 / alpha) - 1
   vapply(seq_along(v), function(i) {
     o = v[chrom != chrom[i]]
-    if (!length(o)) return(NA)
+    if (length(o) < n_min) return(NA)
     cdna_empirical_p(v[i], o) <= alpha
   }, NA)
 }
 
-# the comparison cells of an event: the reference pool, else the normal clone(s), else the clones balanced on the event
+# the comparison cells of an event: the reference pool, else the normal clone(s), else the other clones; in every
+# branch only cells of clones balanced over the event (a segment overlapping the event, all overlapping ones sA == sB).
+# `clones`: the clones of the comparison cells (they define the null territory with the carriers)
 cdna_comparison = function(ctx, ev_chrom, ev_start, ev_end, carriers) {
   cells = ctx$cells
-  pool = cells[ref == TRUE & !(clone %in% carriers), cell]
-  if (length(pool)) return(list(cells = pool, how = "reference pool"))
-  nc = setdiff(ctx$normal_clones, carriers)
-  if (length(nc) && nrow(cells[clone %in% nc])) return(list(cells = cells[clone %in% nc, cell], how = paste("normal clone", paste(nc, collapse = "+"))))
   s = ctx$segs[chrom == ev_chrom & end > ev_start & start < ev_end & !(clone %in% c(carriers, ctx$dbl_clones))]
-  bal = s[, .(ok = all(!is.na(sA) & sA == sB)), by = clone][ok == TRUE, clone]
+  bal = s[, .(ok = all(!is.na(sA) & !is.na(sB) & sA == sB)), by = clone][ok == TRUE, clone]
   bal = c_sort(bal)
-  list(cells = cells[clone %in% bal, cell], how = if (length(bal)) paste("balanced clones", paste(bal, collapse = "+")) else "none")
+  res = function(x, how) list(cells = x, how = how, clones = c_sort(unique(cells[cell %in% x, clone])))
+  pool = cells[ref == TRUE & clone %in% bal, cell]
+  if (length(pool)) return(res(pool, "reference pool"))
+  nc = intersect(setdiff(ctx$normal_clones, carriers), bal)
+  if (length(nc) && nrow(cells[clone %in% nc])) return(res(cells[clone %in% nc, cell], paste("normal clone", paste(nc, collapse = "+"))))
+  # only clones with usable cells are named; none of them: "none" (the event is then "no comparison cells")
+  bal = bal[bal %in% cells$clone]
+  res(cells[clone %in% bal, cell], if (length(bal)) paste("balanced clones", paste(bal, collapse = "+")) else "none")
 }
 
-cdna_test = function(ctx, ev, alpha = 0.05, min_umi = 50, min_null = 100, null_sizes = c(10e6, 20e6, 50e6), power = 0.8,
+# the events table of cdna_test(): n rows of typed NA (the row of each event is filled in; n = 0 is the table of a
+# result without events, with the same columns and types)
+cdna_event_template = function(n = 0L) {
+  chr = rep(NA_character_, n); num = rep(NA_real_, n); int = rep(NA_integer_, n); lgl = rep(NA, n)
+  data.table(event = chr, chrom = chr, start = num, end = num, size_mb = num, state = chr, label = chr, clones = chr,
+             confident = lgl, comparison = chr, provisional = lgl, n_carriers = int, n_carriers_cdna = int,
+             n_comparison = int, n_comparison_cdna = int, n_units = int, n_umi = num, n_umi_comparison = num,
+             f_cdna_carriers = num, f_cdna_comparison = num, stat = num, f_dna_carriers = num, f_dna_crossfit = num,
+             expected_shift = num, null_size = num, null_n = int, p_min = num, null_q95 = num, min_shift = num, p = num,
+             support = lgl, outcome = chr, reason = chr, null_false = num)
+}
+
+cdna_test = function(ctx, ev, alpha = 0.05, min_umi = 50, min_null = 100, null_sizes = c(5e6, 10e6, 20e6, 50e6), power = 0.8,
                      verbose = TRUE) {
   null_sizes = sort(unique(as.numeric(null_sizes)))
   if (!length(null_sizes) || any(!is.finite(null_sizes) | null_sizes <= 0)) stop("cdna_support: `null_sizes` must be positive numbers (bp)", call. = FALSE)
   if (!(alpha > 0 && alpha < 1)) stop("cdna_support: `alpha` must be in (0, 1)", call. = FALSE)
   if (!(power > 0 && power < 1)) stop("cdna_support: `power` must be in (0, 1)", call. = FALSE)
-  terr = cdna_territory(ctx)
-  tiles = lapply(null_sizes, function(L) cdna_tiles(terr, L))
-  names(tiles) = format(null_sizes, scientific = FALSE)
   u = ctx$units
   rows = list(); tl_rows = list()
-  cdna_say(verbose, sprintf("%d events; null territory %.0f Mb (every clone neutral); tiles %s", nrow(ev),
-                            if (nrow(terr)) sum(terr$end - terr$start) / 1e6 else 0,
-                            paste(sprintf("%g Mb: %d", null_sizes / 1e6, vapply(tiles, nrow, 1L)), collapse = ", ")))
+  cdna_say(verbose, sprintf("%d events; tile classes %s", nrow(ev), paste(sprintf("%g Mb", null_sizes / 1e6), collapse = ", ")))
+  # the null territory and its tiles per distinct clone set (carriers + comparison clones), computed once per set;
+  # tiles[[i]] belongs to null_sizes[i]
+  terr_cache = list()
   for (k in seq_len(nrow(ev))) {
     e = ev[k]
     carriers = e$clones[[1]]
     car_cells = ctx$cells[clone %in% carriers, cell]
     cmp = cdna_comparison(ctx, e$chrom, e$start, e$end, carriers)
+    no_cmp = !length(cmp$cells)
+    tiles = NULL
+    if (!no_cmp) {
+      set = c_sort(c(carriers, cmp$clones))
+      key = paste(set, collapse = "\t")
+      if (is.null(terr_cache[[key]])) {
+        terr = cdna_territory(ctx, set)
+        tt_all = lapply(null_sizes, function(L) cdna_tiles(terr, L))
+        cdna_say(verbose, sprintf("null territory of clones %s (carriers and comparison balanced): %.0f Mb; tiles %s",
+                                  paste(set, collapse = "+"), if (nrow(terr)) sum(terr$end - terr$start) / 1e6 else 0,
+                                  paste(sprintf("%g Mb: %d", null_sizes / 1e6, vapply(tt_all, nrow, 1L)), collapse = ", ")))
+        terr_cache[[key]] = tt_all
+      }
+      tiles = terr_cache[[key]]
+    }
     pp = cdna_prefix(ctx, car_cells, cmp$cells)
     r = cdna_unit_range(u, e$chrom, e$start, e$end)
     st = cdna_stat(pp, r$a, r$b)
@@ -475,27 +579,33 @@ cdna_test = function(ctx, ev, alpha = 0.05, min_umi = 50, min_null = 100, null_s
       sum(rowSums(ctx$CA[match(cmp$cells, ctx$cells$cell), ori_units, drop = FALSE] + ctx$CB[match(cmp$cells, ctx$cells$cell), ori_units, drop = FALSE]) > 0) else 0L
     dmaj = pp$dmaj[r$b] - pp$dmaj[r$a]; dtot = pp$dtot[r$b] - pp$dtot[r$a]
     f_dna = if (dtot > 0) dmaj / dtot else NA_real_
+    # cross-fitted DNA fraction (NA when a half has no carrier or no count)
+    f_cf = NA_real_
+    if (!is.null(pp$cf)) {
+      cmaj = pp$cf$maj[r$b] - pp$cf$maj[r$a]; ctot = pp$cf$tot[r$b] - pp$cf$tot[r$a]
+      if (ctot > 0) f_cf = cmaj / ctot
+    }
     size = e$end - e$start
     # null: the largest size class <= the event with >= min_null usable tiles off the event's chromosome
     used = NULL
     for (L in rev(null_sizes[null_sizes <= size])) {
-      tt = tiles[[format(L, scientific = FALSE)]][chrom != e$chrom]
+      if (no_cmp) break
+      tt = tiles[[match(L, null_sizes)]][chrom != e$chrom]
       if (!nrow(tt)) next
       rt = cdna_unit_range(u, tt$chrom, tt$start, tt$end)
       sv = cdna_stat(pp, rt$a, rt$b)
       ok = is.finite(sv$stat)
       if (sum(ok) >= min_null) { used = list(L = L, tiles = tt[ok], v = sv$stat[ok]); break }
     }
-    out = data.table(event = e$event, chrom = e$chrom, start = e$start, end = e$end, size_mb = size / 1e6, state = e$state,
-                     label = e$label, clones = paste(carriers, collapse = "+"), confident = e$confident,
-                     comparison = cmp$how, provisional = identical(e$label, "cnloh"),
-                     n_carriers = length(car_cells), n_carriers_cdna = as.integer(n_car_cdna),
-                     n_comparison = length(cmp$cells), n_comparison_cdna = as.integer(n_cmp_cdna),
-                     n_units = length(ori_units), n_umi = st$tC[1], n_umi_comparison = st$tN[1],
-                     f_cdna_carriers = st$fC[1], f_cdna_comparison = st$fN[1], stat = st$stat[1], f_dna_carriers = f_dna,
-                     expected_shift = f_dna - 0.5, null_size = NA_real_, null_n = 0L, p_min = NA_real_, null_q95 = NA_real_,
-                     min_shift = NA_real_, p = NA_real_, support = NA, outcome = NA_character_, reason = NA_character_,
-                     null_false = NA_real_)
+    out = cdna_event_template(1L)
+    out[, `:=`(event = e$event, chrom = e$chrom, start = as.numeric(e$start), end = as.numeric(e$end), size_mb = size / 1e6,
+               state = as.character(e$state), label = as.character(e$label), clones = paste(carriers, collapse = "+"),
+               confident = e$confident, comparison = cmp$how, provisional = identical(e$label, "cnloh"),
+               n_carriers = length(car_cells), n_carriers_cdna = as.integer(n_car_cdna),
+               n_comparison = length(cmp$cells), n_comparison_cdna = as.integer(n_cmp_cdna),
+               n_units = length(ori_units), n_umi = as.numeric(st$tC[1]), n_umi_comparison = as.numeric(st$tN[1]),
+               f_cdna_carriers = st$fC[1], f_cdna_comparison = st$fN[1], stat = st$stat[1], f_dna_carriers = f_dna,
+               f_dna_crossfit = f_cf, expected_shift = f_cf - 0.5, null_n = 0L)]
     if (!is.null(used)) {
       v = used$v; n = length(v)
       kk = floor(alpha * (n + 1)) - 1          # at most kk null values may be >= a supported statistic
@@ -508,8 +618,9 @@ cdna_test = function(ctx, ev, alpha = 0.05, min_umi = 50, min_null = 100, null_s
     }
     # every size class long enough for the event: tiles for the realised rates (also those not used)
     for (L in null_sizes[null_sizes <= size]) {
+      if (no_cmp) break
       if (!is.null(used) && L == used$L) next
-      tt = tiles[[format(L, scientific = FALSE)]][chrom != e$chrom]
+      tt = tiles[[match(L, null_sizes)]][chrom != e$chrom]
       if (!nrow(tt)) next
       rt = cdna_unit_range(u, tt$chrom, tt$start, tt$end)
       sv = cdna_stat(pp, rt$a, rt$b)
@@ -518,8 +629,9 @@ cdna_test = function(ctx, ev, alpha = 0.05, min_umi = 50, min_null = 100, null_s
       tl_rows[[length(tl_rows) + 1L]] = data.table(event = e$event, null_size = L, tt[ok], stat = sv$stat[ok],
                                                    false = cdna_loco(sv$stat[ok], tt$chrom[ok], alpha))
     }
-    # outcome
-    if (is.null(used)) out[, `:=`(outcome = "no power", reason = "null too small")]
+    # outcome (without comparison cells no tile is usable: that is the reason, not the null)
+    if (no_cmp) out[, `:=`(outcome = "no power", reason = "no comparison cells")]
+    else if (is.null(used)) out[, `:=`(outcome = "no power", reason = "null too small")]
     else if (!is.finite(st$tC[1]) || st$tC[1] < min_umi) out[, `:=`(outcome = "no power", reason = "too few carrier UMIs")]
     else if (!is.finite(st$stat[1])) out[, `:=`(outcome = "no power", reason = "no comparison UMIs")]
     else if (out$p <= alpha) out[, `:=`(outcome = "supported", reason = "p <= alpha", support = TRUE)]
@@ -530,20 +642,20 @@ cdna_test = function(ctx, ev, alpha = 0.05, min_umi = 50, min_null = 100, null_s
     cdna_say(verbose, sprintf("%s: %s (stat %.3f, p %s, null %s)", e$event, out$outcome, out$stat, format(signif(out$p, 3)),
                               if (is.null(used)) "none" else sprintf("%g Mb x %d", used$L / 1e6, length(used$v))))
   }
-  events = rbindlist(rows)
-  if (!nrow(events))
-    events = data.table(event = character(), chrom = character(), start = numeric(), end = numeric(), state = character(),
-                        clones = character(), comparison = character(), null_size = numeric(), p = numeric(),
-                        support = logical(), outcome = character(), reason = character())
+  events = if (length(rows)) rbindlist(rows) else cdna_event_template(0L)
   tl = rbindlist(tl_rows)
   used_class = if (nrow(events)) events[, .(event, used = null_size)] else data.table(event = character(), used = numeric())
   null_rates = if (nrow(tl)) {
     tl[, used := (used_class$used[match(event, used_class$event)] == null_size) %in% TRUE]
     tl[, by = null_size, {
-      per_ev = .SD[, .(r = mean(false, na.rm = TRUE), n = sum(!is.na(false)), used = used[1]), by = event]
-      tiles_n = unique(.SD[, .(chrom, start)])
-      .(n_events_tested = sum(per_ev$used), rate_tested = if (any(per_ev$used)) mean(per_ev$r[per_ev$used]) else NA_real_,
-        n_events = nrow(per_ev), rate_all = mean(per_ev$r), n_tiles = nrow(tiles_n), n_tile_tests = sum(per_ev$n))
+      # n_tiles: the largest number of usable tiles of one event (the grids of different events overlap)
+      # rates: over the events with a scored tile (an event whose tiles are all on one chromosome has none)
+      per_ev = .SD[, .(r = mean(false, na.rm = TRUE), n = sum(!is.na(false)), nt = .N, used = used[1]), by = event]
+      sc = per_ev$n > 0
+      .(n_events_tested = sum(per_ev$used),
+        rate_tested = if (any(per_ev$used & sc)) mean(per_ev$r[per_ev$used & sc]) else NA_real_,
+        n_events = nrow(per_ev), rate_all = if (any(sc)) mean(per_ev$r[sc]) else NA_real_, n_tiles = max(per_ev$nt),
+        n_tile_tests = sum(per_ev$n))
     }][order(null_size)][, established := n_tiles >= 100][]
   } else data.table(null_size = numeric(), n_events_tested = integer(), rate_tested = numeric(), n_events = integer(),
                     rate_all = numeric(), n_tiles = integer(), n_tile_tests = integer(), established = logical())

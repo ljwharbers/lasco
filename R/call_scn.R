@@ -1161,12 +1161,13 @@ session_info_lines = function() {
     utils::capture.output(print(utils::sessionInfo())))
 }
 
-# every file write_scphasedcn() can write
+# every file write_scphasedcn() can write, and cdna_support.tsv (call_scn.R --cdna writes it after write_scphasedcn():
+# it belongs to the segments it was computed on, so a rewrite of the result clears it)
 scphasedcn_output_files = function() {
   c("cells.tsv", "calls.tsv", "pooled_calls.tsv", "events.tsv", "thresholds.tsv", "null_fit.tsv", "regions.tsv",
     "false_calls.tsv", "false_events.tsv", "expected_false.tsv", "null_selection_check.tsv", "clones.tsv", "assignments.tsv",
     "clone_segments.tsv", "clone_profiles.tsv.gz", "reference_pool.txt", "scores.tsv.gz", "features.tsv.gz", "summary.tsv",
-    "params.yaml", "session_info.txt", "result.rds", "NOTES.md")
+    "params.yaml", "session_info.txt", "result.rds", "NOTES.md", "cdna_support.tsv")
 }
 
 # results written before the rename (working name scncall, 0.1.0-pre builds) carry the class "scncall":

@@ -233,3 +233,35 @@ Multiplets (barcodes holding more than one nucleus) inflate calls; pass a per-ce
 `multiplets` (a table `cell, prob`, or any form `multiplet_table()` reads) to leave them out of the null (prob > 0.5)
 and, in tumour mode, of the clone discovery and the clone pseudobulks (prob above the `multiplet_prob` option, 0.9 by
 default).
+
+## 5. cDNA alleles (optional, tumour mode)
+
+SPLONGGET also gives long-read cDNA of the same nuclei. Its allele counts are an independent check of the allelic
+clone events of tumour mode (`cdna_support()`, `call_scn.R --cdna`; see the outputs vignette). The extractor command
+`scphasedcn alleles-cdna` (one chromosome) + `scphasedcn merge-cdna` restores this channel, which was removed from the
+extractor before 0.1.0. Run it on the genome-aligned, deduplicated cDNA BAM with the SNP VCF of the DNA extraction and
+the same cell whitelist; the cDNA barcodes are in RNA space, so give the GEX -> ATAC map:
+
+```bash
+for c in $(echo chr{1..22} chrX); do       # the chromosomes with SNPs in the VCF
+  scphasedcn alleles-cdna --bam cdna.genome.dedup.bam --snps het_phased.vcf.gz --phased \
+      --barcodes barcodes.tsv.gz --barcode-map barcode_mapping.tsv --umi-tag UB --chrom $c --out results/sample/cdna
+done
+scphasedcn merge-cdna --out results/sample/cdna
+```
+
+`--umi-tag` has no default (pipelines differ: e.g. `UB` corrected, `UR` raw UMIs). The output directory holds
+`alleles_cdna.h5ad` (UMI-collapsed allele counts per cell x SNP, the layout of `alleles_dna.h5ad`) and
+`cdna_votes.tsv.gz` (one haplotype vote per cell x UMI x unit, unit = phase set x 100 kb bin). The DNA outputs are
+never touched.
+
+The cDNA layer must match the DNA layer: every chromosome that has SNPs in the VCF, merged in the order of the DNA
+layer, and the `--snps`, `--phased` and `--vcf-sample` of the DNA extraction; otherwise `cdna_support()` refuses it
+(a chromosome without SNPs in the VCF, usually chrY and chrM, need not be run). Without `--chroms`, `merge-cdna`
+merges every partial in the order chr1-22, X, Y, M, then the others alphabetically, and stops when a partial has no
+`DONE` (a failed or still running job: rerun it, or name the chromosomes to merge with `--chroms`, in the order of
+the DNA layer). A chromosome on which at least 1,000 passing reads carry both tags but none has the barcode of a
+listed cell is an error (check the cell list and `--barcode-map`). `merge-cdna` checks every partial before it
+changes an output and writes the vote table before the h5ad, so an `alleles_cdna.h5ad` always comes with the vote
+table of its own merge. One run takes one cDNA BAM and one cell list: a sample of several libraries needs one cDNA
+layer per library, combined the way its DNA extraction was (there is no command for that here).

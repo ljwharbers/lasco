@@ -315,7 +315,15 @@ cdna_context = function(result, dir, cdna, span = 1e5, orient_exclude_carriers =
       stop(sprintf(paste("cdna_support: the vote table %s has %s bp bins but `span` is %s: one vote per UMI per unit needs",
                          "them equal (re-extract with --binsize %s, or set span)"), votes_file, format(bs), format(span), format(span)), call. = FALSE)
     cdna_say(verbose, "cDNA votes from ", votes_file)
-    v = fread(cmd = paste("gzip -dc", shQuote(votes_file)), colClasses = list(character = c("cell", "chrom")))
+    unreadable = function(why) stop(sprintf(paste("cdna_support: the vote table %s cannot be read (%s); if it is truncated,",
+                                                  "write it again with `scphasedcn merge-cdna`"), votes_file, why), call. = FALSE)
+    # decompressed here and not by fread(cmd = ): what fread does when the command fails differs between data.table versions
+    # (some read a truncated file up to the break and only warn), and a part of the votes must not pass for all of them
+    tf = tempfile("cdna_votes_", fileext = ".tsv")
+    st = system2("gzip", c("-dc", shQuote(votes_file)), stdout = tf, stderr = FALSE)
+    v = if (identical(st, 0L)) tryCatch(fread(tf, colClasses = list(character = c("cell", "chrom"))), error = function(e) NULL)
+    unlink(tf)
+    if (is.null(v) || !ncol(v)) unreadable(if (identical(st, 0L)) "no table in it" else sprintf("gzip -dc: exit status %s", st))
     need = c("cell", "chrom", "ps", "bin_start", "nA", "nB")
     if (!all(need %in% names(v))) stop("cdna_support: ", votes_file, " lacks column(s) ", paste(setdiff(need, names(v)), collapse = ", "), call. = FALSE)
     v[, bin := floor(as.numeric(bin_start) / span)]

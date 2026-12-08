@@ -57,7 +57,12 @@ sim_cdna_case = function(dir, f_event = 0.8, seed = 1, vote_rate = 0.06, dna_rat
   if (!is.null(cdna_cells)) votes = votes[cell %in% cells$cell[cdna_cells]]
   if (!is.null(cdna_count_cells)) votes = votes[cell %in% cells$cell[cdna_count_cells]]
   votes[, cell := paste0(cell, cdna_suffix)]
-  if (cdna_votes) fwrite(votes, file.path(cdir, "cdna_votes.tsv.gz"), sep = "\t")
+  if (cdna_votes) {
+    # a table without rows goes through a gzfile connection (a complete gzip file of the header, as the extractor writes):
+    # fwrite() of zero rows to a .gz path leaves a gzip stream without its end in some data.table versions
+    vf = file.path(cdir, "cdna_votes.tsv.gz")
+    if (nrow(votes)) fwrite(votes, vf, sep = "\t") else { con = gzfile(vf, "wt"); writeLines(paste(names(votes), collapse = "\t"), con); close(con) }
+  }
   segs = rbindlist(lapply(c("C0", "C1", "C2"), function(k) {
     s = data.table(clone = k, chrom = chroms, start = 0, end = L, state = "1:1", label = "neutral", confident = TRUE)
     if (k == "C1") s = rbind(s[chrom != "chr13"],
@@ -339,7 +344,11 @@ test_that("cdna_support: cell ids that differ between the layers, and a layer wi
   s = sim_cdna_case(file.path(base, "g3"), vote_rate = 0.01, cdna_count_cells = integer(0))
   expect_error(cdna_check_inputs(s$dir, s$cdna), NA)
   expect_error(cdna_support(s$result, s$dir, s$cdna, verbose = FALSE), "holds no cDNA count of the 70 usable cells.*barcode map")
-  unlink(file.path(dirname(s$cdna), "cdna_votes.tsv.gz"))
+  # a truncated vote table stops with the file's name (not read up to the break)
+  vf = file.path(dirname(s$cdna), "cdna_votes.tsv.gz")
+  b = readBin(vf, "raw", file.size(vf)); writeBin(b[seq_len(length(b) %/% 2)], vf)
+  expect_error(cdna_support(s$result, s$dir, s$cdna, verbose = FALSE), "vote table .*cdna_votes.tsv.gz cannot be read .*exit status")
+  unlink(vf)
   expect_error(cdna_support(s$result, s$dir, s$cdna, verbose = FALSE), "holds no cDNA count.*SNP-level.*barcode map")
 })
 

@@ -110,14 +110,21 @@ the event, or the comparison cells none there; else \code{"supported"} when \cod
 is not finite or smaller than the smallest shift the event's null detects with probability \code{power} (\code{min_shift});
 else \code{"not supported"}. \code{min_shift} is an upper bound of the power: real cDNA shifts are attenuated (more for gains
 than for losses); the cross-fit orients with half the carriers, so \code{expected_shift} errs low, towards \code{"no power"}.
+The reason "expected shift below the detectable shift" covers two cases that \code{f_dna_crossfit} and \code{n_carriers} tell
+apart: a small clone or thin DNA (the DNA cannot orient the event), and many carriers whose cross-fitted DNA fraction
+is itself near 0.5 (the DNA does not show the allelic state of the call; the cDNA then cannot test it, and the call
+deserves a look).
 
 \strong{Realised null rate.} Per size class, each usable tile of each event's null is scored against the tiles of the
 other chromosomes; \code{null_rates} gives the share with p <= alpha (mean over the events tested with the class, and over
 all events long enough for it). A tile with fewer than 1 / \code{alpha} - 1 tiles on the other chromosomes is not scored
-(its p could not reach \code{alpha}); \code{n_tile_tests} counts the scored ones. \code{n_tiles} is the largest number of usable tiles any single event has in the class
-(events have their own tile grids, which overlap, so their union is not a count of independent tiles); a class with
-\code{n_tiles} below 100 is flagged \code{established = FALSE}.
+(its p could not reach \code{alpha}); \code{n_tile_tests} counts the scored ones. \code{n_tiles} is the largest number of usable
+tiles any single event has in the class (events have their own tile grids, which overlap, so their union is not a
+count of independent tiles); a class with \code{n_tiles} below 100 is flagged \code{established = FALSE}.
 
 What it does not do: no expression dosage, no normal mode (per-cell support is not validated), clone level only.
-CN-LOH events are flagged \code{provisional}. Calibration was shown on one tumour with a cDNA allele layer.
+CN-LOH events are flagged \code{provisional}. The realised null rate was near \code{alpha} on two samples with a cDNA allele
+layer (a tumour with a largely 1:1 genome, and a near-triploid tumour line with its normal line as comparison). On a
+genome with little balanced territory only the 5 Mb class reaches \code{min_null}: its null is wide, so allele-specific
+gains pass by a small margin there and losses / CN-LOH by a large one.
 }

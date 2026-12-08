@@ -398,8 +398,11 @@ UMIs on the event, or the shift the DNA predicts (`expected_shift`) is below the
 each half's DNA fraction of the haplotype the other half's DNA calls major is pooled over the two halves (`NA` when a
 half has no carrier). `f_dna_carriers`, the fraction on units the same DNA oriented, is reported but inflated for small
 clones (with one read per unit it is 1). `min_shift` is an upper bound of the power: cDNA shifts are attenuated (gains
-more than losses); the cross-fit orients with half the carriers, so it errs towards `no power`. CN-LOH events are
-`provisional`. A strongly monoallelic locus expressed in the comparison cells (e.g. an immunoglobulin locus in B cells)
+more than losses); the cross-fit orients with half the carriers, so it errs towards `no power`. That reason covers two
+cases, told apart by `f_dna_crossfit` and `n_carriers`: a small clone or thin DNA, and many carriers whose
+cross-fitted DNA fraction is itself near 0.5 (the DNA does not show the allelic state of the call, so the cDNA cannot
+test it: look at the call). On a genome with little balanced territory only the 5 Mb class reaches `min_null`; its
+null is wide, so allele-specific gains pass by a small margin there. CN-LOH events are `provisional`. A strongly monoallelic locus expressed in the comparison cells (e.g. an immunoglobulin locus in B cells)
 can shift `f_cdna_comparison` on one segment, which is why both fractions are reported. Not tested: expression dosage,
 normal mode, per-cell support. `orient_exclude_carriers = TRUE` orients each half of the carriers by the other half's
 DNA. Without `cdna_votes.tsv.gz` next to the h5ad the SNP-level UMI counts are used (a UMI covering k SNPs of a unit

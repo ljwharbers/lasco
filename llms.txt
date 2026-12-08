@@ -351,6 +351,8 @@ Clone discovery, clone copy-number states and cell assignment.
   : Adjusted Rand index of two labelings
 - [`clone_ami()`](https://ljwharbers.github.io/scphasedcn/reference/clone_ami.md)
   : Adjusted mutual information of two labelings
+- [`cdna_support()`](https://ljwharbers.github.io/scphasedcn/reference/cdna_support.md)
+  : cDNA allelic support of tumour-mode clone events
 
 ## MEDICC2 export
 

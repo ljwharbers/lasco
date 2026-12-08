@@ -492,6 +492,50 @@ table <code>cell, prob</code>, or any form
 clone pseudobulks (prob above the <code>multiplet_prob</code> option,
 0.9 by default).</p>
 </div>
+<div class="section level2">
+<h2 id="cdna-alleles-optional-tumour-mode">5. cDNA alleles (optional, tumour mode)<a class="anchor" aria-label="anchor" href="#cdna-alleles-optional-tumour-mode"></a>
+</h2>
+<p>SPLONGGET also gives long-read cDNA of the same nuclei. Its allele
+counts are an independent check of the allelic clone events of tumour
+mode (<code><a href="../reference/cdna_support.html">cdna_support()</a></code>, <code>call_scn.R --cdna</code>; see
+the outputs vignette). The extractor command
+<code>scphasedcn alleles-cdna</code> (one chromosome) +
+<code>scphasedcn merge-cdna</code> restores this channel, which was
+removed from the extractor before 0.1.0. Run it on the genome-aligned,
+deduplicated cDNA BAM with the SNP VCF of the DNA extraction and the
+same cell whitelist; the cDNA barcodes are in RNA space, so give the GEX
+-&gt; ATAC map:</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a><span class="cf">for</span> c <span class="kw">in</span> <span class="va">$(</span><span class="bu">echo</span> chr<span class="dt">{</span><span class="dv">1</span><span class="dt">..</span><span class="dv">22</span><span class="dt">}</span> chrX<span class="va">)</span><span class="kw">;</span> <span class="cf">do</span>       <span class="co"># the chromosomes with SNPs in the VCF</span></span>
+<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a>  <span class="ex">scphasedcn</span> alleles-cdna <span class="at">--bam</span> cdna.genome.dedup.bam <span class="at">--snps</span> het_phased.vcf.gz <span class="at">--phased</span> <span class="dt">\</span></span>
+<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a>      <span class="at">--barcodes</span> barcodes.tsv.gz <span class="at">--barcode-map</span> barcode_mapping.tsv <span class="at">--umi-tag</span> UB <span class="at">--chrom</span> <span class="va">$c</span> <span class="at">--out</span> results/sample/cdna</span>
+<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a><span class="cf">done</span></span>
+<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a><span class="ex">scphasedcn</span> merge-cdna <span class="at">--out</span> results/sample/cdna</span></code></pre></div>
+<p><code>--umi-tag</code> has no default (pipelines differ:
+e.g. <code>UB</code> corrected, <code>UR</code> raw UMIs). The output
+directory holds <code>alleles_cdna.h5ad</code> (UMI-collapsed allele
+counts per cell x SNP, the layout of <code>alleles_dna.h5ad</code>) and
+<code>cdna_votes.tsv.gz</code> (one haplotype vote per cell x UMI x
+unit, unit = phase set x 100 kb bin). The DNA outputs are never
+touched.</p>
+<p>The cDNA layer must match the DNA layer: every chromosome that has
+SNPs in the VCF, merged in the order of the DNA layer, and the
+<code>--snps</code>, <code>--phased</code> and <code>--vcf-sample</code>
+of the DNA extraction; otherwise <code><a href="../reference/cdna_support.html">cdna_support()</a></code> refuses it
+(a chromosome without SNPs in the VCF, usually chrY and chrM, need not
+be run). Without <code>--chroms</code>, <code>merge-cdna</code> merges
+every partial in the order chr1-22, X, Y, M, then the others
+alphabetically, and stops when a partial has no <code>DONE</code> (a
+failed or still running job: rerun it, or name the chromosomes to merge
+with <code>--chroms</code>, in the order of the DNA layer). A chromosome
+on which at least 1,000 passing reads carry both tags but none has the
+barcode of a listed cell is an error (check the cell list and
+<code>--barcode-map</code>). <code>merge-cdna</code> checks every
+partial before it changes an output and writes the vote table before the
+h5ad, so an <code>alleles_cdna.h5ad</code> always comes with the vote
+table of its own merge. One run takes one cDNA BAM and one cell list: a
+sample of several libraries needs one cDNA layer per library, combined
+the way its DNA extraction was (there is no command for that here).</p>
+</div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>
 </div>

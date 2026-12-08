@@ -194,6 +194,11 @@ its command line in the run notes</td>
 <td>optional (<code>write_scores</code>, <code>write_features</code>;
 large)</td>
 </tr>
+<tr class="even">
+<td><code>cdna_support.tsv</code></td>
+<td>tumour mode with <code>call_scn.R --cdna</code>: cDNA allelic
+support of the clone events (<code><a href="../reference/cdna_support.html">cdna_support()</a></code>, <a href="#cdna-support-of-clone-events-tumour-mode-opt-in">below</a>)</td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -977,6 +982,91 @@ data, and its states can be off by one copy.</p>
 looks like a doublet of two clones (<code>doublet_like</code>,
 <code>pair</code>, <code>p_mix</code>), and <code>confident</code>
 (posterior &gt;= 0.9, not doublet-like).</p>
+</div>
+<div class="section level2">
+<h2 id="cdna-support-of-clone-events-tumour-mode-opt-in">cDNA support of clone events (tumour mode, opt-in)<a class="anchor" aria-label="anchor" href="#cdna-support-of-clone-events-tumour-mode-opt-in"></a>
+</h2>
+<p><code>cdna_support(result, dir, cdna)</code> (command line:
+<code>call_scn.R --cdna &lt;alleles_cdna.h5ad&gt;</code>, which writes
+<code>cdna_support.tsv</code> next to <code>clone_segments.tsv</code>
+and adds a run-notes line with the realised null rate) tests each
+allelic clone event in the cDNA alleles of the same nuclei (extractor
+commands <code>alleles-cdna</code> / <code>merge-cdna</code>, see the
+inputs vignette). Without the flag nothing changes.
+<code>cdna_support.tsv</code> belongs to the segments it was computed
+on: writing a result into that directory again
+(<code><a href="../reference/write_scphasedcn.html">write_scphasedcn()</a></code>, or <code>call_scn.R</code> without
+<code>--cdna</code>) removes it. A result without events gives a
+header-only table.</p>
+<p>What is tested. Events: the non-neutral clone segments with an
+allelic expectation (state <code>a:b</code> with <code>a != b</code>) on
+the autosomes, at least 10 Mb (<code>min_size</code>); identical
+segments of several clones are one event. Carriers: the confident,
+non-doublet cells of the carrying clone(s); comparison: the reference
+pool (else the normal clone, else the other clones), in every case only
+cells of clones balanced over the event (all their segments there
+<code>a == b</code>). Units are phase sets capped at 100 kb, oriented to
+the carriers’ DNA major haplotype. The statistic is the carriers’ cDNA
+fraction of that haplotype (<code>f_cdna_carriers</code>) minus the
+comparison cells’ fraction on the same units
+(<code>f_cdna_comparison</code>), one vote per UMI per unit.</p>
+<p>The null. The same statistic on non-overlapping tiles of 5, 10, 20
+and 50 Mb (<code>null_sizes</code>) on the event’s null territory: the
+autosomal genome where every clone of the event’s carriers and of its
+comparison cells is allele-balanced (<code>a == b</code>: 1:1, 2:2, 3:3
+…; other clones of the result do not matter, so a near-triploid tumour
+still has a null), leave-one-chromosome-out: tiles on the event’s
+chromosome are never in its null. An event uses the largest class not
+longer than itself that has at least <code>min_null</code> (100) usable
+tiles, else the next smaller one (<code>null_size</code>,
+<code>null_n</code>; <code>p_min</code> = 1 / (<code>null_n</code> + 1)
+is the smallest attainable p). Shorter tiles have a wider null than the
+event’s own sampling spread, so this is conservative; same-length tiles
+of a long event would be too few for p to reach <code>alpha</code>.
+Labels are not permuted (carriers and comparison cells differ in
+expression genome-wide, which a permutation null ignores).
+<code>null_rates</code> gives the realised false-support rate per class:
+every tile scored against the tiles of the other chromosomes (a tile
+with fewer than 1 / <code>alpha</code> - 1 tiles on the other
+chromosomes is not scored: its p could not reach <code>alpha</code>;
+<code>n_tile_tests</code> counts the scored ones); <code>n_tiles</code>
+is the largest number of usable tiles one event has in the class (the
+tile grids of different events overlap), and a class with
+<code>n_tiles</code> below 100 is flagged
+<code>established = FALSE</code>.</p>
+<p>Outcomes (<code>outcome</code>, <code>reason</code>):
+<code>supported</code> (p &lt;= <code>alpha</code>, 0.05);
+<code>not supported</code>; <code>no power</code> when the event has no
+comparison cells, the null is too small (no class has
+<code>min_null</code> tiles), the carriers have fewer than
+<code>min_umi</code> (50) UMIs on the event, or the shift the DNA
+predicts (<code>expected_shift</code>) is below the shift the event’s
+null detects with 80 % power (<code>min_shift</code>).
+<code>expected_shift</code> is <code>f_dna_crossfit</code> - 0.5: the
+carriers are split in two fixed halves, and each half’s DNA fraction of
+the haplotype the other half’s DNA calls major is pooled over the two
+halves (<code>NA</code> when a half has no carrier).
+<code>f_dna_carriers</code>, the fraction on units the same DNA
+oriented, is reported but inflated for small clones (with one read per
+unit it is 1). <code>min_shift</code> is an upper bound of the power:
+cDNA shifts are attenuated (gains more than losses); the cross-fit
+orients with half the carriers, so it errs towards
+<code>no power</code>. That reason covers two cases, told apart by
+<code>f_dna_crossfit</code> and <code>n_carriers</code>: a small clone
+or thin DNA, and many carriers whose cross-fitted DNA fraction is itself
+near 0.5 (the DNA does not show the allelic state of the call, so the
+cDNA cannot test it: look at the call). On a genome with little balanced
+territory only the 5 Mb class reaches <code>min_null</code>; its null is
+wide, so allele-specific gains pass by a small margin there. CN-LOH
+events are <code>provisional</code>. A strongly monoallelic locus
+expressed in the comparison cells (e.g. an immunoglobulin locus in B
+cells) can shift <code>f_cdna_comparison</code> on one segment, which is
+why both fractions are reported. Not tested: expression dosage, normal
+mode, per-cell support. <code>orient_exclude_carriers = TRUE</code>
+orients each half of the carriers by the other half’s DNA. Without
+<code>cdna_votes.tsv.gz</code> next to the h5ad the SNP-level UMI counts
+are used (a UMI covering k SNPs of a unit counts k times; a note says
+so).</p>
 </div>
 <div class="section level2">
 <h2 id="the-object">The object<a class="anchor" aria-label="anchor" href="#the-object"></a>

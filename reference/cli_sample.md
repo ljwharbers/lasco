@@ -1,8 +1,8 @@
 # Sample entry of a sample yaml (with its extraction directory)
 
 The extraction directory is the sample's `extract_dir`, else
-`<outputs.root>/<sample>/extract` (where `scphasedcn run` writes it);
-NULL when the yaml gives neither.
+`<outputs.root>/<sample>/extract` (where `lasco run` writes it); NULL
+when the yaml gives neither.
 
 ## Usage
 
@@ -15,7 +15,7 @@ cli_sample(cfg, sample)
 - cfg:
 
   sample yaml read with
-  [`read_config()`](https://ljwharbers.github.io/scphasedcn/reference/read_config.md)
+  [`read_config()`](https://ljwharbers.github.io/lasco/reference/read_config.md)
 
 - sample:
 

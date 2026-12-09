@@ -8,7 +8,7 @@ block orientation, clone pseudobulks) trusts the phase over at most
 `span` bp. Meant for chromosome-scale phase sets whose population phase
 has switch errors (a hybrid phase) in tumour mode (caller parameter
 `phase_span`,
-[`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)).
+[`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)).
 
 ## Usage
 
@@ -21,13 +21,13 @@ cap_phase_span(votes, atoms, span, chroms = NULL)
 - votes:
 
   votes table
-  ([`read_votes()`](https://ljwharbers.github.io/scphasedcn/reference/read_votes.md):
+  ([`read_votes()`](https://ljwharbers.github.io/lasco/reference/read_votes.md):
   `cell, atom, ps, nA, nB`)
 
 - atoms:
 
   atoms table of the votes
-  ([`atoms_from_regions()`](https://ljwharbers.github.io/scphasedcn/reference/atoms_from_regions.md))
+  ([`atoms_from_regions()`](https://ljwharbers.github.io/lasco/reference/atoms_from_regions.md))
 
 - span:
 
@@ -42,7 +42,7 @@ cap_phase_span(votes, atoms, span, chroms = NULL)
 ## Value
 
 votes table with the capped `ps` (passes
-[`check_votes()`](https://ljwharbers.github.io/scphasedcn/reference/check_tables.md))
+[`check_votes()`](https://ljwharbers.github.io/lasco/reference/check_tables.md))
 
 ## Details
 
@@ -57,7 +57,7 @@ fit in 15 bits on the atoms' chromosomes
 (`max(atom start) / span >= 32768`, e.g. a span below 7.6 kb on a 249 Mb
 chromosome). Within one atom the order of the phase sets is kept, so the
 rows keep the order of
-[`read_votes()`](https://ljwharbers.github.io/scphasedcn/reference/read_votes.md)
+[`read_votes()`](https://ljwharbers.github.io/lasco/reference/read_votes.md)
 (`cell, atom, ps`).
 
 With `chroms`, only the votes whose atom lies on one of these

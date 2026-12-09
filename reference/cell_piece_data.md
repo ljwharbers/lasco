@@ -1,16 +1,16 @@
 # Per-cell evidence on the MEDICC2 pieces: depth and oriented molecule votes
 
 Depth (the per-cell analogue of
-[`clone_profiles()`](https://ljwharbers.github.io/scphasedcn/reference/clone_profiles.md)):
+[`clone_profiles()`](https://ljwharbers.github.io/lasco/reference/clone_profiles.md)):
 the cell's 1 Mb window counts summed over the piece (windows fully
 inside it;
-[`region_features()`](https://ljwharbers.github.io/scphasedcn/reference/region_features.md)),
+[`region_features()`](https://ljwharbers.github.io/lasco/reference/region_features.md)),
 `log2ratio = log2((x + 0.5) / (e + 0.5))` relative to the reference
 pool's pseudobulk of the piece (`ref_center = "pseudobulk"`,
 `log2((sum x + 0.5) / (sum e + 0.5))` over the reference cells, as the
 clone profiles; `"mean"` = the mean of the reference cells' log2 ratios,
 as
-[`assign_cells()`](https://ljwharbers.github.io/scphasedcn/reference/assign_cells.md),
+[`assign_cells()`](https://ljwharbers.github.io/lasco/reference/assign_cells.md),
 which a few reference cells with a large negative offset pull down),
 then (`center`) minus the cell's own baseline: the window-weighted
 median of its log2 ratios over the autosomal pieces (the clone profiles
@@ -34,7 +34,7 @@ the clone whose pool they joined; only blocks whose `ref` is that clone
 are affected): the orientation is then the one the other cells give, in
 the block table's current label convention (on a piece whose labels the
 chaining of
-[`orient_clone_states()`](https://ljwharbers.github.io/scphasedcn/reference/orient_clone_states.md)
+[`orient_clone_states()`](https://ljwharbers.github.io/lasco/reference/orient_clone_states.md)
 flipped, the sign of the remaining votes is negated as `sign` is). The
 flip of a piece is the `flipped` column of `blocks`, else of `pieces`
 (e.g. the export's QC table), else it is inferred from the piece's
@@ -97,7 +97,7 @@ cell_piece_data(
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
   (`sd_floor`)
 
 - sd_scale:

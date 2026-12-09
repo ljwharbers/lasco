@@ -1,7 +1,7 @@
 # Index of the bin containing each position
 
 Bins must tile each chromosome in order (as produced by
-[`make_bins()`](https://ljwharbers.github.io/scphasedcn/reference/make_bins.md)
+[`make_bins()`](https://ljwharbers.github.io/lasco/reference/make_bins.md)
 or the Python extraction layer). Positions outside any bin give NA.
 
 ## Usage

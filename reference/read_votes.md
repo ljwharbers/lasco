@@ -7,15 +7,15 @@ Per chromosome: `tabix <file> <chrom> | awk ... | cut -f2,3,4,7,11,13`
 into a temporary file that is read with
 [`data.table::fread()`](https://rdrr.io/pkg/data.table/man/fread.html),
 or
-[`read_fragments()`](https://ljwharbers.github.io/scphasedcn/reference/read_fragments.md)
+[`read_fragments()`](https://ljwharbers.github.io/lasco/reference/read_fragments.md)
 when the tabix binary or index is missing; fragments of `cells` with
 haplotype A / B and a phase set are collapsed into molecules
-([`collapse_molecules()`](https://ljwharbers.github.io/scphasedcn/reference/collapse_molecules.md)),
+([`collapse_molecules()`](https://ljwharbers.github.io/lasco/reference/collapse_molecules.md)),
 each molecule is assigned to the atom containing its start and the votes
 are aggregated per cell x atom x phase set. The tabix path finds the
 columns by the table's header line (the extractor's column order when it
 has none), as
-[`read_fragments()`](https://ljwharbers.github.io/scphasedcn/reference/read_fragments.md)
+[`read_fragments()`](https://ljwharbers.github.io/lasco/reference/read_fragments.md)
 does; a missing fragment table stops when a chromosome has atoms. Memory
 stays per chromosome (integer cell indices,
 [`gc()`](https://rdrr.io/r/base/gc.html) between chromosomes). A failing
@@ -49,7 +49,7 @@ read_votes(
 
 - atoms:
 
-  [`atoms_from_regions()`](https://ljwharbers.github.io/scphasedcn/reference/atoms_from_regions.md)
+  [`atoms_from_regions()`](https://ljwharbers.github.io/lasco/reference/atoms_from_regions.md)
   output
 
 - chroms:
@@ -78,7 +78,7 @@ read_votes(
 ## Value
 
 votes data.table `cell, atom, ps, nA, nB` (passes
-[`check_votes()`](https://ljwharbers.github.io/scphasedcn/reference/check_tables.md))
+[`check_votes()`](https://ljwharbers.github.io/lasco/reference/check_tables.md))
 
 ## Details
 
@@ -86,4 +86,4 @@ votes data.table `cell, atom, ps, nA, nB` (passes
 depth layers (no blacklist bit in `flags`, the extractor's
 `clean = (flags & F_BLACKLIST) == 0`), in the tabix path (awk) and in
 the fallback; `split_ps = TRUE` gives one vote per molecule x phase set
-([`collapse_molecules()`](https://ljwharbers.github.io/scphasedcn/reference/collapse_molecules.md)).
+([`collapse_molecules()`](https://ljwharbers.github.io/lasco/reference/collapse_molecules.md)).

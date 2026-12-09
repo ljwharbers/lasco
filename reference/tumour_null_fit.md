@@ -1,11 +1,11 @@
 # Input null of the tumour mode: depth t null and allelic rho
 
 The depth Student-t null
-([`fit_depth_null()`](https://ljwharbers.github.io/scphasedcn/reference/fit_depth_null.md),
+([`fit_depth_null()`](https://ljwharbers.github.io/lasco/reference/fit_depth_null.md),
 completed by class) and the beta-binomial rho
-([`fit_allelic_null()`](https://ljwharbers.github.io/scphasedcn/reference/fit_allelic_null.md)
+([`fit_allelic_null()`](https://ljwharbers.github.io/lasco/reference/fit_allelic_null.md)
 on the arm rows with votes) that
-[`caller_tumour()`](https://ljwharbers.github.io/scphasedcn/reference/caller_tumour.md)
+[`caller_tumour()`](https://ljwharbers.github.io/lasco/reference/caller_tumour.md)
 uses for discovery, assignment and per-cell confirmation, fitted on the
 null rows (`null_region` and `eligible`) of a set of cells:
 
@@ -14,7 +14,7 @@ null rows (`null_region` and `eligible`) of a set of cells:
   `select` is FALSE;
 
 - `"selected"`: otherwise, the cells without a call on the null rows, as
-  [`select_null_cells()`](https://ljwharbers.github.io/scphasedcn/reference/select_null_cells.md)
+  [`select_null_cells()`](https://ljwharbers.github.io/lasco/reference/select_null_cells.md)
   finds them (chromosome and arm rows, the tumour state set, `n_iter`
   iterations from all cells minus `exclude` and minus the cells of its
   windowed allele guard, `params$null_win_guard`): the cells kept by
@@ -51,13 +51,13 @@ tumour_null_fit(
 - long:
 
   features long table
-  ([`cell_features()`](https://ljwharbers.github.io/scphasedcn/reference/cell_features.md)
+  ([`cell_features()`](https://ljwharbers.github.io/lasco/reference/cell_features.md)
   `long`: cell, region, class, sd_class, chrom, stratum, z, sd_null, nA,
   n_hap, null_region, eligible, null_cell)
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
 
 - exclude:
 
@@ -89,7 +89,7 @@ tumour_null_fit(
 NULL without null rows (of the flagged cells); else list(tpar, rho,
 source = "flagged" / "selected" / "all", null_cells (the cells fitted),
 selection (the
-[`select_null_cells()`](https://ljwharbers.github.io/scphasedcn/reference/select_null_cells.md)
+[`select_null_cells()`](https://ljwharbers.github.io/lasco/reference/select_null_cells.md)
 log; NULL for flagged cells), share (selected cells / candidate cells;
 NA for flagged cells), caution (NULL, or one line when a selected set
 holds more than `max_share` of the candidates), note (one line for the
@@ -107,7 +107,7 @@ null rows, the selection fits its null to those events and then keeps
 most of the cells. When it keeps more than `max_share` of the candidate
 cells (all cells minus `exclude`, guarded cells included), the result
 carries a `caution` and the note says so;
-[`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md)
+[`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
 then warns. The note also gives the rho of all cells next to the fitted
 one: a selected null whose rho is close to the all-cell rho is a set of
 tumour cells that carry the same events.

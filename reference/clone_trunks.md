@@ -2,7 +2,7 @@
 
 Groups clones that share their clonal events: complete-linkage
 clustering of
-[`clone_state_distance()`](https://ljwharbers.github.io/scphasedcn/reference/clone_state_distance.md)
+[`clone_state_distance()`](https://ljwharbers.github.io/lasco/reference/clone_state_distance.md)
 cut at `max_dist` bp (two clones of one trunk differ allelically on less
 than `max_dist` of the genome). Trunks are the units of block
 orientation for within-trunk clone discovery (subclonal events of 5-25 %
@@ -29,7 +29,7 @@ clone_trunks(segments, max_dist = 5e+07, ...)
 - ...:
 
   passed to
-  [`clone_state_distance()`](https://ljwharbers.github.io/scphasedcn/reference/clone_state_distance.md)
+  [`clone_state_distance()`](https://ljwharbers.github.io/lasco/reference/clone_state_distance.md)
 
 ## Value
 

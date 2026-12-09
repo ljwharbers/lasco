@@ -22,29 +22,29 @@ named list:
 
 - `mol_gap` fragments of one cell closer than this (bp) are one molecule
   (2000; the default of
-  [`cell_features()`](https://ljwharbers.github.io/scphasedcn/reference/cell_features.md)
+  [`cell_features()`](https://ljwharbers.github.io/lasco/reference/cell_features.md)
   `mol_gap`);
 
 - `mol_split_ps` split molecules by phase set (FALSE): a molecule whose
   fragments lie in different phase sets (across a phase-block junction)
   gives one vote per phase set instead of one vote under the phase set
   of its first fragment
-  ([`collapse_molecules()`](https://ljwharbers.github.io/scphasedcn/reference/collapse_molecules.md)
+  ([`collapse_molecules()`](https://ljwharbers.github.io/lasco/reference/collapse_molecules.md)
   `split_ps`);
 
 - `votes_clean` votes from clean fragments only (FALSE): fragments with
   the blacklist bit in `flags` (the fragments the extractor leaves out
   of the depth layers) do not vote
-  ([`read_votes()`](https://ljwharbers.github.io/scphasedcn/reference/read_votes.md)
+  ([`read_votes()`](https://ljwharbers.github.io/lasco/reference/read_votes.md)
   `clean`);
 
 - `gc_method` estimator of the per-cell GC trend of the `model` depth
   normalisation (tumour mode;
-  [`normalise_depth()`](https://ljwharbers.github.io/scphasedcn/reference/normalise_depth.md)):
+  [`normalise_depth()`](https://ljwharbers.github.io/lasco/reference/normalise_depth.md)):
   `"lowess"` (per-bin log ratios; biased in a depth-dependent way at low
   depth) or `"ratio"` (opt-in: ratio of sums over GC quantile groups).
   Read by
-  [`cell_features()`](https://ljwharbers.github.io/scphasedcn/reference/cell_features.md),
+  [`cell_features()`](https://ljwharbers.github.io/lasco/reference/cell_features.md),
   so precomputed features keep the estimator they were built with;
 
 - `sd_floor` floor of the per-cell null SD of the window log2 ratio
@@ -61,17 +61,17 @@ named list:
 
 - `f_att` attenuated major-haplotype fractions of a 1:0 / 2:0 state
   (tumour mode,
-  [`caller_states()`](https://ljwharbers.github.io/scphasedcn/reference/caller_states.md)
+  [`caller_states()`](https://ljwharbers.github.io/lasco/reference/caller_states.md)
   `tumour`);
 
 - `states_normal` state set of normal mode
-  ([`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)):
+  ([`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)):
   `"normal"` (default; loss 1:0 and CN-LOH 2:0 at a major-haplotype
   fraction of `1 - eps`), `"normal_att"` (opt-in: loss and CN-LOH over
   the grid `f_att_normal`) or `"auto"` (`normal_att` when the features'
   phasing regime is `chromosome`, i.e. merged chromosome-scale phase
   sets, else `normal`;
-  [`normal_state_set()`](https://ljwharbers.github.io/scphasedcn/reference/normal_state_set.md)).
+  [`normal_state_set()`](https://ljwharbers.github.io/lasco/reference/normal_state_set.md)).
   On merged phase sets switch errors pull the oriented fraction of a
   real loss / CN-LOH toward 0.5, where the gain rows (2/3, 3/4) fit
   better than 1:0 at 0.98 and the event is labelled a gain (and then
@@ -84,7 +84,7 @@ named list:
   window columns `wal_f<fff>` in the features) the substitution stays
   per allelic row and keyed by fraction: only rows whose fraction has a
   window column (`1 - eps` and `win_f`,
-  [`win_f_grid()`](https://ljwharbers.github.io/scphasedcn/reference/win_f_grid.md);
+  [`win_f_grid()`](https://ljwharbers.github.io/lasco/reference/win_f_grid.md);
   by default the 0.98 loss / CN-LOH rows) take the better of the
   oriented and the windowed LLR, and the attenuated rows keep the
   oriented term. The two address the same loss of signal in two ways:
@@ -119,7 +119,7 @@ named list:
   bins, so one copy is neutral), regions of male chrX / chrY get
   `ploidy` 1 and are scored with `haploid_shifts` and a one-sided depth
   term
-  ([`ll_depth_shift()`](https://ljwharbers.github.io/scphasedcn/reference/ll_depth_shift.md)
+  ([`ll_depth_shift()`](https://ljwharbers.github.io/lasco/reference/ll_depth_shift.md)
   `one_sided`), and their per-cell thresholds come from the autosomal
   null rows scored the same way (`haploid_thr`). Loss of Y and male X
   gains / losses become callable per cell. chrY has chromosome and tile
@@ -139,14 +139,14 @@ named list:
 - `haploid_thr` with `haploid_model`: the per-cell thresholds of the
   one-copy rows come from the autosomal null rows scored depth-only as
   one-copy rows (same t null, one-sided term;
-  [`haploid_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/haploid_thresholds.md));
+  [`haploid_thresholds()`](https://ljwharbers.github.io/lasco/reference/haploid_thresholds.md));
   FALSE: the autosomal `s_comb` thresholds, which do not fit depth-only
   rows (TRUE);
 
 - `haploid_scale` with `haploid_model`: the one-copy rows are scored on
   the autosomal null scale, their z divided by the robust ratio of their
   null spread to the autosomal one per sex chromosome x `sd_class`
-  ([`haploid_z_scale()`](https://ljwharbers.github.io/scphasedcn/reference/haploid_z_scale.md);
+  ([`haploid_z_scale()`](https://ljwharbers.github.io/lasco/reference/haploid_z_scale.md);
   half the fragments and chrY mappability widen it) (TRUE);
 
 - `acrocentric_p` arms without unique sequence, never regions;
@@ -161,7 +161,7 @@ named list:
   null and one threshold per class x stratum, the default design) or
   `"votes"` (opt-in: thresholds per class x stratum x vote stratum
   `hstratum`, bins of the allele votes n_hap;
-  [`vote_bins()`](https://ljwharbers.github.io/scphasedcn/reference/vote_bins.md));
+  [`vote_bins()`](https://ljwharbers.github.io/lasco/reference/vote_bins.md));
 
 - `vote_bins` maximal number of n_hap bins per class x stratum of the
   vote calibration (4; fewer when the class x stratum has fewer than
@@ -170,15 +170,15 @@ named list:
 - `calib_rho` allelic overdispersion of the normal-mode scores:
   `"global"` (one rho on the null arm rows) or `"chrom"` (opt-in: per
   chromosome, shrunk to the global;
-  [`rho_by_chrom()`](https://ljwharbers.github.io/scphasedcn/reference/rho_by_chrom.md));
+  [`rho_by_chrom()`](https://ljwharbers.github.io/lasco/reference/rho_by_chrom.md));
 
 - `rho_chrom_k` shrinkage pseudo-count of the per-chromosome rho (100
   null arm rows; a chromosome with ~4,000 null rows keeps ~98 % of its
   own estimate);
 
 - `mask_allelic` data-driven allelic tile mask in normal mode
-  ([`allelic_noisy_tiles()`](https://ljwharbers.github.io/scphasedcn/reference/allelic_noisy_tiles.md),
-  [`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md)):
+  ([`allelic_noisy_tiles()`](https://ljwharbers.github.io/lasco/reference/allelic_noisy_tiles.md),
+  [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)):
   the votes of 5 Mb tiles whose null overdispersion is an outlier are
   left out of the allele features (FALSE);
 
@@ -188,13 +188,13 @@ named list:
   assessed (3);
 
 - `mask_f0` shared-bias allelic tile mask in normal mode
-  ([`allelic_noisy_tiles()`](https://ljwharbers.github.io/scphasedcn/reference/allelic_noisy_tiles.md),
-  [`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md)):
+  ([`allelic_noisy_tiles()`](https://ljwharbers.github.io/lasco/reference/allelic_noisy_tiles.md),
+  [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)):
   the votes of 5 Mb tiles whose vote-weighted null-cell haplotype
   fraction f0 is off 0.5 in an outlying way are left out of the allele
   features (FALSE; independent of `mask_allelic`, both on = the union of
   the two masks;
-  [`allelic_bias_tiles()`](https://ljwharbers.github.io/scphasedcn/reference/allelic_bias_tiles.md)
+  [`allelic_bias_tiles()`](https://ljwharbers.github.io/lasco/reference/allelic_bias_tiles.md)
   shows the per-tile fractions before calling); a real clonal event
   whose carriers remain among the null cells can be masked too, so read
   the masked tiles in the run notes; not applied under `mirrored`
@@ -216,11 +216,11 @@ named list:
   class-median scale of their `sd_class` and thresholded with its pooled
   threshold, which is not calibrated per event (the null pooled score of
   a region depends on its own vote count, which the per-region scale of
-  [`pool_scale()`](https://ljwharbers.github.io/scphasedcn/reference/pool_scale.md)
+  [`pool_scale()`](https://ljwharbers.github.io/lasco/reference/pool_scale.md)
   corrects for);
 
 - `pool_tail_q` pooled per-region tail calibration
-  ([`pool_scale()`](https://ljwharbers.github.io/scphasedcn/reference/pool_scale.md)):
+  ([`pool_scale()`](https://ljwharbers.github.io/lasco/reference/pool_scale.md)):
   quantile of the region-standardised null pools compared with the class
   (0 = off; e.g. 0.99);
 
@@ -228,13 +228,13 @@ named list:
   effective pools);
 
 - `pool_tail_xfit` cross-fit the pooled tail
-  ([`pooled_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/pooled_thresholds.md)):
+  ([`pooled_thresholds()`](https://ljwharbers.github.io/lasco/reference/pooled_thresholds.md)):
   the region scale and the threshold are estimated on pools of two
   disjoint halves of the null cells (TRUE);
 
 - `win_allelic` windowed, orientation-free allele term of
-  [`cell_features()`](https://ljwharbers.github.io/scphasedcn/reference/cell_features.md)
-  ([`window_allelic_features()`](https://ljwharbers.github.io/scphasedcn/reference/window_allelic_features.md)):
+  [`cell_features()`](https://ljwharbers.github.io/lasco/reference/cell_features.md)
+  ([`window_allelic_features()`](https://ljwharbers.github.io/lasco/reference/window_allelic_features.md)):
   `"auto"` (computed with chromosome-scale, i.e. hybrid, phasing), TRUE
   (always) or FALSE (never); any other value stops;
 
@@ -244,14 +244,14 @@ named list:
 - `win_f` fractions of the windowed term in addition to `1 - eps` (the
   loss / CN-LOH rows, always included); 0.98 by default (= `1 - eps`);
   gain fractions are not specific at window level
-  ([`win_f_grid()`](https://ljwharbers.github.io/scphasedcn/reference/win_f_grid.md));
+  ([`win_f_grid()`](https://ljwharbers.github.io/lasco/reference/win_f_grid.md));
 
 - `win_f_gain` gain fractions of a separate windowed term (columns
   `wag_f<fff>`,
-  [`win_gain_grid()`](https://ljwharbers.github.io/scphasedcn/reference/win_gain_grid.md)),
+  [`win_gain_grid()`](https://ljwharbers.github.io/lasco/reference/win_gain_grid.md)),
   used only by the per-cell window gain rule of normal mode
   (`caller_normal(gain_rule = "auto")`, the default, or `"window"`;
-  [`resolve_window_gain()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_window_gain.md)):
+  [`resolve_window_gain()`](https://ljwharbers.github.io/lasco/reference/resolve_window_gain.md)):
   `c(0.667, 0.75, 0.8)` by default, the fractions of 2:1, 3:1 and 4:1 (a
   value within 0.0005 of the fraction `a / (a + b)` of a copy-number
   configuration a:b is taken as that exact fraction, so 0.667 is 2/3),
@@ -259,7 +259,7 @@ named list:
   empty ([`numeric()`](https://rdrr.io/r/base/numeric.html), yaml `[]`)
   = not computed, as in earlier versions (the gain rule `"auto"` then
   falls back to the score rule). Tumour mode
-  ([`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md))
+  ([`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md))
   never computes them. The `wal_f<fff>` columns, the scores and the
   null-cell guard do not use it;
 
@@ -272,7 +272,7 @@ named list:
   X-inactivation gives per-cell imbalance);
 
 - `win_score` per-cell allele term of normal mode
-  ([`score_cells()`](https://ljwharbers.github.io/scphasedcn/reference/score_cells.md)
+  ([`score_cells()`](https://ljwharbers.github.io/lasco/reference/score_cells.md)
   `window`): `"none"` (oriented), `"max"` (the better of the oriented
   and the windowed LLR) or `"only"` (windowed); without window columns
   in the features the oriented term is used ("max");
@@ -285,16 +285,16 @@ named list:
   tens to hundreds;
 
 - `null_win_guard` null-cell selection
-  ([`select_null_cells()`](https://ljwharbers.github.io/scphasedcn/reference/select_null_cells.md)):
+  ([`select_null_cells()`](https://ljwharbers.github.io/lasco/reference/select_null_cells.md)):
   cells with a windowed allele LLR above the `exp(-t)` bound at the
   selection quantile on a chromosome or arm row are never null cells
   (TRUE);
 
 - `phase_span` tumour mode: cap on the length of the phase sets.
-  [`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md)
+  [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
   in tumour mode replaces each phase set of the capped chromosomes by
   its chunks of that length
-  ([`cap_phase_span()`](https://ljwharbers.github.io/scphasedcn/reference/cap_phase_span.md))
+  ([`cap_phase_span()`](https://ljwharbers.github.io/lasco/reference/cap_phase_span.md))
   before the phasing regime is detected and the allele features are
   oriented, so that the phase of a chromosome-scale (hybrid) phase set
   is trusted over at most that length: its population phase has switch
@@ -302,7 +302,7 @@ named list:
   allelic signal and clone discovery into one clone. Values: `"auto"`
   (the default) caps at 1e5 bp (about the size of read-backed blocks)
   the chromosomes whose own phasing regime is chromosome-scale
-  ([`phasing_by_chrom()`](https://ljwharbers.github.io/scphasedcn/reference/phasing_by_chrom.md):
+  ([`phasing_by_chrom()`](https://ljwharbers.github.io/lasco/reference/phasing_by_chrom.md):
   at most 2 phase sets hold 90 % of the chromosome's votes) and leaves
   block-phased chromosomes as they are, so block-phased input is not
   changed; a chromosome with so few votes that at most 2 phase sets hold
@@ -320,5 +320,5 @@ per-row null false-call rates are those of the oriented scores, and the
 windowed calls are controlled by `win_min` and the model bound
 `P(W > t) <= exp(-t)`, not by the empirical null budget. The
 selection-free null check
-([`null_selection_check()`](https://ljwharbers.github.io/scphasedcn/reference/null_selection_check.md),
+([`null_selection_check()`](https://ljwharbers.github.io/lasco/reference/null_selection_check.md),
 `call_scn(null_check = TRUE)`) does count them.

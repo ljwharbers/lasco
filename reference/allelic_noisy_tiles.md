@@ -9,9 +9,9 @@ local stretch whose votes are far more overdispersed than the genome
 (e.g. a 5 Mb tile with rho 0.040 vs a genome median of 0.011 over 5 Mb
 tiles) and that inflates the chromosome-level allelic LLRs of the cells.
 The votes of the atoms in masked tiles
-([`atoms_in_tiles()`](https://ljwharbers.github.io/scphasedcn/reference/atoms_in_tiles.md))
+([`atoms_in_tiles()`](https://ljwharbers.github.io/lasco/reference/atoms_in_tiles.md))
 are then left out of the allele features
-([`update_allelic_features()`](https://ljwharbers.github.io/scphasedcn/reference/update_allelic_features.md),
+([`update_allelic_features()`](https://ljwharbers.github.io/lasco/reference/update_allelic_features.md),
 `call_scn(params$mask_allelic = TRUE)`).
 
 ## Usage
@@ -56,7 +56,7 @@ allelic_noisy_tiles(
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
 
 - f0_mad:
 
@@ -99,9 +99,9 @@ orientation the fraction is major-oriented (a biased tile sits above
 Under `mirrored` orientation each block counts its major allele, so f0
 is above 0.5 in every tile by an amount set by the votes per block: the
 statistic measures coverage, not shared bias, and
-[`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md)
+[`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
 does not apply the bias rule (it says so in the run notes and warns).
-[`allelic_bias_tiles()`](https://ljwharbers.github.io/scphasedcn/reference/allelic_bias_tiles.md)
+[`allelic_bias_tiles()`](https://ljwharbers.github.io/lasco/reference/allelic_bias_tiles.md)
 gives the same table over all cells before calling.
 
 `rules` selects which flags make up `masked` (the tiles whose atoms are

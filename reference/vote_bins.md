@@ -26,7 +26,7 @@ vote_bins(
 - d:
 
   rows with `class`, `stratum`, `n_hap` and a null definition
-  ([`budget_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/budget_thresholds.md))
+  ([`budget_thresholds()`](https://ljwharbers.github.io/lasco/reference/budget_thresholds.md))
 
 - n_bins:
 
@@ -42,7 +42,7 @@ vote_bins(
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
 
 ## Value
 
@@ -56,6 +56,6 @@ their type-7 quantiles into
 `k = max(1, min(n_bins, floor(n / min_null)))` bins of (nearly) equal
 size, so a bin keeps `min_null` null rows. Bin i covers
 `lo < n_hap <= hi`.
-[`assign_hstratum()`](https://ljwharbers.github.io/scphasedcn/reference/assign_hstratum.md)
+[`assign_hstratum()`](https://ljwharbers.github.io/lasco/reference/assign_hstratum.md)
 labels rows `h1`..`hk`, `none` (no votes) or `all` (a class x stratum
 without bins).

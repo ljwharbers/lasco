@@ -1,7 +1,7 @@
-# Per-row rho from a [`rho_by_chrom()`](https://ljwharbers.github.io/scphasedcn/reference/rho_by_chrom.md) table (the global rho where the chromosome has none)
+# Per-row rho from a [`rho_by_chrom()`](https://ljwharbers.github.io/lasco/reference/rho_by_chrom.md) table (the global rho where the chromosome has none)
 
 Per-row rho from a
-[`rho_by_chrom()`](https://ljwharbers.github.io/scphasedcn/reference/rho_by_chrom.md)
+[`rho_by_chrom()`](https://ljwharbers.github.io/lasco/reference/rho_by_chrom.md)
 table (the global rho where the chromosome has none)
 
 ## Usage
@@ -18,7 +18,7 @@ rho_rows(d, tab, rho)
 
 - tab:
 
-  [`rho_by_chrom()`](https://ljwharbers.github.io/scphasedcn/reference/rho_by_chrom.md)
+  [`rho_by_chrom()`](https://ljwharbers.github.io/lasco/reference/rho_by_chrom.md)
   output
 
 - rho:

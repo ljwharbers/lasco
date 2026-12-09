@@ -3,7 +3,7 @@
 Per pool (x `by` group, e.g. region): the per-state depth LLRs and the
 per-row allelic LLRs are summed over the pool's rows, then each state
 takes its best row (depth + alleles); scores as in
-[`score_cells()`](https://ljwharbers.github.io/scphasedcn/reference/score_cells.md)
+[`score_cells()`](https://ljwharbers.github.io/lasco/reference/score_cells.md)
 (`s_depth` = best pooled depth LLR over the states with a depth shift).
 
 ## Usage
@@ -24,7 +24,7 @@ pool_scores(
 - d:
 
   rows scored with `keep_rows = TRUE`
-  ([`score_cells()`](https://ljwharbers.github.io/scphasedcn/reference/score_cells.md));
+  ([`score_cells()`](https://ljwharbers.github.io/lasco/reference/score_cells.md));
   with a `pool` column when `pools` is NULL
 
 - pools:
@@ -47,7 +47,7 @@ pool_scores(
 - scale:
 
   NULL or a
-  [`pool_scale()`](https://ljwharbers.github.io/scphasedcn/reference/pool_scale.md)
+  [`pool_scale()`](https://ljwharbers.github.io/lasco/reference/pool_scale.md)
   table (per-region null median / MAD of the pooled best LLR)
 
 ## Value
@@ -67,7 +67,7 @@ cannot make ~20 overlapping kNN pools call. `state_rob` = `state_comb`;
 `lo_<state>` holds every state's leave-one-out score.
 
 Region scale (`scale`, a
-[`pool_scale()`](https://ljwharbers.github.io/scphasedcn/reference/pool_scale.md)
+[`pool_scale()`](https://ljwharbers.github.io/lasco/reference/pool_scale.md)
 table of null pools of the same construction): the best state is chosen
 on the LLRs, then `s_comb` and `s_loo` are standardised per region,
 `(s - med) / mad` of the region's null pools; `s_comb_llr` keeps the raw

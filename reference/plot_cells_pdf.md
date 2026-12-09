@@ -1,7 +1,7 @@
 # Write the tracks of many cells to a multi-page PDF
 
 `per_page` cells per page
-([`plot_cell_tracks()`](https://ljwharbers.github.io/scphasedcn/reference/plot_cell_tracks.md)),
+([`plot_cell_tracks()`](https://ljwharbers.github.io/lasco/reference/plot_cell_tracks.md)),
 with `grDevices::cairo_pdf(onefile = TRUE)`, or
 [`grDevices::pdf()`](https://rdrr.io/r/grDevices/pdf.html) when R has no
 cairo or [`cairo_pdf()`](https://rdrr.io/r/grDevices/cairo.html) opens
@@ -28,7 +28,7 @@ plot_cells_pdf(
 
 - tracks:
 
-  [`cell_tracks()`](https://ljwharbers.github.io/scphasedcn/reference/cell_tracks.md)
+  [`cell_tracks()`](https://ljwharbers.github.io/lasco/reference/cell_tracks.md)
   output
 
 - file:
@@ -50,7 +50,7 @@ plot_cells_pdf(
 - ...:
 
   passed to
-  [`plot_cell_tracks()`](https://ljwharbers.github.io/scphasedcn/reference/plot_cell_tracks.md)
+  [`plot_cell_tracks()`](https://ljwharbers.github.io/lasco/reference/plot_cell_tracks.md)
 
 ## Value
 

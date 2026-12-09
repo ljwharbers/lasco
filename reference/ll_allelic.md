@@ -32,7 +32,7 @@ ll_allelic(nA, n, f, rho, eps = 0.02, two_sided = TRUE, per_row = FALSE)
 - rho:
 
   beta-binomial overdispersion (null fit,
-  [`fit_allelic_null()`](https://ljwharbers.github.io/scphasedcn/reference/fit_allelic_null.md))
+  [`fit_allelic_null()`](https://ljwharbers.github.io/lasco/reference/fit_allelic_null.md))
 
 - eps:
 

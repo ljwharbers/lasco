@@ -48,7 +48,7 @@ assign_cells(
 - feat_pieces:
 
   list(features = per-cell depth features on the pieces
-  ([`region_features()`](https://ljwharbers.github.io/scphasedcn/reference/region_features.md)),
+  ([`region_features()`](https://ljwharbers.github.io/lasco/reference/region_features.md)),
   pieces = regions table, votes, atoms, cells = names in vote index
   order)
 
@@ -64,7 +64,7 @@ assign_cells(
 - tpar:
 
   depth null t parameters
-  ([`fit_depth_null()`](https://ljwharbers.github.io/scphasedcn/reference/fit_depth_null.md))
+  ([`fit_depth_null()`](https://ljwharbers.github.io/lasco/reference/fit_depth_null.md))
   or NULL (Gaussian)
 
 - rho:
@@ -74,7 +74,7 @@ assign_cells(
 - par:
 
   data.table clone, c, a (from
-  [`fit_clone_states()`](https://ljwharbers.github.io/scphasedcn/reference/fit_clone_states.md));
+  [`fit_clone_states()`](https://ljwharbers.github.io/lasco/reference/fit_clone_states.md));
   default c = a = 1. When given, it needs a row for every clone of
   `clones` (`N0` excepted: filled in as below), else an error
 
@@ -99,10 +99,10 @@ assign_cells(
 
   reference cells for the depth centring (NULL or empty = none; any
   other size is a pool, which
-  [`caller_tumour()`](https://ljwharbers.github.io/scphasedcn/reference/caller_tumour.md)
+  [`caller_tumour()`](https://ljwharbers.github.io/lasco/reference/caller_tumour.md)
   passes with at least `min_ref` cells or not at all); the clone states
   must be relative to the same reference
-  ([`clone_profiles()`](https://ljwharbers.github.io/scphasedcn/reference/clone_profiles.md)
+  ([`clone_profiles()`](https://ljwharbers.github.io/lasco/reference/clone_profiles.md)
   `ref_cells`)
 
 - mix_w:
@@ -124,16 +124,16 @@ assign_cells(
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
 
 - mix_pairs:
 
   optional 2-column matrix of the clone pairs scored as mixtures
   (default all pairs);
-  [`caller_tumour()`](https://ljwharbers.github.io/scphasedcn/reference/caller_tumour.md)
+  [`caller_tumour()`](https://ljwharbers.github.io/lasco/reference/caller_tumour.md)
   passes the pairs whose states differ allelically on \>= `mix_min_dist`
   bp
-  ([`clone_state_distance()`](https://ljwharbers.github.io/scphasedcn/reference/clone_state_distance.md)):
+  ([`clone_state_distance()`](https://ljwharbers.github.io/lasco/reference/clone_state_distance.md)):
   a mixture of near-identical (sibling) clones fits a cell between them
   better than either clone, which is not evidence of a doublet
 
@@ -146,7 +146,7 @@ assign_cells(
 - trunks:
 
   optional named clone -\> trunk vector
-  ([`clone_trunks()`](https://ljwharbers.github.io/scphasedcn/reference/clone_trunks.md)):
+  ([`clone_trunks()`](https://ljwharbers.github.io/lasco/reference/clone_trunks.md)):
   adds `trunk` and `p_trunk` (posterior summed over the clones of the
   best clone's trunk)
 
@@ -174,7 +174,7 @@ given; attribute `ll`: cells x hypotheses log-likelihood matrix)
 
 The hypotheses are the clones with members plus the fixed normal clone
 `N0` whenever `segments` has it
-([`caller_tumour()`](https://ljwharbers.github.io/scphasedcn/reference/caller_tumour.md)
+([`caller_tumour()`](https://ljwharbers.github.io/lasco/reference/caller_tumour.md)
 `normal_hypothesis`), even when no cell is labelled `N0` yet: its state
 is all-neutral, so it needs no orientation, and without it normal cells
 would be forced into a tumour clone. Its `c` is the median `c` of `par`

@@ -17,7 +17,7 @@ read_fragments(file, regions = NULL, cells = NULL)
 - regions:
 
   optional data.table (chrom, start, end) from
-  [`parse_region()`](https://ljwharbers.github.io/scphasedcn/reference/parse_region.md);
+  [`parse_region()`](https://ljwharbers.github.io/lasco/reference/parse_region.md);
   uses the tabix index
 
 - cells:

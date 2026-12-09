@@ -1,10 +1,10 @@
 # Chromatin embedding of the cells of a sample
 
-[`chromatin_embedding()`](https://ljwharbers.github.io/scphasedcn/reference/chromatin_embedding.md)
+[`chromatin_embedding()`](https://ljwharbers.github.io/lasco/reference/chromatin_embedding.md)
 (high-pass filtered log ratios to the all-cell leave-one-out reference,
 top principal components) of the given cells on the used bins of an
 extraction directory, with the cell ids as row names, ready for
-[`knn_pools()`](https://ljwharbers.github.io/scphasedcn/reference/knn_pools.md).
+[`knn_pools()`](https://ljwharbers.github.io/lasco/reference/knn_pools.md).
 Built from depth only (no copy-number features), as kNN pools require.
 
 ## Usage
@@ -34,7 +34,7 @@ scn_embedding(
 - use:
 
   logical bin filter over all bins of the sample (default
-  [`bin_filter()`](https://ljwharbers.github.io/scphasedcn/reference/bin_filter.md)
+  [`bin_filter()`](https://ljwharbers.github.io/lasco/reference/bin_filter.md)
   on chr1-22 + chrX)
 
 - n_pc:

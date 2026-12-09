@@ -26,15 +26,15 @@ call_table(
 - d_scored:
 
   scored rows
-  ([`score_cells()`](https://ljwharbers.github.io/scphasedcn/reference/score_cells.md));
+  ([`score_cells()`](https://ljwharbers.github.io/lasco/reference/score_cells.md));
   with `thr_<score>` columns when `thr_applied` is NULL
 
 - thr_applied:
 
   a thresholds table to apply
-  ([`budget_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/budget_thresholds.md)),
+  ([`budget_thresholds()`](https://ljwharbers.github.io/lasco/reference/budget_thresholds.md)),
   or NULL when `d_scored` already went through
-  [`apply_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/apply_thresholds.md)
+  [`apply_thresholds()`](https://ljwharbers.github.io/lasco/reference/apply_thresholds.md)
 
 - regions:
 
@@ -42,7 +42,7 @@ call_table(
 
 - policy:
 
-  [`call_policy()`](https://ljwharbers.github.io/scphasedcn/reference/call_policy.md)
+  [`call_policy()`](https://ljwharbers.github.io/lasco/reference/call_policy.md)
 
 - score:
 

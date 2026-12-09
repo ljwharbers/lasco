@@ -1,7 +1,7 @@
 # Depth-consistent labels of called LOH rows (normal mode)
 
 The normal state set
-([`caller_states()`](https://ljwharbers.github.io/scphasedcn/reference/caller_states.md))
+([`caller_states()`](https://ljwharbers.github.io/lasco/reference/caller_states.md))
 scores loss (1:0) and CN-LOH (2:0) on the same near-complete-LOH allelic
 row, so the label of an LOH row is decided by the depth term alone
 (`dl_loss > 0`: loss; else CN-LOH, whose depth term is 0), and the set
@@ -10,10 +10,10 @@ raised depth (three or more copies of one haplotype) fits the gain rows
 (f 2/3, 3/4) badly and is labelled CN-LOH. This step relabels each
 called per-cell `loss` / `cnloh` row by its depth z against the depth
 null of its class x stratum (the Student-t of
-[`fit_depth_null()`](https://ljwharbers.github.io/scphasedcn/reference/fit_depth_null.md),
-[`match_depth_null()`](https://ljwharbers.github.io/scphasedcn/reference/match_depth_null.md);
+[`fit_depth_null()`](https://ljwharbers.github.io/lasco/reference/fit_depth_null.md),
+[`match_depth_null()`](https://ljwharbers.github.io/lasco/reference/match_depth_null.md);
 `tpar = NULL`: N(0, 1)), with the bounds of the `"z"` gain gate of
-[`resolve_nested()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_nested.md)
+[`resolve_nested()`](https://ljwharbers.github.io/lasco/reference/resolve_nested.md)
 on both sides:
 
 - `z_up = max(t_m + mu_g / 2, t_m + t_s * qt(q, t_df))`,
@@ -42,9 +42,9 @@ resolve_loh_label(
 - calls:
 
   cell-level calls table
-  ([`call_table()`](https://ljwharbers.github.io/scphasedcn/reference/call_table.md),
+  ([`call_table()`](https://ljwharbers.github.io/lasco/reference/call_table.md),
   after
-  [`resolve_nested()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_nested.md))
+  [`resolve_nested()`](https://ljwharbers.github.io/lasco/reference/resolve_nested.md))
 
 - scores:
 
@@ -59,14 +59,14 @@ resolve_loh_label(
 - tpar:
 
   Student-t fits per class x stratum
-  ([`fit_depth_null()`](https://ljwharbers.github.io/scphasedcn/reference/fit_depth_null.md),
+  ([`fit_depth_null()`](https://ljwharbers.github.io/lasco/reference/fit_depth_null.md),
   completed as in
-  [`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md));
+  [`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md));
   NULL = N(0, 1)
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
   (`shifts`, `sd_floor`)
 
 ## Value
@@ -95,8 +95,8 @@ depth-only rows (`allelic_ok` FALSE: male chrX / chrY) and rows without
 allele votes (`n_hap` 0 or NA: no allelic evidence of LOH). A row with
 NA z, or NA class / stratum with `tpar`, keeps its label. A class x
 stratum without a fit takes the fit of its `sd_class`
-([`resolve_nested()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_nested.md));
+([`resolve_nested()`](https://ljwharbers.github.io/lasco/reference/resolve_nested.md));
 without one it stops.
-[`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+[`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
 applies it by default (`loh_label = "z"`, at `loh_label_q = 0.80`); this
 function's own default `q` stays 0.95.

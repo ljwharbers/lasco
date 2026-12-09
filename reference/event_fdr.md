@@ -23,9 +23,9 @@ event_fdr(
 
 - obj:
 
-  normal-mode `scphasedcn` with `scores`
-  ([`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md);
-  [`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md)
+  normal-mode `lasco` with `scores`
+  ([`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md);
+  [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
   with `keep_scores`)
 
 - tail:
@@ -40,18 +40,18 @@ event_fdr(
 - resolve_gains, gain_min_dl:
 
   the gain gate of the run
-  ([`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+  ([`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
   arguments; default the run's recorded `params$normal`, else the
-  [`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+  [`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
   defaults)
 
 - gain_gate, gain_gate_q:
 
   the gain depth gate of the run (`"dl"` or `"z"`,
-  [`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md);
+  [`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md);
   default the run's recorded `params$normal`, else `"z"` when the calls
   carry the gate columns of
-  [`resolve_nested()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_nested.md)
+  [`resolve_nested()`](https://ljwharbers.github.io/lasco/reference/resolve_nested.md)
   (`gate_thr`), else `"dl"`; `gain_gate_q` default 0.95). The `"z"` gate
   uses the run's depth null (`null_fit$tpar`)
 
@@ -80,16 +80,16 @@ the window gain rule was applied; `resolved_gain_rule`, the run's
 
 **Tested rows.** The per-cell rows of the classes that are reportable
 per cell
-([`call_policy()`](https://ljwharbers.github.io/scphasedcn/reference/call_policy.md):
+([`call_policy()`](https://ljwharbers.github.io/lasco/reference/call_policy.md):
 chromosomes, arms, 50 Mb tiles, named events) with a threshold, plus the
 20 Mb rows that
-[`resolve_nested()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_nested.md)
+[`resolve_nested()`](https://ljwharbers.github.io/lasco/reference/resolve_nested.md)
 promoted to reportable. Each row is a hypothesis "this cell-region is
 null". Its test statistic is the score of a *reportable* call,
 `s' = s_comb` when the row would be reportable if called (its best state
 is reportable for its class, and a chromosome / event gain passes the
 depth gate of the run's
-[`resolve_nested()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_nested.md):
+[`resolve_nested()`](https://ljwharbers.github.io/lasco/reference/resolve_nested.md):
 `dl_gain > gain_min_dl` with `gain_gate = "dl"`, z above its
 null-quantile threshold with the opt-in `gain_gate = "z"`; a called row
 uses its final `reportable` flag, so a gain that lost to a nested loss
@@ -102,7 +102,7 @@ expected-false accounting alike.
 **p-value.** Against the null rows (`is_null`) of the row's threshold
 group (class x depth stratum, x vote stratum with `calib = "votes"`,
 with the same pooled fallback as
-[`budget_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/budget_thresholds.md))
+[`budget_thresholds()`](https://ljwharbers.github.io/lasco/reference/budget_thresholds.md))
 in the cross-validation folds the row's threshold was trained on (all
 folds but its own): `p = (1 + #{null s' >= s'}) / (n + 1)` (a conformal
 p-value; `p = 1` for `s' = -Inf`). With `n` null rows p cannot go below
@@ -127,7 +127,7 @@ cells do not carry.
 
 **Relative to the selected null.** The p-values, and the tail beyond the
 largest null scores, are relative to the *selected* null cells
-([`select_null_cells()`](https://ljwharbers.github.io/scphasedcn/reference/select_null_cells.md)).
+([`select_null_cells()`](https://ljwharbers.github.io/lasco/reference/select_null_cells.md)).
 The selection removes the cells with the heaviest tails (e.g. cells with
 a higher allelic overdispersion than modelled), so for cells like those
 the p-values are too small, and the tail model extrapolates a truncated
@@ -139,14 +139,14 @@ null of their class x stratum, as their thresholds are
 (`null_borrowed = TRUE`). With the one-copy model
 (`params$haploid_model`) the rows with `ploidy` 1 (male chrX / chrY)
 have thresholds of their own
-([`haploid_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/haploid_thresholds.md))
+([`haploid_thresholds()`](https://ljwharbers.github.io/lasco/reference/haploid_thresholds.md))
 and are not tested: `p`, `q` and `null_borrowed` are NA on them. Since
 `q` is computed over all tested rows, the `q` of the other rows then
 differs from a run without the model; their `p` does not.
 
 **Named events.** A class without null rows (named `event` regions)
 takes the thresholds of its `sd_class`
-([`budget_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/budget_thresholds.md)),
+([`budget_thresholds()`](https://ljwharbers.github.io/lasco/reference/budget_thresholds.md)),
 and its p-values are calibrated on the same rows: the null rows of the
 sd_class group (and folds) its threshold was trained on, each scored as
 an event row would be (`s_comb` when its best state is reportable for an
@@ -186,20 +186,20 @@ calls count once). Every row of the class counts as a null hypothesis
 (no estimate of the null fraction), and the null rate is measured on
 cells *selected* for having no chromosome / arm call at a stricter
 threshold
-([`select_null_cells()`](https://ljwharbers.github.io/scphasedcn/reference/select_null_cells.md)),
+([`select_null_cells()`](https://ljwharbers.github.io/lasco/reference/select_null_cells.md)),
 whose own rows are cleaner than those of an unselected normal cell: both
 estimates are lower bounds of the false load. chrX rows borrow the
 autosomal rate (`null_borrowed`), which ignores X-inactivation driven
 allelic imbalance. A class without null rows (named events) takes the
 rate of its sd_class's null rows called as event rows (per sd_class x
 stratum; that call rate also stands for its events).
-[`null_selection_check()`](https://ljwharbers.github.io/scphasedcn/reference/null_selection_check.md)
+[`null_selection_check()`](https://ljwharbers.github.io/lasco/reference/null_selection_check.md)
 measures how much the selection lowers the rate.
 
 **LOH labels.** With `caller_normal(loh_label = "z")` (the default;
 recorded as `null_fit$loh_label`) the calls and events carry the
 depth-consistent labels of
-[`resolve_loh_label()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_loh_label.md).
+[`resolve_loh_label()`](https://ljwharbers.github.io/lasco/reference/resolve_loh_label.md).
 A relabelled row keeps its score and reportable flag, so its p- and
 q-value are those of the row under the score-based labels
 (`loh_label = "score"`); the expected false calls / events are counted
@@ -207,18 +207,18 @@ per state of the new labels (a relabelled null row counts under its new
 state), and the null rows that a named event borrows are labelled by the
 same rule. The same holds for the labels that nested rows take from a
 larger LOH row of the cell
-([`inherit_loh_label()`](https://ljwharbers.github.io/scphasedcn/reference/inherit_loh_label.md));
+([`inherit_loh_label()`](https://ljwharbers.github.io/lasco/reference/inherit_loh_label.md));
 a borrowed null row is a single row and inherits nothing.
 
 **Window gain rule.** When
-[`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+[`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
 applied the window gain rule (`gain_rule = "auto"`, the default, on
 features with gain window columns, or `"window"`; recorded as
 `null_fit$gain_rule`, which a run that resolved `"auto"` to the score
 rule does not have) the per-cell gains of chromosomes, arms, 50 Mb and
 20 Mb tiles in the rule's scope are reportable only as window gains
-([`resolve_window_gain()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_window_gain.md),
-[`call_policy()`](https://ljwharbers.github.io/scphasedcn/reference/call_policy.md)
+([`resolve_window_gain()`](https://ljwharbers.github.io/lasco/reference/resolve_window_gain.md),
+[`call_policy()`](https://ljwharbers.github.io/lasco/reference/call_policy.md)
 `gain_rule`): the tested rows then also include the 20 Mb rows (which
 raises m and so every q of the run), an uncalled gain in scope counts as
 not reportable, and a window gain is tested by the model p-value of the
@@ -230,11 +230,11 @@ a model bound, not a calibration against the null cells (the exp(-t)
 bound assumes independent votes inside a window); the realised rate of
 the rule on the null rows is in `expected_false` (window gains of the
 null cells are reportable gain calls) and in
-[`null_false_calls()`](https://ljwharbers.github.io/scphasedcn/reference/null_false_calls.md).
+[`null_false_calls()`](https://ljwharbers.github.io/lasco/reference/null_false_calls.md).
 Window gains leave the conformal statistic of the other rows, also as
 null rows. A window gain keeps the model p-value when a larger LOH row
 of the cell gave it its label
-([`inherit_loh_label()`](https://ljwharbers.github.io/scphasedcn/reference/inherit_loh_label.md)).
+([`inherit_loh_label()`](https://ljwharbers.github.io/lasco/reference/inherit_loh_label.md)).
 A second-tier gain (a chromosome gain called by the combined score, with
 the depth condition and the weak windowed support of `gain_window_min2`;
 `resolved` `"score gain, window support"`) is a call of the score rule:
@@ -242,14 +242,14 @@ it is tested by the conformal p-value of its score, not by the model
 p-value, and as a null row it is part of the conformal statistic as
 every reportable call. A chromosome window gain reported at an arm's
 extent (not reportable,
-[`resolve_window_gain()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_window_gain.md))
+[`resolve_window_gain()`](https://ljwharbers.github.io/lasco/reference/resolve_window_gain.md))
 has `p = 1`, as every row that is not reportable, and its arm carries
 the event. Named events, chrX and depth-only rows keep the score rule
 and its gate. The chrX row of the chromosome gains in `expected_false`
 borrows the autosomal null rate of chromosome gains, which is now the
 window rule's, while chrX gains keep the score rule; arm / 50 Mb / 20 Mb
 gains have no chrX row. The null cells are selected on the score rule
-([`select_null_cells()`](https://ljwharbers.github.io/scphasedcn/reference/select_null_cells.md)),
+([`select_null_cells()`](https://ljwharbers.github.io/lasco/reference/select_null_cells.md)),
 so a cell with a real gain that the scores do not call stays a null
 cell, and its window gains count in this null rate: on data with such
 cells the rate is an upper bound that includes real gains.

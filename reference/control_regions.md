@@ -1,10 +1,10 @@
 # Control regions of a tumour: pieces neutral in every clone
 
 The automatic tumour null: the pieces
-([`segment_pieces()`](https://ljwharbers.github.io/scphasedcn/reference/segment_pieces.md))
+([`segment_pieces()`](https://ljwharbers.github.io/lasco/reference/segment_pieces.md))
 that are neutral in every clone and at least `min_len` long.
 User-supplied control regions override these in
-[`caller_tumour()`](https://ljwharbers.github.io/scphasedcn/reference/caller_tumour.md).
+[`caller_tumour()`](https://ljwharbers.github.io/lasco/reference/caller_tumour.md).
 
 ## Usage
 

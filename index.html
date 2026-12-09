@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<title>Single-Cell Copy-Number Calling from Long-Read Single-Cell DNA Data • scphasedcn</title>
+<title>Single-Cell Copy-Number Calling from Long-Read Single-Cell DNA Data • LASCO</title>
 <script src="deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><meta property="og:title" content="Single-Cell Copy-Number Calling from Long-Read Single-Cell DNA Data">
-<meta name="description" content="Calls copy-number alterations in single cells from SPLONGGET data (single-cell long-read DNA sequencing with 10x Multiome barcodes and Oxford Nanopore reads). Two channels are combined per cell and region: read depth (normalised against a cell-type-matched or model-based reference, scored against a Student-t null) and read-phased alleles (molecules vote for a haplotype; beta-binomial likelihood ratios of allelic imbalance). A normal-tissue mode calibrates its thresholds on self-selected null cells and reports per-cell and pooled calls; a tumour mode discovers clones, fits clone copy-number states and reassigns cells by likelihood. Inputs are the per-cell bin matrices and fragment tables written by the companion Python extractor (also named scphasedcn); outputs are flat tables, a result object and an export for MEDICC2 trees.">
-<meta property="og:description" content="Calls copy-number alterations in single cells from SPLONGGET data (single-cell long-read DNA sequencing with 10x Multiome barcodes and Oxford Nanopore reads). Two channels are combined per cell and region: read depth (normalised against a cell-type-matched or model-based reference, scored against a Student-t null) and read-phased alleles (molecules vote for a haplotype; beta-binomial likelihood ratios of allelic imbalance). A normal-tissue mode calibrates its thresholds on self-selected null cells and reports per-cell and pooled calls; a tumour mode discovers clones, fits clone copy-number states and reassigns cells by likelihood. Inputs are the per-cell bin matrices and fragment tables written by the companion Python extractor (also named scphasedcn); outputs are flat tables, a result object and an export for MEDICC2 trees.">
+<meta name="description" content="Calls copy-number alterations in single cells from SPLONGGET data (single-cell long-read DNA sequencing with 10x Multiome barcodes and Oxford Nanopore reads). Two channels are combined per cell and region: read depth (normalised against a cell-type-matched or model-based reference, scored against a Student-t null) and read-phased alleles (molecules vote for a haplotype; beta-binomial likelihood ratios of allelic imbalance). A normal-tissue mode calibrates its thresholds on self-selected null cells and reports per-cell and pooled calls; a tumour mode discovers clones, fits clone copy-number states and reassigns cells by likelihood. Inputs are the per-cell bin matrices and fragment tables written by the companion Python extractor (also named lasco); outputs are flat tables, a result object and an export for MEDICC2 trees.">
+<meta property="og:description" content="Calls copy-number alterations in single cells from SPLONGGET data (single-cell long-read DNA sequencing with 10x Multiome barcodes and Oxford Nanopore reads). Two channels are combined per cell and region: read depth (normalised against a cell-type-matched or model-based reference, scored against a Student-t null) and read-phased alleles (molecules vote for a haplotype; beta-binomial likelihood ratios of allelic imbalance). A normal-tissue mode calibrates its thresholds on self-selected null cells and reports per-cell and pooled calls; a tumour mode discovers clones, fits clone copy-number states and reassigns cells by likelihood. Inputs are the per-cell bin matrices and fragment tables written by the companion Python extractor (also named lasco); outputs are flat tables, a result object and an export for MEDICC2 trees.">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -19,7 +19,7 @@
 
     <nav class="navbar navbar-expand-lg fixed-top bg-light" data-bs-theme="light" aria-label="Site navigation"><div class="container">
 
-    <a class="navbar-brand me-2" href="index.html">scphasedcn</a>
+    <a class="navbar-brand me-2" href="index.html">LASCO</a>
 
     <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.1.9000</small>
 
@@ -30,13 +30,13 @@
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
-<li class="nav-item"><a class="nav-link" href="articles/scphasedcn.html">Get started</a></li>
+<li class="nav-item"><a class="nav-link" href="articles/lasco.html">Get started</a></li>
 <li class="nav-item"><a class="nav-link" href="reference/index.html">Reference</a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="articles/scphasedcn-inputs.html">Inputs: from a SPLONGGET BAM to the extraction directory</a></li>
-    <li><a class="dropdown-item" href="articles/scphasedcn-outputs.html">Outputs: the result object and tables</a></li>
+<li><a class="dropdown-item" href="articles/lasco-inputs.html">Inputs: from a SPLONGGET BAM to the extraction directory</a></li>
+    <li><a class="dropdown-item" href="articles/lasco-outputs.html">Outputs: the result object and tables</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="news/index.html">Changelog</a></li>
@@ -45,7 +45,7 @@
 <li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="search.json">
 </form></li>
-<li class="nav-item"><a class="external-link nav-link" href="https://github.com/ljwharbers/scphasedcn/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
+<li class="nav-item"><a class="external-link nav-link" href="https://github.com/ljwharbers/lasco/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
       </ul>
 </div>
 
@@ -54,16 +54,16 @@
 </nav><div class="container template-home">
 <div class="row">
   <main id="main" class="col-md-9"><div class="section level1">
-<div class="page-header"><h1 id="scphasedcn">scphasedcn<a class="anchor" aria-label="anchor" href="#scphasedcn"></a>
+<div class="page-header"><h1 id="lasco">LASCO<a class="anchor" aria-label="anchor" href="#lasco"></a>
 </h1></div>
-<p>Single-cell copy-number calling for <strong>SPLONGGET</strong>: single-cell long-read DNA sequencing in which every read carries a 10x Multiome cell barcode and is sequenced on Oxford Nanopore. scphasedcn combines read depth with read-phased alleles (each molecule covering a phased heterozygous SNP votes for a haplotype), per cell and region:</p>
+<p>Single-cell copy-number calling for <strong>SPLONGGET</strong>: single-cell long-read DNA sequencing in which every read carries a 10x Multiome cell barcode and is sequenced on Oxford Nanopore. LASCO combines read depth with read-phased alleles (each molecule covering a phased heterozygous SNP votes for a haplotype), per cell and region:</p>
 <ul>
 <li>
 <strong>normal tissue</strong>: rare, cell-private gains, losses and copy-neutral LOH, with thresholds calibrated on null cells (1 false call per 1,000 null cell-regions), per cell and in cell pools;</li>
 <li>
 <strong>tumours</strong>: clone discovery, allele-specific clone copy-number profiles, likelihood assignment of every cell, per-cell inherited / confirmed calls, and input for MEDICC2 trees.</li>
 </ul>
-<p>The repository holds two packages, both named scphasedcn, that are used together:</p>
+<p>The repository holds two packages, both named <code>lasco</code>, that are used together:</p>
 <table class="table">
 <colgroup>
 <col width="33%">
@@ -78,13 +78,13 @@
 <tbody>
 <tr>
 <td>
-<code>scphasedcn</code> (Python, <code>python/</code>)</td>
+<code>lasco</code> (Python, <code>python/</code>)</td>
 <td>Python (pysam)</td>
 <td>BAM -&gt; extraction directory: per-cell 100 kb bin counts, a fragment table with haplotypes, cell QC</td>
 </tr>
 <tr>
 <td>
-<code>scphasedcn</code> (R, root)</td>
+<code>lasco</code> (R, root)</td>
 <td>R</td>
 <td>extraction directory -&gt; calls, clones, tables</td>
 </tr>
@@ -94,45 +94,45 @@
 <h2 id="install">Install<a class="anchor" aria-label="anchor" href="#install"></a>
 </h2>
 <p>Container (Docker / Apptainer / Singularity; R, Python, both packages and htslib):</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="ex">apptainer</span> pull docker://ghcr.io/ljwharbers/scphasedcn:0.1.1</span>
-<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="ex">apptainer</span> exec scphasedcn_0.1.1.sif scphasedcn <span class="at">--help</span></span></code></pre></div>
-<p>This README and the documentation site describe the development version on <code>main</code>, which may have options that are newer than the latest release (here 0.1.1); the <a href="https://github.com/ljwharbers/scphasedcn/blob/main/NEWS.md" class="external-link">NEWS</a> file lists what changed since each release.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="ex">apptainer</span> pull docker://ghcr.io/ljwharbers/lasco:<span class="op">&lt;</span>version<span class="op">&gt;</span></span>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="ex">apptainer</span> exec lasco_<span class="op">&lt;</span>version<span class="op">&gt;</span>.sif lasco <span class="at">--help</span></span></code></pre></div>
+<p>Images under the name <code>lasco</code> are published from the first release after the rename (releases up to 0.1.1 were made under the previous package name, e.g. <code>ghcr.io/ljwharbers/scphasedcn:0.1.1</code>; see NEWS). This README and the documentation site describe the development version on <code>main</code>, which may have options that are newer than the latest release (here 0.1.1); the <a href="https://github.com/ljwharbers/lasco/blob/main/NEWS.md" class="external-link">NEWS</a> file lists what changed since each release.</p>
 <p>Conda (from a checkout):</p>
-<div class="sourceCode" id="cb2"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="fu">git</span> clone https://github.com/ljwharbers/scphasedcn <span class="kw">&amp;&amp;</span> <span class="bu">cd</span> scphasedcn</span>
-<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a><span class="ex">conda</span> env create <span class="at">-f</span> environment.yml <span class="kw">&amp;&amp;</span> <span class="ex">conda</span> activate scphasedcn      <span class="co"># or micromamba</span></span>
+<div class="sourceCode" id="cb2"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="fu">git</span> clone https://github.com/ljwharbers/lasco <span class="kw">&amp;&amp;</span> <span class="bu">cd</span> lasco</span>
+<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a><span class="ex">conda</span> env create <span class="at">-f</span> environment.yml <span class="kw">&amp;&amp;</span> <span class="ex">conda</span> activate lasco      <span class="co"># or micromamba</span></span>
 <span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a><span class="ex">pip</span> install ./python <span class="kw">&amp;&amp;</span> <span class="ex">R</span> CMD INSTALL .</span>
 <span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a><span class="fu">bash</span> tools/smoke_test.sh                                            <span class="co"># end-to-end check (tiny BAM, simulated data)</span></span></code></pre></div>
 <p>To reproduce results exactly, use the container of the release: per-cell calls are identical across installations, but the chromatin-kNN pooled calls depend slightly on the BLAS and <code>irlba</code> versions.</p>
-<p>From source into existing installations: <code>pip install ./python</code> (Python &gt;= 3.10) and, in R (&gt;= 4.2), <code>install.packages("pak"); pak::pak("ljwharbers/scphasedcn")</code> (Bioconductor dependencies: rhdf5, Rsamtools). A <code>tabix</code> on the PATH speeds up reading the fragment table.</p>
+<p>From source into existing installations: <code>pip install ./python</code> (Python &gt;= 3.10) and, in R (&gt;= 4.2), <code>install.packages("pak"); pak::pak("ljwharbers/lasco")</code> (Bioconductor dependencies: rhdf5, Rsamtools). A <code>tabix</code> on the PATH speeds up reading the fragment table.</p>
 </div>
 <div class="section level2">
 <h2 id="quick-start">Quick start<a class="anchor" aria-label="anchor" href="#quick-start"></a>
 </h2>
-<div class="sourceCode" id="cb3"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a><span class="co"># 1. phased heterozygous SNPs (Clair3 + longphase on the pooled BAM; see vignette("scphasedcn-inputs"))</span></span>
-<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a><span class="ex">scphasedcn</span> select-hets <span class="at">--vcf</span> sample.longphase.vcf.gz <span class="at">--loci</span> 1000G_snvs_hg38.vcf.gz <span class="at">--out</span> het_phased.vcf.gz</span>
+<div class="sourceCode" id="cb3"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a><span class="co"># 1. phased heterozygous SNPs (Clair3 + longphase on the pooled BAM; see vignette("lasco-inputs"))</span></span>
+<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a><span class="ex">lasco</span> select-hets <span class="at">--vcf</span> sample.longphase.vcf.gz <span class="at">--loci</span> 1000G_snvs_hg38.vcf.gz <span class="at">--out</span> het_phased.vcf.gz</span>
 <span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a><span class="co">#    normal tissue (recommended): join the blocks into chromosome-wide haplotypes with a population phase of the sample</span></span>
 <span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a><span class="co">#    (e.g. Beagle 5 + 1000 Genomes panel, one VCF per chromosome), then extract with het_hybrid.vcf.gz</span></span>
-<span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a><span class="ex">scphasedcn</span> hybrid-phase <span class="at">--blocks</span> het_phased.vcf.gz <span class="at">--population</span> <span class="st">'popphased_{chrom}.vcf.gz'</span> <span class="at">--out</span> het_hybrid.vcf.gz</span>
+<span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a><span class="ex">lasco</span> hybrid-phase <span class="at">--blocks</span> het_phased.vcf.gz <span class="at">--population</span> <span class="st">'popphased_{chrom}.vcf.gz'</span> <span class="at">--out</span> het_hybrid.vcf.gz</span>
 <span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a></span>
 <span id="cb3-7"><a href="#cb3-7" tabindex="-1"></a><span class="co"># 2. extraction (all chromosomes in parallel, then merge; tumour mode: --snps het_phased.vcf.gz)</span></span>
-<span id="cb3-8"><a href="#cb3-8" tabindex="-1"></a><span class="ex">scphasedcn</span> run <span class="at">--bam</span> sample.bam <span class="at">--barcodes</span> barcodes.tsv.gz <span class="at">--fasta</span> GRCh38.fa <span class="dt">\</span></span>
+<span id="cb3-8"><a href="#cb3-8" tabindex="-1"></a><span class="ex">lasco</span> run <span class="at">--bam</span> sample.bam <span class="at">--barcodes</span> barcodes.tsv.gz <span class="at">--fasta</span> GRCh38.fa <span class="dt">\</span></span>
 <span id="cb3-9"><a href="#cb3-9" tabindex="-1"></a>    <span class="at">--snps</span> het_hybrid.vcf.gz <span class="at">--phased</span> <span class="at">--out</span> results/sample/extract <span class="at">--jobs</span> 8</span>
 <span id="cb3-10"><a href="#cb3-10" tabindex="-1"></a></span>
 <span id="cb3-11"><a href="#cb3-11" tabindex="-1"></a><span class="co"># 3. calling</span></span>
-<span id="cb3-12"><a href="#cb3-12" tabindex="-1"></a><span class="va">CALL</span><span class="op">=</span><span class="va">$(</span><span class="ex">Rscript</span> <span class="at">-e</span> <span class="st">'cat(system.file("scripts", "call_scn.R", package = "scphasedcn"))'</span><span class="va">)</span>   <span class="co"># in the container: call_scn.R</span></span>
+<span id="cb3-12"><a href="#cb3-12" tabindex="-1"></a><span class="va">CALL</span><span class="op">=</span><span class="va">$(</span><span class="ex">Rscript</span> <span class="at">-e</span> <span class="st">'cat(system.file("scripts", "call_scn.R", package = "lasco"))'</span><span class="va">)</span>   <span class="co"># in the container: call_scn.R</span></span>
 <span id="cb3-13"><a href="#cb3-13" tabindex="-1"></a><span class="ex">Rscript</span> <span class="va">$CALL</span> <span class="at">--dir</span> results/sample/extract <span class="at">--out</span> results/sample/caller <span class="at">--sex</span> female <span class="at">--mode</span> normal <span class="at">--null-cells</span> select</span></code></pre></div>
 <p>or in R:</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/ljwharbers/scphasedcn" class="external-link">scphasedcn</a></span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/ljwharbers/lasco" class="external-link">lasco</a></span><span class="op">)</span></span>
 <span><span class="va">res</span> <span class="op">=</span> <span class="fu"><a href="reference/call_scn.html">call_scn</a></span><span class="op">(</span><span class="st">"results/sample/extract"</span>, mode <span class="op">=</span> <span class="st">"tumour"</span>, sex <span class="op">=</span> <span class="st">"male"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="reference/write_scphasedcn.html">write_scphasedcn</a></span><span class="op">(</span><span class="va">res</span>, <span class="st">"results/sample/caller"</span><span class="op">)</span></span></code></pre></div>
-<p>Documentation: <a href="https://ljwharbers.github.io/scphasedcn/" class="uri">https://ljwharbers.github.io/scphasedcn/</a>, or in R <code><a href="articles/scphasedcn.html">vignette("scphasedcn")</a></code> (overview and a run on simulated data), <code><a href="articles/scphasedcn-inputs.html">vignette("scphasedcn-inputs")</a></code> (input requirements, phasing recipe, extraction, cell metadata), <code><a href="articles/scphasedcn-outputs.html">vignette("scphasedcn-outputs")</a></code> (result tables).</p>
+<span><span class="fu"><a href="reference/write_lasco.html">write_lasco</a></span><span class="op">(</span><span class="va">res</span>, <span class="st">"results/sample/caller"</span><span class="op">)</span></span></code></pre></div>
+<p>Documentation: <a href="https://ljwharbers.github.io/lasco/" class="uri">https://ljwharbers.github.io/lasco/</a>, or in R <code><a href="articles/lasco.html">vignette("lasco")</a></code> (overview and a run on simulated data), <code><a href="articles/lasco-inputs.html">vignette("lasco-inputs")</a></code> (input requirements, phasing recipe, extraction, cell metadata), <code><a href="articles/lasco-outputs.html">vignette("lasco-outputs")</a></code> (result tables).</p>
 <p>Scope: GRCh38 / hg38 with <code>chr</code> names; Linux and macOS.</p>
 </div>
 <div class="section level2">
 <h2 id="citation">Citation<a class="anchor" aria-label="anchor" href="#citation"></a>
 </h2>
-<p>Please cite the SPLONGGET paper (reference to be added on publication) and the package: <code>citation("scphasedcn")</code>.</p>
+<p>Please cite the SPLONGGET paper (reference to be added on publication) and the package: <code>citation("lasco")</code>.</p>
 </div>
 <div class="section level2">
 <h2 id="contributing">Contributing<a class="anchor" aria-label="anchor" href="#contributing"></a>
@@ -142,14 +142,14 @@
 <div class="section level2">
 <h2 id="license">License<a class="anchor" aria-label="anchor" href="#license"></a>
 </h2>
-<p>MIT (<code>LICENSE.md</code>). The bundled ENCODE blacklist (Amemiya et al. 2019) and centromere coordinates (Battenberg) are credited in <code>python/src/scphasedcn/resources/README.md</code>.</p>
+<p>MIT (<code>LICENSE.md</code>). The bundled ENCODE blacklist (Amemiya et al. 2019) and centromere coordinates (Battenberg) are credited in <code>python/src/lasco/resources/README.md</code>.</p>
 </div>
 </div>
   </main><aside class="col-md-3"><div class="links">
 <h2 data-toc-skip>Links</h2>
 <ul class="list-unstyled">
-<li><a href="https://github.com/ljwharbers/scphasedcn/" class="external-link">Browse source code</a></li>
-<li><a href="https://github.com/ljwharbers/scphasedcn/issues" class="external-link">Report a bug</a></li>
+<li><a href="https://github.com/ljwharbers/lasco/" class="external-link">Browse source code</a></li>
+<li><a href="https://github.com/ljwharbers/lasco/issues" class="external-link">Report a bug</a></li>
 </ul>
 </div>
 
@@ -171,7 +171,7 @@
 <div class="citation">
 <h2 data-toc-skip>Citation</h2>
 <ul class="list-unstyled">
-<li><a href="authors.html#citation">Citing scphasedcn</a></li>
+<li><a href="authors.html#citation">Citing lasco</a></li>
 </ul>
 </div>
 

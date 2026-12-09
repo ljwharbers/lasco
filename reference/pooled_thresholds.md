@@ -9,12 +9,12 @@ pool-regions; a deterministic construction (same pools twice, e.g. kNN)
 is used once. With `cv` one threshold per fold from the null cells of
 the other folds, plus fold 0 from all null cells; the fold-0 rows and
 scale do not depend on `cv`.
-[`call_pools()`](https://ljwharbers.github.io/scphasedcn/reference/call_pools.md)
+[`call_pools()`](https://ljwharbers.github.io/lasco/reference/call_pools.md)
 applies fold 0 only (pools have no fold), so
-[`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+[`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
 computes fold 0 only (`cv = FALSE`). With `loo` the leave-one-out scores
 (`s_rob`) are computed and can be thresholded, exactly as
-[`call_pools()`](https://ljwharbers.github.io/scphasedcn/reference/call_pools.md)
+[`call_pools()`](https://ljwharbers.github.io/lasco/reference/call_pools.md)
 scores the test pools.
 
 ## Usage
@@ -54,7 +54,7 @@ pooled_thresholds(
 - by:
 
   grouping of the thresholds; with `sexgrp` (autosome / X / Y,
-  [`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+  [`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
   for males with `pool_sex_thr`), a group with fewer than
   `min_region_pools` null pool-regions takes the class threshold
   (`pooled_fallback`), and redraws are counted per class
@@ -77,7 +77,7 @@ pooled_thresholds(
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md);
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md);
   a partial list is completed with the defaults
 
 - max_draws:
@@ -91,10 +91,10 @@ pooled_thresholds(
 - standardize:
 
   standardise the pooled best LLR per region
-  ([`pool_scale()`](https://ljwharbers.github.io/scphasedcn/reference/pool_scale.md)
+  ([`pool_scale()`](https://ljwharbers.github.io/lasco/reference/pool_scale.md)
   of the fold's null pools) before thresholding; the fold-0 scale is
   returned as attribute `pool_scale` (pass it to
-  [`call_pools()`](https://ljwharbers.github.io/scphasedcn/reference/call_pools.md)).
+  [`call_pools()`](https://ljwharbers.github.io/lasco/reference/call_pools.md)).
   With `params$pool_tail_q > 0` the scale carries the per-region tail
   factor (`tail_k = params$pool_tail_k`, `n_eff` = the fold's null cells
   / `params$n_pool`). With `params$pool_tail_xfit` (default) the tail is

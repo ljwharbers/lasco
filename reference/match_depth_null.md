@@ -1,7 +1,7 @@
 # Per-row Student-t null parameters
 
 Looks up the
-[`fit_depth_null()`](https://ljwharbers.github.io/scphasedcn/reference/fit_depth_null.md)
+[`fit_depth_null()`](https://ljwharbers.github.io/lasco/reference/fit_depth_null.md)
 parameters of each row's group (default class x stratum), as the scorer
 does; stops when a group has no fit. A completed table whose rows carry
 an `sd_class` (a class x stratum completed for several sd_classes, e.g.
@@ -24,7 +24,7 @@ match_depth_null(d, tpar, by = c("class", "stratum"))
 - tpar:
 
   output of
-  [`fit_depth_null()`](https://ljwharbers.github.io/scphasedcn/reference/fit_depth_null.md)
+  [`fit_depth_null()`](https://ljwharbers.github.io/lasco/reference/fit_depth_null.md)
   (completed for the classes without null rows by the callers)
 
 - by:
@@ -34,4 +34,4 @@ match_depth_null(d, tpar, by = c("class", "stratum"))
 ## Value
 
 data.table `t_m`, `t_s`, `t_df` with one row per row of `d` (pass to
-[`ll_depth_shift()`](https://ljwharbers.github.io/scphasedcn/reference/ll_depth_shift.md))
+[`ll_depth_shift()`](https://ljwharbers.github.io/lasco/reference/ll_depth_shift.md))

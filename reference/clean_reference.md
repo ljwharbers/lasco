@@ -49,7 +49,7 @@ clean_reference(
 - assign:
 
   assignments
-  ([`assign_cells()`](https://ljwharbers.github.io/scphasedcn/reference/assign_cells.md))
+  ([`assign_cells()`](https://ljwharbers.github.io/lasco/reference/assign_cells.md))
 
 - segments:
 
@@ -83,7 +83,7 @@ clean_reference(
 - control:
 
   optional control regions (default
-  [`control_regions()`](https://ljwharbers.github.io/scphasedcn/reference/control_regions.md)
+  [`control_regions()`](https://ljwharbers.github.io/lasco/reference/control_regions.md)
   with min_len 5 Mb)
 
 - f_grid:

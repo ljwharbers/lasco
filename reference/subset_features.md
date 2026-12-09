@@ -2,7 +2,7 @@
 
 Keeps the rows of `long` and `cells` of the given cells and re-indexes
 the votes (whose `cell` is the row of `cells`) to the kept rows, so that
-[`update_allelic_features()`](https://ljwharbers.github.io/scphasedcn/reference/update_allelic_features.md)
+[`update_allelic_features()`](https://ljwharbers.github.io/lasco/reference/update_allelic_features.md)
 and the tumour mode still give each cell its own votes; the 1 Mb window
 depth `win` keeps the kept cells' columns. Every other component is kept
 as it is.
@@ -18,7 +18,7 @@ subset_features(features, cells)
 - features:
 
   `scn_features`
-  ([`cell_features()`](https://ljwharbers.github.io/scphasedcn/reference/cell_features.md))
+  ([`cell_features()`](https://ljwharbers.github.io/lasco/reference/cell_features.md))
 
 - cells:
 

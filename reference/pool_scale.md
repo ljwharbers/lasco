@@ -3,7 +3,7 @@
 Median and MAD ([`mad()`](https://rdrr.io/r/stats/mad.html),
 normal-consistent) of the pooled best LLR (the max over the states'
 `cl_<state>` of
-[`pool_scores()`](https://ljwharbers.github.io/scphasedcn/reference/pool_scores.md),
+[`pool_scores()`](https://ljwharbers.github.io/lasco/reference/pool_scores.md),
 i.e. the raw `s_comb`) over the null pools of each region. Pooled scores
 standardised with it, `(s - med) / mad`, put every region of a class on
 one scale, so a per-class pooled threshold neither over-calls regions
@@ -33,7 +33,7 @@ pool_scale(
 - ps:
 
   pooled null scores
-  ([`pool_scores()`](https://ljwharbers.github.io/scphasedcn/reference/pool_scores.md)
+  ([`pool_scores()`](https://ljwharbers.github.io/lasco/reference/pool_scores.md)
   output with `region`, `class`, `cl_<state>`)
 
 - states:
@@ -79,5 +79,5 @@ kNN pools: one per cell, so the effective number of independent pools is
 ~ cells / pool size) and `w = ne / (ne + tail_k)`,
 `tail = exp(w log(u_r / u_c))`; `tail = 1` when `u_r` or `u_c` is not
 positive or the region has fewer than `min_pools` pools.
-[`pool_scores()`](https://ljwharbers.github.io/scphasedcn/reference/pool_scores.md)
+[`pool_scores()`](https://ljwharbers.github.io/lasco/reference/pool_scores.md)
 / `pool_combine()` then divide by `mad x tail`.

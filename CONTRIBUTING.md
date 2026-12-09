@@ -1,15 +1,15 @@
-# Contributing to scphasedcn
+# Contributing to LASCO
 
 The repository holds two packages that are released together under one
 version: the R package (the caller, at the root) and the Python
 extractor (`python/`). Bug reports and pull requests are welcome on
-[GitHub](https://github.com/ljwharbers/scphasedcn/issues).
+[GitHub](https://github.com/ljwharbers/lasco/issues).
 
 ## Development setup
 
 ``` bash
-git clone https://github.com/ljwharbers/scphasedcn && cd scphasedcn
-conda env create -f environment.yml && conda activate scphasedcn     # or: micromamba create -f environment.yml
+git clone https://github.com/ljwharbers/lasco && cd lasco
+conda env create -f environment.yml && conda activate lasco     # or: micromamba create -f environment.yml
 pip install -e "./python[test]"                                    # the extractor, editable, with pytest
 R CMD INSTALL .                                                    # the R package (needed by the command-line tests)
 ```
@@ -27,8 +27,8 @@ container image (`containers/Dockerfile`): a new R `Imports` /
   `Config/testthat/parallel`; `devtools::test(filter = "io")` runs one
   file). The tests of the command-line scripts
   (`inst/scripts/call_scn.R`, `plot_cells.R`) load the installed
-  package: they run under `R CMD check`, or with
-  `SCPHASEDCN_TEST_CLI=true` after `R CMD INSTALL .`.
+  package: they run under `R CMD check`, or with `LASCO_TEST_CLI=true`
+  after `R CMD INSTALL .`.
 - Python: `pytest python/tests` (on the installed package; for a source
   tree without installing, `PYTHONPATH=python/src pytest python/tests`).
   `python/tests/conftest.py` builds a tiny BAM and VCF with pysam.
@@ -37,13 +37,12 @@ container image (`containers/Dockerfile`): a new R `Imports` /
   `Rscript tools/check_extraction_io.R <dir>` reads it with the
   installed R package.
 - Installation: `bash tools/smoke_test.sh [dir]` writes a tiny BAM,
-  reference and phased VCF, runs `scphasedcn run` on them, then runs
+  reference and phased VCF, runs `lasco run` on them, then runs
   `call_scn.R` on a simulated sample, and checks the outputs.
   `--extract-only` runs the extractor part alone (no R needed);
-  `SCPHASEDCN_BIN` replaces the `scphasedcn` command (e.g.
-  `SCPHASEDCN_BIN="python -m scphasedcn.cli"` with
-  `PYTHONPATH=python/src`). The container workflow runs it inside the
-  image.
+  `LASCO_BIN` replaces the `lasco` command (e.g.
+  `LASCO_BIN="python -m lasco.cli"` with `PYTHONPATH=python/src`). The
+  container workflow runs it inside the image.
 - `R CMD check --no-manual` before a pull request that changes
   documentation, `DESCRIPTION` or vignettes.
 
@@ -61,10 +60,10 @@ container image (`containers/Dockerfile`): a new R `Imports` /
   new arguments go at the end with a default that keeps the old
   behaviour.
 - A new caller parameter goes into
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
   and `inst/config/caller.yaml` (a test checks that they mirror each
   other); tumour-mode options go into
-  [`clone_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/clone_defaults.md).
+  [`clone_defaults()`](https://ljwharbers.github.io/lasco/reference/clone_defaults.md).
 - Every fix comes with a test that fails before it. Keep tests fast
   (small simulated inputs).
 - Python: the extractor’s options are documented in `python/README.md`
@@ -99,35 +98,42 @@ that change it or the packages’ dependencies (`containers/`,
 `inst/scripts/`, `tools/smoke_test.sh`), runs the smoke test in it and
 uploads the image’s resolved package versions (artifact `image-lock`);
 on a tag `vX.Y.Z` (and on manual runs) it pushes the tested image to
-`ghcr.io/ljwharbers/scphasedcn`. `.github/workflows/pkgdown.yaml`
-deploys the documentation site on pushes to `main` and on releases.
+`ghcr.io/ljwharbers/lasco`. `.github/workflows/pkgdown.yaml` deploys the
+documentation site on pushes to `main` and on releases.
 
 ## Release checklist
 
 1.  On a branch: set the versions to the plain release `X.Y.Z` in
-    `DESCRIPTION` (`Version:`) and `python/src/scphasedcn/__init__.py`
+    `DESCRIPTION` (`Version:`) and `python/src/lasco/__init__.py`
     (`__version__`). `tools/check_versions.sh` requires plain `X.Y.Z` on
     a release tag and a development marker anywhere else (R
     `X.Y.Z.9000`, Python `X.Y.Z.devN`), so this commit fails the
     `consistency` job on `main` by design until step 5.
-2.  `NEWS.md`: rename the heading `# scphasedcn (development version)`
-    to `# scphasedcn X.Y.Z`. Update the container tag in `README.md`.
-    Merge.
+2.  `NEWS.md`: rename the heading `# lasco (development version)` to
+    `# lasco X.Y.Z`. Update the container tag in `README.md` (for the
+    first release under the name lasco: replace `<version>` and drop the
+    sentence on images published from the first release after the
+    rename). Merge.
 3.  Tag the merge commit `vX.Y.Z` and push the tag: the container
     workflow checks that both versions are `X.Y.Z`, builds, smoke-tests
-    and pushes `ghcr.io/ljwharbers/scphasedcn:X.Y.Z` and `:X.Y`.
+    and pushes `ghcr.io/ljwharbers/lasco:X.Y.Z` and `:X.Y`.
 4.  Create the GitHub release of the tag right away
     (`gh release create vX.Y.Z --notes-file <notes>`), so that it exists
     when the image is pushed and the workflow can attach
-    `scphasedcn-image-lock.txt` (the resolved package versions of the
-    image) to it; otherwise attach that file from the run’s `image-lock`
+    `lasco-image-lock.txt` (the resolved package versions of the image)
+    to it; otherwise attach that file from the run’s `image-lock`
     artifact by hand. Publishing the release also rebuilds the
     documentation site.
 5.  Right after tagging, bump both versions to the next development
     version on `main`: R `X.Y.Z.9000`, Python `X.Y.(Z+1).dev0`, and open
-    a new `# scphasedcn (development version)` heading in `NEWS.md`.
-6.  Bioconda: in `recipes/scphasedcn/meta.yaml` and
-    `recipes/r-scphasedcn/meta.yaml` set `version` to `X.Y.Z` and
-    `sha256` to that of the GitHub tarball
-    (`curl -sL https://github.com/ljwharbers/scphasedcn/archive/refs/tags/vX.Y.Z.tar.gz | sha256sum`),
-    then update the recipes in bioconda-recipes.
+    a new `# lasco (development version)` heading in `NEWS.md`.
+6.  Bioconda: the recipes in `recipes/lasco/meta.yaml` and
+    `recipes/r-lasco/meta.yaml` are templates whose `version` and
+    `sha256` are placeholders: set `version` to `X.Y.Z` and `sha256` to
+    that of the GitHub tarball
+    (`curl -sL https://github.com/ljwharbers/lasco/archive/refs/tags/vX.Y.Z.tar.gz | sha256sum`),
+    then update the recipes in bioconda-recipes. The bioconda-recipes
+    pull request of the first release under the name lasco moves the old
+    recipe folders (`git mv recipes/scphasedcn recipes/lasco` and
+    `git mv recipes/r-scphasedcn recipes/r-lasco`, as bioconda-recipes
+    PR \#68575 did) before updating them.

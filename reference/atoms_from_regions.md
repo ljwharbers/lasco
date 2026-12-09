@@ -24,4 +24,4 @@ atoms_from_regions(bins, regions)
 ## Value
 
 data.table `atom, chrom, start, end, bin` (bin = row of `bins`; passes
-[`check_atoms()`](https://ljwharbers.github.io/scphasedcn/reference/check_tables.md))
+[`check_atoms()`](https://ljwharbers.github.io/lasco/reference/check_tables.md))

@@ -1,28 +1,28 @@
 # Tumour-mode copy-number caller
 
 Full loop:
-[`split_votes()`](https://ljwharbers.github.io/scphasedcn/reference/split_votes.md)
+[`split_votes()`](https://ljwharbers.github.io/lasco/reference/split_votes.md)
 (discovery / test halves) -\> clone feature matrix (discovery half,
 re-oriented by the all-cell pseudobulk) -\>
-[`discover_clones()`](https://ljwharbers.github.io/scphasedcn/reference/discover_clones.md)
+[`discover_clones()`](https://ljwharbers.github.io/lasco/reference/discover_clones.md)
 -\>
-[`merge_clones()`](https://ljwharbers.github.io/scphasedcn/reference/merge_clones.md)
+[`merge_clones()`](https://ljwharbers.github.io/lasco/reference/merge_clones.md)
 (test half) -\> global EM round -\> within-trunk discovery
-([`discover_within()`](https://ljwharbers.github.io/scphasedcn/reference/discover_within.md))
+([`discover_within()`](https://ljwharbers.github.io/lasco/reference/discover_within.md))
 -\>
-[`clone_profiles()`](https://ljwharbers.github.io/scphasedcn/reference/clone_profiles.md)
+[`clone_profiles()`](https://ljwharbers.github.io/lasco/reference/clone_profiles.md)
 -\>
-[`fit_clone_states()`](https://ljwharbers.github.io/scphasedcn/reference/fit_clone_states.md)
+[`fit_clone_states()`](https://ljwharbers.github.io/lasco/reference/fit_clone_states.md)
 -\>
-[`segment_clone()`](https://ljwharbers.github.io/scphasedcn/reference/segment_clone.md)
+[`segment_clone()`](https://ljwharbers.github.io/lasco/reference/segment_clone.md)
 -\> doublet clones -\>
-[`assign_cells()`](https://ljwharbers.github.io/scphasedcn/reference/assign_cells.md)
+[`assign_cells()`](https://ljwharbers.github.io/lasco/reference/assign_cells.md)
 (`em_rounds` hard-EM rounds: the clone states are re-profiled on the
 members of the previous round, the singlets with posterior \>=
 `member_post`; clones left with fewer than `min_size` members leave the
 member set; the assignment's `clone` is every cell's likelihood-best
 clone, `confident` = posterior \>= `min_post` and not doublet-like) -\>
-[`clean_reference()`](https://ljwharbers.github.io/scphasedcn/reference/clean_reference.md)
+[`clean_reference()`](https://ljwharbers.github.io/lasco/reference/clean_reference.md)
 -\> optional depth re-pass relative to the clean pool -\> per-cell
 calls. Each cell inherits its clone's non-neutral segments
 (`source = "inherited"`) and is `confirmed` when its own score under the
@@ -56,12 +56,12 @@ caller_tumour(
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
 
 - multiplets:
 
   optional multiplet flags in any form of
-  [`multiplet_table()`](https://ljwharbers.github.io/scphasedcn/reference/multiplet_table.md)
+  [`multiplet_table()`](https://ljwharbers.github.io/lasco/reference/multiplet_table.md)
   (a vector or file of cells, a table with `prob`, or with a logical
   `multiplet` / `clean_singlet` column). Each cell's probability
   (clipped to \[0, 1\]) raises its prior of the mixture (doublet)
@@ -70,21 +70,21 @@ caller_tumour(
   and the pseudobulks but assigned and flagged (`multiplet` in the
   assignments). When `feat` carries no input null, the cells with prob
   \> 0.5 are also left out of the input null fit
-  ([`tumour_null_fit()`](https://ljwharbers.github.io/scphasedcn/reference/tumour_null_fit.md)
+  ([`tumour_null_fit()`](https://ljwharbers.github.io/lasco/reference/tumour_null_fit.md)
   `exclude`), as
-  [`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md)
+  [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
   does
 
 - control_regions:
 
   optional user control regions (regions table) replacing the automatic
   ones (of the confirmation null and of the reference cleaning,
-  [`clean_reference()`](https://ljwharbers.github.io/scphasedcn/reference/clean_reference.md))
+  [`clean_reference()`](https://ljwharbers.github.io/lasco/reference/clean_reference.md))
 
 - opts:
 
   tumour-mode options
-  ([`clone_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/clone_defaults.md))
+  ([`clone_defaults()`](https://ljwharbers.github.io/lasco/reference/clone_defaults.md))
 
 - verbose:
 
@@ -92,7 +92,7 @@ caller_tumour(
 
 ## Value
 
-`scphasedcn` (mode tumour) with clones, assignments, segments, profiles,
+`lasco` (mode tumour) with clones, assignments, segments, profiles,
 calls (plus `extra`: intermediate results in `null_fit$clones`).
 `clones` has one row per clone and one row per doublet clone of the
 final clone ids (`doublet` TRUE: flagged by an EM round since the clone
@@ -111,10 +111,10 @@ Input `feat` (the feature step's `scn_features`, or an equivalent list):
 `win` (1 Mb window depth: list(windows, x, e) with windows x cells
 matrices, or a long table cell, chrom, start, end, x, e) and `null_fit`
 (list with `tpar` =
-[`fit_depth_null()`](https://ljwharbers.github.io/scphasedcn/reference/fit_depth_null.md)
+[`fit_depth_null()`](https://ljwharbers.github.io/lasco/reference/fit_depth_null.md)
 table and `rho`; without it, or without its `rho`, the input null is
-[`tumour_null_fit()`](https://ljwharbers.github.io/scphasedcn/reference/tumour_null_fit.md)
+[`tumour_null_fit()`](https://ljwharbers.github.io/lasco/reference/tumour_null_fit.md)
 of the features with `params` and without the cells whose multiplet prob
 is above 0.5, as in
-[`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md);
+[`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md);
 its note, and any caution, is the first run note).

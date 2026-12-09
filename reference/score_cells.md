@@ -1,12 +1,12 @@
 # Per-state log-likelihood ratios and scores per cell x region
 
 Per state (vs neutral): depth term =
-[`ll_depth_shift()`](https://ljwharbers.github.io/scphasedcn/reference/ll_depth_shift.md)
+[`ll_depth_shift()`](https://ljwharbers.github.io/lasco/reference/ll_depth_shift.md)
 with `mu = shift / pmax(ifelse(is.na(sd_null), 1, sd_null), sd_floor)`
 under the Student-t null of the row's class x stratum
-([`match_depth_null()`](https://ljwharbers.github.io/scphasedcn/reference/match_depth_null.md))
+([`match_depth_null()`](https://ljwharbers.github.io/lasco/reference/match_depth_null.md))
 or N(0, 1); allelic term = best of the state's rows of
-[`ll_allelic()`](https://ljwharbers.github.io/scphasedcn/reference/ll_allelic.md)
+[`ll_allelic()`](https://ljwharbers.github.io/lasco/reference/ll_allelic.md)
 (two-sided, or one-sided with `sided = "one"`); combined = sum (missing
 channels contribute 0). A state whose rows have different shifts (tumour
 `amp`) takes the best row of depth + alleles and reports that row's two
@@ -38,20 +38,20 @@ score_cells(
 
 - states:
 
-  [`caller_states()`](https://ljwharbers.github.io/scphasedcn/reference/caller_states.md)
+  [`caller_states()`](https://ljwharbers.github.io/lasco/reference/caller_states.md)
   table
 
 - tpar:
 
-  [`fit_depth_null()`](https://ljwharbers.github.io/scphasedcn/reference/fit_depth_null.md)
+  [`fit_depth_null()`](https://ljwharbers.github.io/lasco/reference/fit_depth_null.md)
   output (t model)
 
 - rho:
 
   beta-binomial overdispersion of the null allele votes
-  ([`fit_allelic_null()`](https://ljwharbers.github.io/scphasedcn/reference/fit_allelic_null.md)):
+  ([`fit_allelic_null()`](https://ljwharbers.github.io/lasco/reference/fit_allelic_null.md)):
   one value, or one per row (e.g. per chromosome,
-  [`rho_by_chrom()`](https://ljwharbers.github.io/scphasedcn/reference/rho_by_chrom.md));
+  [`rho_by_chrom()`](https://ljwharbers.github.io/lasco/reference/rho_by_chrom.md));
   rows are then scored in groups of equal rho
 
 - eps:
@@ -64,20 +64,20 @@ score_cells(
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
   (`sd_floor`, `eps`)
 
   With `params$haploid_model` and a `ploidy` column, the rows with
   `ploidy` 1 (male chrX / chrY) take the depth term of the one-copy
   states
-  ([`caller_states()`](https://ljwharbers.github.io/scphasedcn/reference/caller_states.md)
+  ([`caller_states()`](https://ljwharbers.github.io/lasco/reference/caller_states.md)
   `ploidy = 1`): shift `h` per row `log2((2^h e + 0.5) / (e + 0.5))`
   (the row's expected count `e`; `h` when `d` has no `e`),
-  [`ll_depth_shift()`](https://ljwharbers.github.io/scphasedcn/reference/ll_depth_shift.md)
+  [`ll_depth_shift()`](https://ljwharbers.github.io/lasco/reference/ll_depth_shift.md)
   with `one_sided = TRUE`; states without a one-copy row (CN-LOH) are
   excluded on those rows (`cl_<state>` = -Inf). A column `z_scale`
   (one-copy rows,
-  [`haploid_z_scale()`](https://ljwharbers.github.io/scphasedcn/reference/haploid_z_scale.md))
+  [`haploid_z_scale()`](https://ljwharbers.github.io/lasco/reference/haploid_z_scale.md))
   widens their null: the depth term uses `z / z_scale` and
   `sd_null x z_scale`.
 
@@ -85,7 +85,7 @@ score_cells(
 
   also return per-row allelic LLRs `ar_<row_id>` (and per-row depth LLRs
   `dr_<row_id>` of multi-shift states); needed by
-  [`pool_scores()`](https://ljwharbers.github.io/scphasedcn/reference/pool_scores.md)
+  [`pool_scores()`](https://ljwharbers.github.io/lasco/reference/pool_scores.md)
 
 - sided:
 
@@ -100,7 +100,7 @@ score_cells(
 - window:
 
   windowed allele term
-  ([`window_allelic_features()`](https://ljwharbers.github.io/scphasedcn/reference/window_allelic_features.md),
+  ([`window_allelic_features()`](https://ljwharbers.github.io/lasco/reference/window_allelic_features.md),
   columns `wal_f<fff>` of `d`): `"none"` (default) = the oriented term
   only; `"max"` = per allelic row the better of the oriented LLR and the
   windowed LLR `W(f)` at the row's f, where `W(f)` exceeds

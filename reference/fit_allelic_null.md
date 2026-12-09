@@ -1,6 +1,6 @@
 # Beta-binomial overdispersion of the null allele votes
 
-[`fit_bb_rho()`](https://ljwharbers.github.io/scphasedcn/reference/fit_bb_rho.md)
+[`fit_bb_rho()`](https://ljwharbers.github.io/lasco/reference/fit_bb_rho.md)
 (balanced, f = 0.5) on the rows with `n > 0`.
 
 ## Usage

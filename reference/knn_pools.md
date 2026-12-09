@@ -4,7 +4,7 @@ One pool per cell: the cell and its `k - 1` nearest neighbours
 (Euclidean,
 [`FNN::get.knn()`](https://rdrr.io/pkg/FNN/man/get.knn.html)) in a
 chromatin embedding
-([`chromatin_embedding()`](https://ljwharbers.github.io/scphasedcn/reference/chromatin_embedding.md)).
+([`chromatin_embedding()`](https://ljwharbers.github.io/lasco/reference/chromatin_embedding.md)).
 Never build the embedding from copy-number features: pools of cells that
 share an event would make the pooled null anti-conservative.
 

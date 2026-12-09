@@ -4,10 +4,10 @@ The Battenberg `chromosome_coordinates_hg38_chr.txt` coordinates
 (columns chr, start, cen.left.base, cen.right.base, end; chrX as
 `chr23`), copied into `inst/extdata/centromeres_hg38.tsv`. It is the
 default `centromeres` of
-[`cell_features()`](https://ljwharbers.github.io/scphasedcn/reference/cell_features.md),
-[`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md)
+[`cell_features()`](https://ljwharbers.github.io/lasco/reference/cell_features.md),
+[`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
 and
-[`annotate_arms()`](https://ljwharbers.github.io/scphasedcn/reference/annotate_arms.md).
+[`annotate_arms()`](https://ljwharbers.github.io/lasco/reference/annotate_arms.md).
 
 ## Usage
 

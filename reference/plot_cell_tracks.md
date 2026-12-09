@@ -29,7 +29,7 @@ plot_cell_tracks(
 
 - tracks:
 
-  [`cell_tracks()`](https://ljwharbers.github.io/scphasedcn/reference/cell_tracks.md)
+  [`cell_tracks()`](https://ljwharbers.github.io/lasco/reference/cell_tracks.md)
   output
 
 - cell:

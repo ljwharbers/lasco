@@ -11,7 +11,7 @@ e.g. pooled) is matched on class only. A table with a non-NA `hstratum`
 column (vote calibration) is also matched on the rows' `hstratum`.
 Threshold rows with a `borrowed_from` sd_class (a class without null
 rows,
-[`budget_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/budget_thresholds.md))
+[`budget_thresholds()`](https://ljwharbers.github.io/lasco/reference/budget_thresholds.md))
 apply to the rows of that class whose `sd_class` is `borrowed_from`.
 
 ## Usage
@@ -28,9 +28,9 @@ apply_thresholds(d, thr, scores = unique(thr$score))
 
 - thr:
 
-  [`budget_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/budget_thresholds.md)
+  [`budget_thresholds()`](https://ljwharbers.github.io/lasco/reference/budget_thresholds.md)
   /
-  [`pooled_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/pooled_thresholds.md)
+  [`pooled_thresholds()`](https://ljwharbers.github.io/lasco/reference/pooled_thresholds.md)
   output
 
 - scores:

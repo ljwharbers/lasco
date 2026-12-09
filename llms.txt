@@ -1,8 +1,8 @@
-# scphasedcn
+# LASCO
 
 Single-cell copy-number calling for **SPLONGGET**: single-cell long-read
 DNA sequencing in which every read carries a 10x Multiome cell barcode
-and is sequenced on Oxford Nanopore. scphasedcn combines read depth with
+and is sequenced on Oxford Nanopore. LASCO combines read depth with
 read-phased alleles (each molecule covering a phased heterozygous SNP
 votes for a haplotype), per cell and region:
 
@@ -13,13 +13,13 @@ votes for a haplotype), per cell and region:
   profiles, likelihood assignment of every cell, per-cell inherited /
   confirmed calls, and input for MEDICC2 trees.
 
-The repository holds two packages, both named scphasedcn, that are used
+The repository holds two packages, both named `lasco`, that are used
 together:
 
 | package | language | does |
 |----|----|----|
-| `scphasedcn` (Python, `python/`) | Python (pysam) | BAM -\> extraction directory: per-cell 100 kb bin counts, a fragment table with haplotypes, cell QC |
-| `scphasedcn` (R, root) | R | extraction directory -\> calls, clones, tables |
+| `lasco` (Python, `python/`) | Python (pysam) | BAM -\> extraction directory: per-cell 100 kb bin counts, a fragment table with haplotypes, cell QC |
+| `lasco` (R, root) | R | extraction directory -\> calls, clones, tables |
 
 ## Install
 
@@ -27,21 +27,24 @@ Container (Docker / Apptainer / Singularity; R, Python, both packages
 and htslib):
 
 ``` bash
-apptainer pull docker://ghcr.io/ljwharbers/scphasedcn:0.1.1
-apptainer exec scphasedcn_0.1.1.sif scphasedcn --help
+apptainer pull docker://ghcr.io/ljwharbers/lasco:<version>
+apptainer exec lasco_<version>.sif lasco --help
 ```
 
-This README and the documentation site describe the development version
-on `main`, which may have options that are newer than the latest release
-(here 0.1.1); the
-[NEWS](https://github.com/ljwharbers/scphasedcn/blob/main/NEWS.md) file
-lists what changed since each release.
+Images under the name `lasco` are published from the first release after
+the rename (releases up to 0.1.1 were made under the previous package
+name, e.g. `ghcr.io/ljwharbers/scphasedcn:0.1.1`; see NEWS). This README
+and the documentation site describe the development version on `main`,
+which may have options that are newer than the latest release (here
+0.1.1); the
+[NEWS](https://github.com/ljwharbers/lasco/blob/main/NEWS.md) file lists
+what changed since each release.
 
 Conda (from a checkout):
 
 ``` bash
-git clone https://github.com/ljwharbers/scphasedcn && cd scphasedcn
-conda env create -f environment.yml && conda activate scphasedcn      # or micromamba
+git clone https://github.com/ljwharbers/lasco && cd lasco
+conda env create -f environment.yml && conda activate lasco      # or micromamba
 pip install ./python && R CMD INSTALL .
 bash tools/smoke_test.sh                                            # end-to-end check (tiny BAM, simulated data)
 ```
@@ -52,25 +55,25 @@ calls depend slightly on the BLAS and `irlba` versions.
 
 From source into existing installations: `pip install ./python` (Python
 \>= 3.10) and, in R (\>= 4.2),
-`install.packages("pak"); pak::pak("ljwharbers/scphasedcn")`
-(Bioconductor dependencies: rhdf5, Rsamtools). A `tabix` on the PATH
-speeds up reading the fragment table.
+`install.packages("pak"); pak::pak("ljwharbers/lasco")` (Bioconductor
+dependencies: rhdf5, Rsamtools). A `tabix` on the PATH speeds up reading
+the fragment table.
 
 ## Quick start
 
 ``` bash
-# 1. phased heterozygous SNPs (Clair3 + longphase on the pooled BAM; see vignette("scphasedcn-inputs"))
-scphasedcn select-hets --vcf sample.longphase.vcf.gz --loci 1000G_snvs_hg38.vcf.gz --out het_phased.vcf.gz
+# 1. phased heterozygous SNPs (Clair3 + longphase on the pooled BAM; see vignette("lasco-inputs"))
+lasco select-hets --vcf sample.longphase.vcf.gz --loci 1000G_snvs_hg38.vcf.gz --out het_phased.vcf.gz
 #    normal tissue (recommended): join the blocks into chromosome-wide haplotypes with a population phase of the sample
 #    (e.g. Beagle 5 + 1000 Genomes panel, one VCF per chromosome), then extract with het_hybrid.vcf.gz
-scphasedcn hybrid-phase --blocks het_phased.vcf.gz --population 'popphased_{chrom}.vcf.gz' --out het_hybrid.vcf.gz
+lasco hybrid-phase --blocks het_phased.vcf.gz --population 'popphased_{chrom}.vcf.gz' --out het_hybrid.vcf.gz
 
 # 2. extraction (all chromosomes in parallel, then merge; tumour mode: --snps het_phased.vcf.gz)
-scphasedcn run --bam sample.bam --barcodes barcodes.tsv.gz --fasta GRCh38.fa \
+lasco run --bam sample.bam --barcodes barcodes.tsv.gz --fasta GRCh38.fa \
     --snps het_hybrid.vcf.gz --phased --out results/sample/extract --jobs 8
 
 # 3. calling
-CALL=$(Rscript -e 'cat(system.file("scripts", "call_scn.R", package = "scphasedcn"))')   # in the container: call_scn.R
+CALL=$(Rscript -e 'cat(system.file("scripts", "call_scn.R", package = "lasco"))')   # in the container: call_scn.R
 Rscript $CALL --dir results/sample/extract --out results/sample/caller --sex female --mode normal --null-cells select
 ```
 
@@ -78,17 +81,17 @@ or in R:
 
 ``` r
 
-library(scphasedcn)
+library(lasco)
 res = call_scn("results/sample/extract", mode = "tumour", sex = "male")
-write_scphasedcn(res, "results/sample/caller")
+write_lasco(res, "results/sample/caller")
 ```
 
-Documentation: <https://ljwharbers.github.io/scphasedcn/>, or in R
-[`vignette("scphasedcn")`](https://ljwharbers.github.io/scphasedcn/articles/scphasedcn.md)
+Documentation: <https://ljwharbers.github.io/lasco/>, or in R
+[`vignette("lasco")`](https://ljwharbers.github.io/lasco/articles/lasco.md)
 (overview and a run on simulated data),
-[`vignette("scphasedcn-inputs")`](https://ljwharbers.github.io/scphasedcn/articles/scphasedcn-inputs.md)
+[`vignette("lasco-inputs")`](https://ljwharbers.github.io/lasco/articles/lasco-inputs.md)
 (input requirements, phasing recipe, extraction, cell metadata),
-[`vignette("scphasedcn-outputs")`](https://ljwharbers.github.io/scphasedcn/articles/scphasedcn-outputs.md)
+[`vignette("lasco-outputs")`](https://ljwharbers.github.io/lasco/articles/lasco-outputs.md)
 (result tables).
 
 Scope: GRCh38 / hg38 with `chr` names; Linux and macOS.
@@ -96,7 +99,7 @@ Scope: GRCh38 / hg38 with `chr` names; Linux and macOS.
 ## Citation
 
 Please cite the SPLONGGET paper (reference to be added on publication)
-and the package: `citation("scphasedcn")`.
+and the package: `citation("lasco")`.
 
 ## Contributing
 
@@ -107,7 +110,7 @@ checklist: `CONTRIBUTING.md`.
 
 MIT (`LICENSE.md`). The bundled ENCODE blacklist (Amemiya et al. 2019)
 and centromere coordinates (Battenberg) are credited in
-`python/src/scphasedcn/resources/README.md`.
+`python/src/lasco/resources/README.md`.
 
 # Package index
 
@@ -116,51 +119,51 @@ and centromere coordinates (Battenberg) are credited in
 Run the caller on an extraction directory, write and read its result,
 and set its parameters.
 
-- [`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md)
+- [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
   : Single-cell copy-number calls of a sample
 
-- [`write_scphasedcn()`](https://ljwharbers.github.io/scphasedcn/reference/write_scphasedcn.md)
+- [`write_lasco()`](https://ljwharbers.github.io/lasco/reference/write_lasco.md)
   : Write a caller result to a directory
 
-- [`read_scphasedcn()`](https://ljwharbers.github.io/scphasedcn/reference/read_scphasedcn.md)
+- [`read_lasco()`](https://ljwharbers.github.io/lasco/reference/read_lasco.md)
   :
 
   Read a caller result written by
-  [`write_scphasedcn()`](https://ljwharbers.github.io/scphasedcn/reference/write_scphasedcn.md)
+  [`write_lasco()`](https://ljwharbers.github.io/lasco/reference/write_lasco.md)
 
-- [`scphasedcn_summary()`](https://ljwharbers.github.io/scphasedcn/reference/scphasedcn_summary.md)
+- [`lasco_summary()`](https://ljwharbers.github.io/lasco/reference/lasco_summary.md)
   : Headline numbers of a caller result
 
-- [`caller_params()`](https://ljwharbers.github.io/scphasedcn/reference/caller_params.md)
+- [`caller_params()`](https://ljwharbers.github.io/lasco/reference/caller_params.md)
   : Caller parameters from the caller config
 
-- [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+- [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
   : Default parameters of the copy-number caller
 
-- [`clone_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/clone_defaults.md)
+- [`clone_defaults()`](https://ljwharbers.github.io/lasco/reference/clone_defaults.md)
   : Defaults of the tumour mode
 
-- [`new_scphasedcn()`](https://ljwharbers.github.io/scphasedcn/reference/new_scphasedcn.md)
+- [`new_lasco()`](https://ljwharbers.github.io/lasco/reference/new_lasco.md)
   : The caller's result object
 
-- [`check_regions()`](https://ljwharbers.github.io/scphasedcn/reference/check_tables.md)
-  [`check_votes()`](https://ljwharbers.github.io/scphasedcn/reference/check_tables.md)
-  [`check_atoms()`](https://ljwharbers.github.io/scphasedcn/reference/check_tables.md)
-  [`check_features()`](https://ljwharbers.github.io/scphasedcn/reference/check_tables.md)
-  [`check_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/check_tables.md)
-  [`check_calls()`](https://ljwharbers.github.io/scphasedcn/reference/check_tables.md)
-  [`check_segments()`](https://ljwharbers.github.io/scphasedcn/reference/check_tables.md)
+- [`check_regions()`](https://ljwharbers.github.io/lasco/reference/check_tables.md)
+  [`check_votes()`](https://ljwharbers.github.io/lasco/reference/check_tables.md)
+  [`check_atoms()`](https://ljwharbers.github.io/lasco/reference/check_tables.md)
+  [`check_features()`](https://ljwharbers.github.io/lasco/reference/check_tables.md)
+  [`check_thresholds()`](https://ljwharbers.github.io/lasco/reference/check_tables.md)
+  [`check_calls()`](https://ljwharbers.github.io/lasco/reference/check_tables.md)
+  [`check_segments()`](https://ljwharbers.github.io/lasco/reference/check_tables.md)
   : Validate the caller's tables against their schemas
 
 ## Inputs and cell metadata
 
 Cell metadata, cell QC and multiplets.
 
-- [`make_cell_meta()`](https://ljwharbers.github.io/scphasedcn/reference/make_cell_meta.md)
+- [`make_cell_meta()`](https://ljwharbers.github.io/lasco/reference/make_cell_meta.md)
   : Cell metadata for the caller
-- [`cell_qc()`](https://ljwharbers.github.io/scphasedcn/reference/cell_qc.md)
+- [`cell_qc()`](https://ljwharbers.github.io/lasco/reference/cell_qc.md)
   : Cell QC of the caller
-- [`multiplet_table()`](https://ljwharbers.github.io/scphasedcn/reference/multiplet_table.md)
+- [`multiplet_table()`](https://ljwharbers.github.io/lasco/reference/multiplet_table.md)
   : Multiplet table of the caller
 
 ## Reading and writing data
@@ -168,102 +171,102 @@ Cell metadata, cell QC and multiplets.
 The extraction directory (bins file, fragment table, cell QC), sample
 yaml and reference tables.
 
-- [`read_bins_h5ad()`](https://ljwharbers.github.io/scphasedcn/reference/read_bins_h5ad.md)
+- [`read_bins_h5ad()`](https://ljwharbers.github.io/lasco/reference/read_bins_h5ad.md)
   :
 
   Read a bins file (`bins_<tag>.h5ad`, by default `bins_100kb.h5ad`;
-  [`bins_file()`](https://ljwharbers.github.io/scphasedcn/reference/bins_file.md))
+  [`bins_file()`](https://ljwharbers.github.io/lasco/reference/bins_file.md))
   into an scn object (missing layers tolerated)
 
-- [`write_bins_h5ad()`](https://ljwharbers.github.io/scphasedcn/reference/write_bins_h5ad.md)
+- [`write_bins_h5ad()`](https://ljwharbers.github.io/lasco/reference/write_bins_h5ad.md)
   :
 
   Write an scn object as a bins file (`bins_<tag>.h5ad`, anndata layout,
   gzip only)
 
-- [`bins_file()`](https://ljwharbers.github.io/scphasedcn/reference/bins_file.md)
+- [`bins_file()`](https://ljwharbers.github.io/lasco/reference/bins_file.md)
   : The bins file of an extraction directory
 
-- [`read_fragments()`](https://ljwharbers.github.io/scphasedcn/reference/read_fragments.md)
+- [`read_fragments()`](https://ljwharbers.github.io/lasco/reference/read_fragments.md)
   : Read fragments (whole file or tabix regions)
 
-- [`write_fragments()`](https://ljwharbers.github.io/scphasedcn/reference/write_fragments.md)
+- [`write_fragments()`](https://ljwharbers.github.io/lasco/reference/write_fragments.md)
   : Write a fragments table as bgzipped TSV with a tabix index
 
-- [`read_cells_qc()`](https://ljwharbers.github.io/scphasedcn/reference/read_cells_qc.md)
+- [`read_cells_qc()`](https://ljwharbers.github.io/lasco/reference/read_cells_qc.md)
   :
 
   Read `cells_qc.tsv`
 
-- [`read_votes()`](https://ljwharbers.github.io/scphasedcn/reference/read_votes.md)
+- [`read_votes()`](https://ljwharbers.github.io/lasco/reference/read_votes.md)
   : Molecule votes per cell, atom and phase set
 
-- [`write_alleles_h5ad()`](https://ljwharbers.github.io/scphasedcn/reference/write_alleles_h5ad.md)
+- [`write_alleles_h5ad()`](https://ljwharbers.github.io/lasco/reference/write_alleles_h5ad.md)
   :
 
   Write the allele counts as `alleles_dna.h5ad` (layers AD, DP; var =
   SNPs)
 
-- [`read_config()`](https://ljwharbers.github.io/scphasedcn/reference/read_config.md)
+- [`read_config()`](https://ljwharbers.github.io/lasco/reference/read_config.md)
   : Read a YAML config (sample yaml or caller yaml)
 
-- [`read_chrom_sizes()`](https://ljwharbers.github.io/scphasedcn/reference/read_chrom_sizes.md)
+- [`read_chrom_sizes()`](https://ljwharbers.github.io/lasco/reference/read_chrom_sizes.md)
   : Chromosome sizes from a FASTA index (.fai)
 
-- [`hg38_centromeres()`](https://ljwharbers.github.io/scphasedcn/reference/hg38_centromeres.md)
+- [`hg38_centromeres()`](https://ljwharbers.github.io/lasco/reference/hg38_centromeres.md)
   : Path of the hg38 centromere table shipped with the package
 
-- [`parse_region()`](https://ljwharbers.github.io/scphasedcn/reference/parse_region.md)
+- [`parse_region()`](https://ljwharbers.github.io/lasco/reference/parse_region.md)
   : Parse a region string "chr20:28000000-" or "chr5" into a data.table
 
-- [`new_scn()`](https://ljwharbers.github.io/scphasedcn/reference/new_scn.md)
+- [`new_scn()`](https://ljwharbers.github.io/lasco/reference/new_scn.md)
   : Construct an scn object
 
-- [`subset_scn()`](https://ljwharbers.github.io/scphasedcn/reference/subset_scn.md)
+- [`subset_scn()`](https://ljwharbers.github.io/lasco/reference/subset_scn.md)
   : Subset an scn object by cells and/or bins
 
 ## Feature step
 
 Per-cell, per-region depth and allele features
-([`cell_features()`](https://ljwharbers.github.io/scphasedcn/reference/cell_features.md)).
+([`cell_features()`](https://ljwharbers.github.io/lasco/reference/cell_features.md)).
 
-- [`cell_features()`](https://ljwharbers.github.io/scphasedcn/reference/cell_features.md)
+- [`cell_features()`](https://ljwharbers.github.io/lasco/reference/cell_features.md)
   : Per-cell per-region features of a sample
-- [`depth_features()`](https://ljwharbers.github.io/scphasedcn/reference/depth_features.md)
+- [`depth_features()`](https://ljwharbers.github.io/lasco/reference/depth_features.md)
   : Depth features per cell and region
-- [`allelic_features()`](https://ljwharbers.github.io/scphasedcn/reference/allelic_features.md)
+- [`allelic_features()`](https://ljwharbers.github.io/lasco/reference/allelic_features.md)
   : Allele features per cell and region
-- [`window_allelic_features()`](https://ljwharbers.github.io/scphasedcn/reference/window_allelic_features.md)
+- [`window_allelic_features()`](https://ljwharbers.github.io/lasco/reference/window_allelic_features.md)
   : Windowed, orientation-free allele features per cell and region
-- [`update_allelic_features()`](https://ljwharbers.github.io/scphasedcn/reference/update_allelic_features.md)
+- [`update_allelic_features()`](https://ljwharbers.github.io/lasco/reference/update_allelic_features.md)
   : Re-aggregate the allele features of a features object without some
   atoms
-- [`region_features()`](https://ljwharbers.github.io/scphasedcn/reference/region_features.md)
+- [`region_features()`](https://ljwharbers.github.io/lasco/reference/region_features.md)
   : Per-cell depth features on arbitrary regions
-- [`region_set()`](https://ljwharbers.github.io/scphasedcn/reference/region_set.md)
+- [`region_set()`](https://ljwharbers.github.io/lasco/reference/region_set.md)
   : The regions table of the caller
-- [`region_classes()`](https://ljwharbers.github.io/scphasedcn/reference/region_classes.md)
+- [`region_classes()`](https://ljwharbers.github.io/lasco/reference/region_classes.md)
   : Region classes of the caller
-- [`subset_features()`](https://ljwharbers.github.io/scphasedcn/reference/subset_features.md)
+- [`subset_features()`](https://ljwharbers.github.io/lasco/reference/subset_features.md)
   : Subset a features object to a set of cells
-- [`normalise_depth()`](https://ljwharbers.github.io/scphasedcn/reference/normalise_depth.md)
+- [`normalise_depth()`](https://ljwharbers.github.io/lasco/reference/normalise_depth.md)
   : Normalise read depth against a reference
-- [`scn_embedding()`](https://ljwharbers.github.io/scphasedcn/reference/scn_embedding.md)
+- [`scn_embedding()`](https://ljwharbers.github.io/lasco/reference/scn_embedding.md)
   : Chromatin embedding of the cells of a sample
-- [`chromatin_embedding()`](https://ljwharbers.github.io/scphasedcn/reference/chromatin_embedding.md)
+- [`chromatin_embedding()`](https://ljwharbers.github.io/lasco/reference/chromatin_embedding.md)
   : High-pass-filtered chromatin embedding (kNN neighbourhoods of the
   caller)
-- [`orient_blocks()`](https://ljwharbers.github.io/scphasedcn/reference/orient_blocks.md)
+- [`orient_blocks()`](https://ljwharbers.github.io/lasco/reference/orient_blocks.md)
   : Orient phase blocks by a leave-one-out pseudobulk
-- [`detect_phasing()`](https://ljwharbers.github.io/scphasedcn/reference/detect_phasing.md)
+- [`detect_phasing()`](https://ljwharbers.github.io/lasco/reference/detect_phasing.md)
   : Phasing regime of a votes table
-- [`phasing_by_chrom()`](https://ljwharbers.github.io/scphasedcn/reference/phasing_by_chrom.md)
+- [`phasing_by_chrom()`](https://ljwharbers.github.io/lasco/reference/phasing_by_chrom.md)
   : Phasing regime per chromosome
-- [`cap_phase_span()`](https://ljwharbers.github.io/scphasedcn/reference/cap_phase_span.md)
+- [`cap_phase_span()`](https://ljwharbers.github.io/lasco/reference/cap_phase_span.md)
   : Cap the length of the phase sets of molecule votes
-- [`feature_windows()`](https://ljwharbers.github.io/scphasedcn/reference/feature_windows.md)
+- [`feature_windows()`](https://ljwharbers.github.io/lasco/reference/feature_windows.md)
   : 1 Mb window depth of a precomputed features object
-- [`regions_from_features()`](https://ljwharbers.github.io/scphasedcn/reference/regions_from_features.md)
+- [`regions_from_features()`](https://ljwharbers.github.io/lasco/reference/regions_from_features.md)
   : Minimal regions table from a features table
 
 ## Normal-tissue mode
@@ -271,87 +274,87 @@ Per-cell, per-region depth and allele features
 Null cells, thresholds at the false-call budget, per-cell and pooled
 calls.
 
-- [`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+- [`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
   : Normal-tissue copy-number caller
-- [`select_null_cells()`](https://ljwharbers.github.io/scphasedcn/reference/select_null_cells.md)
+- [`select_null_cells()`](https://ljwharbers.github.io/lasco/reference/select_null_cells.md)
   : Self-calibrated null cell set (normal tissue)
-- [`null_selection_check()`](https://ljwharbers.github.io/scphasedcn/reference/null_selection_check.md)
+- [`null_selection_check()`](https://ljwharbers.github.io/lasco/reference/null_selection_check.md)
   : Selection-free check of the per-cell null
-- [`budget_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/budget_thresholds.md)
+- [`budget_thresholds()`](https://ljwharbers.github.io/lasco/reference/budget_thresholds.md)
   : Null thresholds at the false-call budget
-- [`budget_threshold()`](https://ljwharbers.github.io/scphasedcn/reference/budget_threshold.md)
+- [`budget_threshold()`](https://ljwharbers.github.io/lasco/reference/budget_threshold.md)
   : Threshold at a false-call budget from null scores
-- [`haploid_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/haploid_thresholds.md)
+- [`haploid_thresholds()`](https://ljwharbers.github.io/lasco/reference/haploid_thresholds.md)
   : Per-cell thresholds of the one-copy rows (haploid model)
-- [`haploid_z_scale()`](https://ljwharbers.github.io/scphasedcn/reference/haploid_z_scale.md)
+- [`haploid_z_scale()`](https://ljwharbers.github.io/lasco/reference/haploid_z_scale.md)
   : Null spread of the one-copy rows relative to the autosomes (haploid
   model)
-- [`pooled_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/pooled_thresholds.md)
+- [`pooled_thresholds()`](https://ljwharbers.github.io/lasco/reference/pooled_thresholds.md)
   : Null thresholds of pooled scores
-- [`apply_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/apply_thresholds.md)
+- [`apply_thresholds()`](https://ljwharbers.github.io/lasco/reference/apply_thresholds.md)
   : Apply null thresholds to scored rows
-- [`call_pools()`](https://ljwharbers.github.io/scphasedcn/reference/call_pools.md)
+- [`call_pools()`](https://ljwharbers.github.io/lasco/reference/call_pools.md)
   : Pooled calls
-- [`knn_pools()`](https://ljwharbers.github.io/scphasedcn/reference/knn_pools.md)
+- [`knn_pools()`](https://ljwharbers.github.io/lasco/reference/knn_pools.md)
   : Chromatin-neighbourhood pools
-- [`make_pools()`](https://ljwharbers.github.io/scphasedcn/reference/make_pools.md)
+- [`make_pools()`](https://ljwharbers.github.io/lasco/reference/make_pools.md)
   : Random pools of cells within groups
-- [`call_table()`](https://ljwharbers.github.io/scphasedcn/reference/call_table.md)
+- [`call_table()`](https://ljwharbers.github.io/lasco/reference/call_table.md)
   : Per-cell calls table
-- [`consolidate_calls()`](https://ljwharbers.github.io/scphasedcn/reference/consolidate_calls.md)
+- [`consolidate_calls()`](https://ljwharbers.github.io/lasco/reference/consolidate_calls.md)
   : Consolidate nested calls into events
-- [`resolve_nested()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_nested.md)
+- [`resolve_nested()`](https://ljwharbers.github.io/lasco/reference/resolve_nested.md)
   : Resolve chromosome-level gains against depth and nested calls
-- [`event_fdr()`](https://ljwharbers.github.io/scphasedcn/reference/event_fdr.md)
+- [`event_fdr()`](https://ljwharbers.github.io/lasco/reference/event_fdr.md)
   : False-event accounting of a normal-mode result: p- and q-values,
   expected false calls and events
-- [`call_policy()`](https://ljwharbers.github.io/scphasedcn/reference/call_policy.md)
+- [`call_policy()`](https://ljwharbers.github.io/lasco/reference/call_policy.md)
   : Calling policy: which class x state is called at which level
-- [`normal_state_set()`](https://ljwharbers.github.io/scphasedcn/reference/normal_state_set.md)
+- [`normal_state_set()`](https://ljwharbers.github.io/lasco/reference/normal_state_set.md)
   : State set of normal mode
-- [`null_false_calls()`](https://ljwharbers.github.io/scphasedcn/reference/null_false_calls.md)
+- [`null_false_calls()`](https://ljwharbers.github.io/lasco/reference/null_false_calls.md)
   : Realised false calls on the null rows of a scored table
-- [`realised_false_calls()`](https://ljwharbers.github.io/scphasedcn/reference/realised_false_calls.md)
+- [`realised_false_calls()`](https://ljwharbers.github.io/lasco/reference/realised_false_calls.md)
   : Realised false-call rates on the null rows
-- [`clean_reference()`](https://ljwharbers.github.io/scphasedcn/reference/clean_reference.md)
+- [`clean_reference()`](https://ljwharbers.github.io/lasco/reference/clean_reference.md)
   : Clean the normal reference pool with the allele channel
 
 ## Tumour mode
 
 Clone discovery, clone copy-number states and cell assignment.
 
-- [`caller_tumour()`](https://ljwharbers.github.io/scphasedcn/reference/caller_tumour.md)
+- [`caller_tumour()`](https://ljwharbers.github.io/lasco/reference/caller_tumour.md)
   : Tumour-mode copy-number caller
-- [`tumour_null_fit()`](https://ljwharbers.github.io/scphasedcn/reference/tumour_null_fit.md)
+- [`tumour_null_fit()`](https://ljwharbers.github.io/lasco/reference/tumour_null_fit.md)
   : Input null of the tumour mode: depth t null and allelic rho
-- [`discover_clones()`](https://ljwharbers.github.io/scphasedcn/reference/discover_clones.md)
+- [`discover_clones()`](https://ljwharbers.github.io/lasco/reference/discover_clones.md)
   : Discover clone leaves: smoothed PCA + Ward tree over-cut
-- [`discover_within()`](https://ljwharbers.github.io/scphasedcn/reference/discover_within.md)
+- [`discover_within()`](https://ljwharbers.github.io/lasco/reference/discover_within.md)
   : Clone discovery within a trunk
-- [`merge_clones()`](https://ljwharbers.github.io/scphasedcn/reference/merge_clones.md)
+- [`merge_clones()`](https://ljwharbers.github.io/lasco/reference/merge_clones.md)
   : Merge over-split clone leaves with a permutation-calibrated split
   test
-- [`split_disagree()`](https://ljwharbers.github.io/scphasedcn/reference/split_disagree.md)
+- [`split_disagree()`](https://ljwharbers.github.io/lasco/reference/split_disagree.md)
   : Split clones whose cells disagree with the clone state on a segment
-- [`flag_doublet_clones()`](https://ljwharbers.github.io/scphasedcn/reference/flag_doublet_clones.md)
+- [`flag_doublet_clones()`](https://ljwharbers.github.io/lasco/reference/flag_doublet_clones.md)
   : Flag clones that are 50:50 mixtures of two other clones
-- [`fit_clone_states()`](https://ljwharbers.github.io/scphasedcn/reference/fit_clone_states.md)
+- [`fit_clone_states()`](https://ljwharbers.github.io/lasco/reference/fit_clone_states.md)
   : Fit clone copy-number states
-- [`segment_clone()`](https://ljwharbers.github.io/scphasedcn/reference/segment_clone.md)
+- [`segment_clone()`](https://ljwharbers.github.io/lasco/reference/segment_clone.md)
   : Segment clone profiles (Viterbi)
-- [`clone_profiles()`](https://ljwharbers.github.io/scphasedcn/reference/clone_profiles.md)
+- [`clone_profiles()`](https://ljwharbers.github.io/lasco/reference/clone_profiles.md)
   : Clone pseudobulk profiles
-- [`clone_trunks()`](https://ljwharbers.github.io/scphasedcn/reference/clone_trunks.md)
+- [`clone_trunks()`](https://ljwharbers.github.io/lasco/reference/clone_trunks.md)
   : Trunks of a clone set
-- [`assign_cells()`](https://ljwharbers.github.io/scphasedcn/reference/assign_cells.md)
+- [`assign_cells()`](https://ljwharbers.github.io/lasco/reference/assign_cells.md)
   : Assign cells to clones by their likelihood under the clone states
-- [`control_regions()`](https://ljwharbers.github.io/scphasedcn/reference/control_regions.md)
+- [`control_regions()`](https://ljwharbers.github.io/lasco/reference/control_regions.md)
   : Control regions of a tumour: pieces neutral in every clone
-- [`clone_ari()`](https://ljwharbers.github.io/scphasedcn/reference/clone_ari.md)
+- [`clone_ari()`](https://ljwharbers.github.io/lasco/reference/clone_ari.md)
   : Adjusted Rand index of two labelings
-- [`clone_ami()`](https://ljwharbers.github.io/scphasedcn/reference/clone_ami.md)
+- [`clone_ami()`](https://ljwharbers.github.io/lasco/reference/clone_ami.md)
   : Adjusted mutual information of two labelings
-- [`cdna_support()`](https://ljwharbers.github.io/scphasedcn/reference/cdna_support.md)
+- [`cdna_support()`](https://ljwharbers.github.io/lasco/reference/cdna_support.md)
   : cDNA allelic support of tumour-mode clone events
 
 ## MEDICC2 export
@@ -359,21 +362,21 @@ Clone discovery, clone copy-number states and cell assignment.
 Common pieces of the clones, oriented clone states and per-cell states
 for MEDICC2 trees.
 
-- [`medicc2_pieces()`](https://ljwharbers.github.io/scphasedcn/reference/medicc2_pieces.md)
+- [`medicc2_pieces()`](https://ljwharbers.github.io/lasco/reference/medicc2_pieces.md)
   : Common copy-number pieces of the clones of a tumour run (MEDICC2
   export, step 1)
-- [`orient_clone_states()`](https://ljwharbers.github.io/scphasedcn/reference/orient_clone_states.md)
+- [`orient_clone_states()`](https://ljwharbers.github.io/lasco/reference/orient_clone_states.md)
   : Common haplotype orientation of clone states per piece (MEDICC2
   export, step 2)
-- [`medicc2_table()`](https://ljwharbers.github.io/scphasedcn/reference/medicc2_table.md)
+- [`medicc2_table()`](https://ljwharbers.github.io/lasco/reference/medicc2_table.md)
   : MEDICC2 input table (MEDICC2 export, step 3)
-- [`segment_pieces()`](https://ljwharbers.github.io/scphasedcn/reference/segment_pieces.md)
+- [`segment_pieces()`](https://ljwharbers.github.io/lasco/reference/segment_pieces.md)
   : Pieces: the union of all clone segment breakpoints
-- [`cell_piece_states()`](https://ljwharbers.github.io/scphasedcn/reference/cell_piece_states.md)
+- [`cell_piece_states()`](https://ljwharbers.github.io/lasco/reference/cell_piece_states.md)
   : Per-cell copy-number states on the MEDICC2 pieces
-- [`cell_piece_candidates()`](https://ljwharbers.github.io/scphasedcn/reference/cell_piece_candidates.md)
+- [`cell_piece_candidates()`](https://ljwharbers.github.io/lasco/reference/cell_piece_candidates.md)
   : Candidate per-cell states of the MEDICC2 pieces
-- [`cell_piece_data()`](https://ljwharbers.github.io/scphasedcn/reference/cell_piece_data.md)
+- [`cell_piece_data()`](https://ljwharbers.github.io/lasco/reference/cell_piece_data.md)
   : Per-cell evidence on the MEDICC2 pieces: depth and oriented molecule
   votes
 
@@ -381,57 +384,57 @@ for MEDICC2 trees.
 
 Single-cell depth and B-allele fraction tracks.
 
-- [`cell_tracks()`](https://ljwharbers.github.io/scphasedcn/reference/cell_tracks.md)
+- [`cell_tracks()`](https://ljwharbers.github.io/lasco/reference/cell_tracks.md)
   : Single-cell depth and B-allele fraction tracks
-- [`plot_cell_tracks()`](https://ljwharbers.github.io/scphasedcn/reference/plot_cell_tracks.md)
+- [`plot_cell_tracks()`](https://ljwharbers.github.io/lasco/reference/plot_cell_tracks.md)
   : Plot the tracks of one cell
-- [`plot_cells_pdf()`](https://ljwharbers.github.io/scphasedcn/reference/plot_cells_pdf.md)
+- [`plot_cells_pdf()`](https://ljwharbers.github.io/lasco/reference/plot_cells_pdf.md)
   : Write the tracks of many cells to a multi-page PDF
 
 ## Simulation
 
 SPLONGGET-like data sets with known events.
 
-- [`simulate_scn()`](https://ljwharbers.github.io/scphasedcn/reference/simulate_scn.md)
+- [`simulate_scn()`](https://ljwharbers.github.io/lasco/reference/simulate_scn.md)
   : Simulate a SPLONGGET-like single-nucleus DNA data set
-- [`sim_genome()`](https://ljwharbers.github.io/scphasedcn/reference/sim_genome.md)
+- [`sim_genome()`](https://ljwharbers.github.io/lasco/reference/sim_genome.md)
   : Mini genome for simulations
-- [`sim_events_tumour()`](https://ljwharbers.github.io/scphasedcn/reference/sim_events_tumour.md)
+- [`sim_events_tumour()`](https://ljwharbers.github.io/lasco/reference/sim_events_tumour.md)
   : Default clonal tumour events for the simulator
-- [`write_sim_dataset()`](https://ljwharbers.github.io/scphasedcn/reference/write_sim_dataset.md)
+- [`write_sim_dataset()`](https://ljwharbers.github.io/lasco/reference/write_sim_dataset.md)
   : Write a simulated data set in the extraction-layer layout
 
 ## Command-line helpers
 
 Building blocks of `call_scn.R`, `plot_cells.R` and user scripts.
 
-- [`cli_args()`](https://ljwharbers.github.io/scphasedcn/reference/cli_args.md)
+- [`cli_args()`](https://ljwharbers.github.io/lasco/reference/cli_args.md)
   :
 
   Parse `--key value` and `--flag` arguments
 
-- [`cli_sample()`](https://ljwharbers.github.io/scphasedcn/reference/cli_sample.md)
+- [`cli_sample()`](https://ljwharbers.github.io/lasco/reference/cli_sample.md)
   : Sample entry of a sample yaml (with its extraction directory)
 
-- [`cli_log()`](https://ljwharbers.github.io/scphasedcn/reference/cli_log.md)
+- [`cli_log()`](https://ljwharbers.github.io/lasco/reference/cli_log.md)
   : Timestamped message
 
-- [`cli_write()`](https://ljwharbers.github.io/scphasedcn/reference/cli_write.md)
+- [`cli_write()`](https://ljwharbers.github.io/lasco/reference/cli_write.md)
   : Write a data.table as TSV into the output directory
 
-- [`cli_cells()`](https://ljwharbers.github.io/scphasedcn/reference/cli_cells.md)
+- [`cli_cells()`](https://ljwharbers.github.io/lasco/reference/cli_cells.md)
   :
 
   Cell subset from a file (one cell per line or a TSV with a `cell`
   column)
 
-- [`cli_events()`](https://ljwharbers.github.io/scphasedcn/reference/cli_events.md)
+- [`cli_events()`](https://ljwharbers.github.io/lasco/reference/cli_events.md)
   :
 
   Event regions of a sample (config `events` map, region strings with
   0-based half-open coordinates) as a regions table
 
-- [`arm_regions()`](https://ljwharbers.github.io/scphasedcn/reference/arm_regions.md)
+- [`arm_regions()`](https://ljwharbers.github.io/lasco/reference/arm_regions.md)
   : Arm regions from an annotated bins table
 
 ## Internals
@@ -439,185 +442,185 @@ Building blocks of `call_scn.R`, `plot_cells.R` and user scripts.
 Lower-level functions of the steps above, exported for scripts and
 tests.
 
-- [`allelic_bias_tiles()`](https://ljwharbers.github.io/scphasedcn/reference/allelic_bias_tiles.md)
+- [`allelic_bias_tiles()`](https://ljwharbers.github.io/lasco/reference/allelic_bias_tiles.md)
   : Shared allelic bias per tile over all cells (diagnostic)
 
-- [`allelic_noisy_tiles()`](https://ljwharbers.github.io/scphasedcn/reference/allelic_noisy_tiles.md)
+- [`allelic_noisy_tiles()`](https://ljwharbers.github.io/lasco/reference/allelic_noisy_tiles.md)
   : Allelically overdispersed tiles (data-driven allelic mask)
 
-- [`annotate_arms()`](https://ljwharbers.github.io/scphasedcn/reference/annotate_arms.md)
+- [`annotate_arms()`](https://ljwharbers.github.io/lasco/reference/annotate_arms.md)
   : Chromosome arms and centromere flags from the Battenberg coordinate
   table
 
-- [`arm_table()`](https://ljwharbers.github.io/scphasedcn/reference/arm_table.md)
+- [`arm_table()`](https://ljwharbers.github.io/lasco/reference/arm_table.md)
   : Chromosome arms (Battenberg coordinates)
 
-- [`as_dgc()`](https://ljwharbers.github.io/scphasedcn/reference/as_dgc.md)
-  : Coerce to a bins x cells dgCMatrix
+- [`as_dgc()`](https://ljwharbers.github.io/lasco/reference/as_dgc.md) :
+  Coerce to a bins x cells dgCMatrix
 
-- [`assign_folds()`](https://ljwharbers.github.io/scphasedcn/reference/assign_folds.md)
+- [`assign_folds()`](https://ljwharbers.github.io/lasco/reference/assign_folds.md)
   : Cross-validation folds of cells
 
-- [`assign_hstratum()`](https://ljwharbers.github.io/scphasedcn/reference/assign_hstratum.md)
+- [`assign_hstratum()`](https://ljwharbers.github.io/lasco/reference/assign_hstratum.md)
   : Vote stratum of each row
 
-- [`atoms_from_regions()`](https://ljwharbers.github.io/scphasedcn/reference/atoms_from_regions.md)
+- [`atoms_from_regions()`](https://ljwharbers.github.io/lasco/reference/atoms_from_regions.md)
   : Allele atoms
 
-- [`atoms_in_tiles()`](https://ljwharbers.github.io/scphasedcn/reference/atoms_in_tiles.md)
+- [`atoms_in_tiles()`](https://ljwharbers.github.io/lasco/reference/atoms_in_tiles.md)
   : Atoms whose start lies in the masked tiles
 
-- [`bb_loglik()`](https://ljwharbers.github.io/scphasedcn/reference/bb_loglik.md)
+- [`bb_loglik()`](https://ljwharbers.github.io/lasco/reference/bb_loglik.md)
   : Beta-binomial log-likelihood
 
-- [`bin_filter()`](https://ljwharbers.github.io/scphasedcn/reference/bin_filter.md)
+- [`bin_filter()`](https://ljwharbers.github.io/lasco/reference/bin_filter.md)
   : Usable-bin flag
 
-- [`build_layers_from_fragments()`](https://ljwharbers.github.io/scphasedcn/reference/build_layers_from_fragments.md)
+- [`build_layers_from_fragments()`](https://ljwharbers.github.io/lasco/reference/build_layers_from_fragments.md)
   : Build the bin-level layers from a fragment table
 
-- [`caller_states()`](https://ljwharbers.github.io/scphasedcn/reference/caller_states.md)
+- [`caller_states()`](https://ljwharbers.github.io/lasco/reference/caller_states.md)
   : Copy-number state sets of the scorer
 
-- [`chrom_rank()`](https://ljwharbers.github.io/scphasedcn/reference/chrom_rank.md)
+- [`chrom_rank()`](https://ljwharbers.github.io/lasco/reference/chrom_rank.md)
   : Order chromosome names naturally (chr1..chr22, chrX, chrY, chrM,
   others)
 
-- [`clone_allelic_distance()`](https://ljwharbers.github.io/scphasedcn/reference/clone_allelic_distance.md)
+- [`clone_allelic_distance()`](https://ljwharbers.github.io/lasco/reference/clone_allelic_distance.md)
   : Allelic distance between clones under the all-cell orientation
 
-- [`clone_feature_matrix()`](https://ljwharbers.github.io/scphasedcn/reference/clone_feature_matrix.md)
+- [`clone_feature_matrix()`](https://ljwharbers.github.io/lasco/reference/clone_feature_matrix.md)
   : Cells x features matrix for clone discovery
 
-- [`clone_state_distance()`](https://ljwharbers.github.io/scphasedcn/reference/clone_state_distance.md)
+- [`clone_state_distance()`](https://ljwharbers.github.io/lasco/reference/clone_state_distance.md)
   : Allelic state distance between clones
 
-- [`cn_grid()`](https://ljwharbers.github.io/scphasedcn/reference/cn_grid.md)
+- [`cn_grid()`](https://ljwharbers.github.io/lasco/reference/cn_grid.md)
   : Allele-specific copy-number state grid
 
-- [`collapse_molecules()`](https://ljwharbers.github.io/scphasedcn/reference/collapse_molecules.md)
+- [`collapse_molecules()`](https://ljwharbers.github.io/lasco/reference/collapse_molecules.md)
   : Collapse fragments into molecules
 
-- [`contrast_data()`](https://ljwharbers.github.io/scphasedcn/reference/contrast_data.md)
+- [`contrast_data()`](https://ljwharbers.github.io/lasco/reference/contrast_data.md)
   : Data for repeated clone contrasts
 
-- [`dense()`](https://ljwharbers.github.io/scphasedcn/reference/dense.md)
-  : Dense double matrix from any matrix-like
+- [`dense()`](https://ljwharbers.github.io/lasco/reference/dense.md) :
+  Dense double matrix from any matrix-like
 
-- [`depth_stratum()`](https://ljwharbers.github.io/scphasedcn/reference/depth_stratum.md)
+- [`depth_stratum()`](https://ljwharbers.github.io/lasco/reference/depth_stratum.md)
   : Depth stratum of a cell
 
-- [`fit_allelic_null()`](https://ljwharbers.github.io/scphasedcn/reference/fit_allelic_null.md)
+- [`fit_allelic_null()`](https://ljwharbers.github.io/lasco/reference/fit_allelic_null.md)
   : Beta-binomial overdispersion of the null allele votes
 
-- [`fit_bb_rho()`](https://ljwharbers.github.io/scphasedcn/reference/fit_bb_rho.md)
+- [`fit_bb_rho()`](https://ljwharbers.github.io/lasco/reference/fit_bb_rho.md)
   : Fit the beta-binomial overdispersion on balanced (flat) counts
 
-- [`fit_depth_null()`](https://ljwharbers.github.io/scphasedcn/reference/fit_depth_null.md)
+- [`fit_depth_null()`](https://ljwharbers.github.io/lasco/reference/fit_depth_null.md)
   : Student-t fit of the null depth z per group
 
-- [`group_indicator()`](https://ljwharbers.github.io/scphasedcn/reference/group_indicator.md)
+- [`group_indicator()`](https://ljwharbers.github.io/lasco/reference/group_indicator.md)
   : Aggregation matrix mapping rows (bins) to groups
 
-- [`hap_code()`](https://ljwharbers.github.io/scphasedcn/reference/hap_code.md)
-  [`hap_label()`](https://ljwharbers.github.io/scphasedcn/reference/hap_code.md)
+- [`hap_code()`](https://ljwharbers.github.io/lasco/reference/hap_code.md)
+  [`hap_label()`](https://ljwharbers.github.io/lasco/reference/hap_code.md)
   :
 
   Haplotype codes used in the fragments `hap` column
 
-- [`imbalance_states()`](https://ljwharbers.github.io/scphasedcn/reference/imbalance_states.md)
+- [`imbalance_states()`](https://ljwharbers.github.io/lasco/reference/imbalance_states.md)
   : Allelic states
 
-- [`ll_allelic()`](https://ljwharbers.github.io/scphasedcn/reference/ll_allelic.md)
+- [`ll_allelic()`](https://ljwharbers.github.io/lasco/reference/ll_allelic.md)
   : Oriented allelic log-likelihood ratio vs balanced
 
-- [`ll_depth_shift()`](https://ljwharbers.github.io/scphasedcn/reference/ll_depth_shift.md)
+- [`ll_depth_shift()`](https://ljwharbers.github.io/lasco/reference/ll_depth_shift.md)
   : Depth log-likelihood ratio of a location shift
 
-- [`locate_bins()`](https://ljwharbers.github.io/scphasedcn/reference/locate_bins.md)
+- [`locate_bins()`](https://ljwharbers.github.io/lasco/reference/locate_bins.md)
   : Index of the bin containing each position
 
-- [`make_bins()`](https://ljwharbers.github.io/scphasedcn/reference/make_bins.md)
+- [`make_bins()`](https://ljwharbers.github.io/lasco/reference/make_bins.md)
   : Tile chromosomes into fixed-width bins
 
-- [`match_depth_null()`](https://ljwharbers.github.io/scphasedcn/reference/match_depth_null.md)
+- [`match_depth_null()`](https://ljwharbers.github.io/lasco/reference/match_depth_null.md)
   : Per-row Student-t null parameters
 
-- [`mirrored_llr()`](https://ljwharbers.github.io/scphasedcn/reference/mirrored_llr.md)
+- [`mirrored_llr()`](https://ljwharbers.github.io/lasco/reference/mirrored_llr.md)
   : Mirrored beta-binomial LLR of one unit
 
-- [`pool_scale()`](https://ljwharbers.github.io/scphasedcn/reference/pool_scale.md)
+- [`pool_scale()`](https://ljwharbers.github.io/lasco/reference/pool_scale.md)
   : Per-region scale of pooled null scores
 
-- [`pool_scores()`](https://ljwharbers.github.io/scphasedcn/reference/pool_scores.md)
+- [`pool_scores()`](https://ljwharbers.github.io/lasco/reference/pool_scores.md)
   : Pooled state scores
 
-- [`region_bin_matrix()`](https://ljwharbers.github.io/scphasedcn/reference/region_bin_matrix.md)
+- [`region_bin_matrix()`](https://ljwharbers.github.io/lasco/reference/region_bin_matrix.md)
   : Region x bin indicator under the depth (containment) rule
 
-- [`region_bins()`](https://ljwharbers.github.io/scphasedcn/reference/region_bins.md)
+- [`region_bins()`](https://ljwharbers.github.io/lasco/reference/region_bins.md)
   : Bins overlapping a set of regions
 
-- [`rho_by_chrom()`](https://ljwharbers.github.io/scphasedcn/reference/rho_by_chrom.md)
+- [`rho_by_chrom()`](https://ljwharbers.github.io/lasco/reference/rho_by_chrom.md)
   : Per-chromosome allelic overdispersion, shrunk to the global
 
-- [`rho_rows()`](https://ljwharbers.github.io/scphasedcn/reference/rho_rows.md)
+- [`rho_rows()`](https://ljwharbers.github.io/lasco/reference/rho_rows.md)
   :
 
   Per-row rho from a
-  [`rho_by_chrom()`](https://ljwharbers.github.io/scphasedcn/reference/rho_by_chrom.md)
+  [`rho_by_chrom()`](https://ljwharbers.github.io/lasco/reference/rho_by_chrom.md)
   table (the global rho where the chromosome has none)
 
-- [`robust_rho()`](https://ljwharbers.github.io/scphasedcn/reference/robust_rho.md)
+- [`robust_rho()`](https://ljwharbers.github.io/lasco/reference/robust_rho.md)
   : Robust overdispersion of null allele votes
 
-- [`score_cells()`](https://ljwharbers.github.io/scphasedcn/reference/score_cells.md)
+- [`score_cells()`](https://ljwharbers.github.io/lasco/reference/score_cells.md)
   : Per-state log-likelihood ratios and scores per cell x region
 
-- [`sd_class_of()`](https://ljwharbers.github.io/scphasedcn/reference/sd_class_of.md)
+- [`sd_class_of()`](https://ljwharbers.github.io/lasco/reference/sd_class_of.md)
   : sd_class of a region (which null regions give its per-cell null SD)
 
-- [`split_alt_states()`](https://ljwharbers.github.io/scphasedcn/reference/split_alt_states.md)
+- [`split_alt_states()`](https://ljwharbers.github.io/lasco/reference/split_alt_states.md)
   : Alternative states of a clone segment for the disagreement split
 
-- [`split_votes()`](https://ljwharbers.github.io/scphasedcn/reference/split_votes.md)
+- [`split_votes()`](https://ljwharbers.github.io/lasco/reference/split_votes.md)
   : Split molecule votes into two independent halves
 
-- [`split_win()`](https://ljwharbers.github.io/scphasedcn/reference/split_win.md)
+- [`split_win()`](https://ljwharbers.github.io/lasco/reference/split_win.md)
   : Split window depth into two independent halves
 
-- [`switch_attenuation()`](https://ljwharbers.github.io/scphasedcn/reference/switch_attenuation.md)
+- [`switch_attenuation()`](https://ljwharbers.github.io/lasco/reference/switch_attenuation.md)
   : Expected attenuation of the anchored imbalance by switch errors
 
-- [`tile_name()`](https://ljwharbers.github.io/scphasedcn/reference/tile_name.md)
+- [`tile_name()`](https://ljwharbers.github.io/lasco/reference/tile_name.md)
   : Tile region name
 
-- [`vote_bins()`](https://ljwharbers.github.io/scphasedcn/reference/vote_bins.md)
+- [`vote_bins()`](https://ljwharbers.github.io/lasco/reference/vote_bins.md)
   : Vote strata: bins of the allele votes per class x depth stratum
 
-- [`win_col()`](https://ljwharbers.github.io/scphasedcn/reference/win_col.md)
+- [`win_col()`](https://ljwharbers.github.io/lasco/reference/win_col.md)
   : Column name of the windowed allele LLR at fraction f
 
-- [`win_f_grid()`](https://ljwharbers.github.io/scphasedcn/reference/win_f_grid.md)
+- [`win_f_grid()`](https://ljwharbers.github.io/lasco/reference/win_f_grid.md)
   : Haplotype fractions of the windowed allele term
 
-- [`window_ids()`](https://ljwharbers.github.io/scphasedcn/reference/window_ids.md)
+- [`window_ids()`](https://ljwharbers.github.io/lasco/reference/window_ids.md)
   : Window id per bin for aggregation to a coarser grid
 
-- [`window_matrices()`](https://ljwharbers.github.io/scphasedcn/reference/window_matrices.md)
+- [`window_matrices()`](https://ljwharbers.github.io/lasco/reference/window_matrices.md)
   : Window count matrices for clone pseudobulks
 
-- [`window_table()`](https://ljwharbers.github.io/scphasedcn/reference/window_table.md)
+- [`window_table()`](https://ljwharbers.github.io/lasco/reference/window_table.md)
   : Windows table (coordinates per window id)
 
-- [`window_units()`](https://ljwharbers.github.io/scphasedcn/reference/window_units.md)
+- [`window_units()`](https://ljwharbers.github.io/lasco/reference/window_units.md)
   : Window units of the votes
 
 # Articles
 
-### Using scphasedcn
+### Using LASCO
 
 - [Inputs: from a SPLONGGET BAM to the extraction
-  directory](https://ljwharbers.github.io/scphasedcn/articles/scphasedcn-inputs.md):
+  directory](https://ljwharbers.github.io/lasco/articles/lasco-inputs.md):
 - [Outputs: the result object and
-  tables](https://ljwharbers.github.io/scphasedcn/articles/scphasedcn-outputs.md):
+  tables](https://ljwharbers.github.io/lasco/articles/lasco-outputs.md):

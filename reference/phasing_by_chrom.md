@@ -3,10 +3,10 @@
 Per chromosome of the votes, the number of phase sets needed to hold
 `frac` of the chromosome's votes (largest first) and the regime by the
 rule of
-[`detect_phasing()`](https://ljwharbers.github.io/scphasedcn/reference/detect_phasing.md):
+[`detect_phasing()`](https://ljwharbers.github.io/lasco/reference/detect_phasing.md):
 `"chromosome"` when at most 2 phase sets hold `frac` of the votes, else
 `"block"`.
-[`detect_phasing()`](https://ljwharbers.github.io/scphasedcn/reference/detect_phasing.md)
+[`detect_phasing()`](https://ljwharbers.github.io/lasco/reference/detect_phasing.md)
 is the same rule on the median of `k` over chromosomes; this table shows
 chromosomes whose phasing differs from the global regime (e.g. a hybrid
 phase whose chrX is still in read-backed blocks, so that plain sums over
@@ -23,7 +23,7 @@ phasing_by_chrom(votes, atoms, frac = 0.9)
 - votes:
 
   votes table
-  ([`read_votes()`](https://ljwharbers.github.io/scphasedcn/reference/read_votes.md))
+  ([`read_votes()`](https://ljwharbers.github.io/lasco/reference/read_votes.md))
 
 - atoms:
 

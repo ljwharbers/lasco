@@ -12,12 +12,12 @@ null scale it over-calls. Per sex chromosome (`sexgrp` X / Y) and
 minority of cells with a sex-chromosome event among the null cells (e.g.
 mosaic loss of Y in a few % of them). A group with fewer than `min_rows`
 rows keeps 1.
-[`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+[`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
 stores it as column `z_scale` of the one-copy rows;
-[`score_cells()`](https://ljwharbers.github.io/scphasedcn/reference/score_cells.md)
+[`score_cells()`](https://ljwharbers.github.io/lasco/reference/score_cells.md)
 then scores them with `z / z_scale` (their null on the autosomal scale,
 so the thresholds of
-[`haploid_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/haploid_thresholds.md)
+[`haploid_thresholds()`](https://ljwharbers.github.io/lasco/reference/haploid_thresholds.md)
 apply).
 
 ## Usage
@@ -35,7 +35,7 @@ haploid_z_scale(d, params = caller_defaults(), min_rows = 50)
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
   (tile sizes)
 
 - min_rows:

@@ -1,15 +1,15 @@
 # Cell metadata for the caller
 
 Builds the `cell_meta` table of
-[`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md)
+[`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
 (the `--cell-meta` TSV of `call_scn.R`). Every column but `cell` is
 optional for the caller:
 
 - `qc_pass`: the cells to call.
-  [`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md)
+  [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
   (and `call_scn.R --cell-meta`) without `cells` calls the cells of the
   table that pass
-  [`cell_qc()`](https://ljwharbers.github.io/scphasedcn/reference/cell_qc.md)
+  [`cell_qc()`](https://ljwharbers.github.io/lasco/reference/cell_qc.md)
   (with the run's `qc` arguments) and, with this column, also have
   `qc_pass` TRUE.
 
@@ -25,7 +25,7 @@ optional for the caller:
   mode fits its input depth / allelic null on them (when the features
   carry no null fit; without `flat` it fits on the cells without a call
   on the null rows, see
-  [`tumour_null_fit()`](https://ljwharbers.github.io/scphasedcn/reference/tumour_null_fit.md),
+  [`tumour_null_fit()`](https://ljwharbers.github.io/lasco/reference/tumour_null_fit.md),
   which is the weaker null); its reference pool is not taken from them
   but is the normal clone the caller finds and cleans itself.
 
@@ -49,7 +49,7 @@ make_cell_meta(
 
 - cells_qc:
 
-  `cells_qc.tsv` written by the extractor (`scphasedcn run`; path), its
+  `cells_qc.tsv` written by the extractor (`lasco run`; path), its
   table, or the extraction directory; NULL = the cells of the other
   inputs
 
@@ -72,7 +72,7 @@ make_cell_meta(
 - qc_args:
 
   named list of
-  [`cell_qc()`](https://ljwharbers.github.io/scphasedcn/reference/cell_qc.md)
+  [`cell_qc()`](https://ljwharbers.github.io/lasco/reference/cell_qc.md)
   arguments for `qc_pass` (e.g. `list(min_frag = 10000)`). Not applied
   (with a warning) when `cells_qc` already has a `qc_pass` column, which
   is then used as it is
@@ -81,7 +81,7 @@ make_cell_meta(
 
 data.table `cell`, `cell_type`, `flat`, `group`, plus `qc_pass` when
 `cells_qc` is given (its own `qc_pass` column, else
-[`cell_qc()`](https://ljwharbers.github.io/scphasedcn/reference/cell_qc.md)
+[`cell_qc()`](https://ljwharbers.github.io/lasco/reference/cell_qc.md)
 on `cells_qc` with `qc_args`)
 
 ## Details

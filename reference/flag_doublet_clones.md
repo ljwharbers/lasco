@@ -34,12 +34,12 @@ flag_doublet_clones(
 - profiles:
 
   clone profiles
-  ([`clone_profiles()`](https://ljwharbers.github.io/scphasedcn/reference/clone_profiles.md))
+  ([`clone_profiles()`](https://ljwharbers.github.io/lasco/reference/clone_profiles.md))
 
 - fit:
 
   optional
-  [`fit_clone_states()`](https://ljwharbers.github.io/scphasedcn/reference/fit_clone_states.md)
+  [`fit_clone_states()`](https://ljwharbers.github.io/lasco/reference/fit_clone_states.md)
   result (for c, a, rho and the effective SE)
 
 - delta:
@@ -54,7 +54,7 @@ flag_doublet_clones(
 
   optional 2-column matrix of the clone pairs that may form a doublet
   clone (default all pairs);
-  [`caller_tumour()`](https://ljwharbers.github.io/scphasedcn/reference/caller_tumour.md)
+  [`caller_tumour()`](https://ljwharbers.github.io/lasco/reference/caller_tumour.md)
   passes the pairs of different trunks: a clone between two sibling
   clones of one trunk is a subclone with intermediate states, not a
   doublet population

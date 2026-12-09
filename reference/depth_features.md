@@ -26,17 +26,17 @@ depth_features(scn, norm, regions, params = caller_defaults())
 - norm:
 
   `scn_norm` from
-  [`normalise_depth()`](https://ljwharbers.github.io/scphasedcn/reference/normalise_depth.md)
+  [`normalise_depth()`](https://ljwharbers.github.io/lasco/reference/normalise_depth.md)
   (expected counts, `use`)
 
 - regions:
 
   regions table
-  ([`region_set()`](https://ljwharbers.github.io/scphasedcn/reference/region_set.md))
+  ([`region_set()`](https://ljwharbers.github.io/lasco/reference/region_set.md))
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
   (`sd_floor`)
 
 ## Value

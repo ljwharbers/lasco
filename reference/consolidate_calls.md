@@ -16,8 +16,8 @@ consolidate_calls(calls, regions = NULL, reportable_only = TRUE)
 - calls:
 
   calls table
-  ([`call_table()`](https://ljwharbers.github.io/scphasedcn/reference/call_table.md),
-  [`call_pools()`](https://ljwharbers.github.io/scphasedcn/reference/call_pools.md))
+  ([`call_table()`](https://ljwharbers.github.io/lasco/reference/call_table.md),
+  [`call_pools()`](https://ljwharbers.github.io/lasco/reference/call_pools.md))
 
 - regions:
 
@@ -32,5 +32,5 @@ consolidate_calls(calls, regions = NULL, reportable_only = TRUE)
 data.table cell, chrom, start, end, state, top_region, score, level,
 top_class, n_regions; plus `config` (that of the top region) when the
 calls have a `config` column
-([`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+([`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
 with `loh_label = "z"` or `gain_rule = "window"`)

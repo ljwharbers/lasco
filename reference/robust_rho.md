@@ -5,7 +5,7 @@ of imbalanced rows (events in a not yet cleaned null set): with
 `zj = (nA + U - 1/2 - n/2) / sqrt(n/4)` (U uniform jitter, seeded) the
 variance is `1 + (n - 1) rho + 1/(3n)`, and rho solves
 `median(|zj| / sqrt(1 + (n - 1) rho + 1/(3n))) = qnorm(0.75)`. The MLE
-([`fit_allelic_null()`](https://ljwharbers.github.io/scphasedcn/reference/fit_allelic_null.md))
+([`fit_allelic_null()`](https://ljwharbers.github.io/lasco/reference/fit_allelic_null.md))
 is used for the final null; this one only seeds the null-cell selection.
 
 ## Usage

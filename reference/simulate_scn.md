@@ -39,7 +39,7 @@ simulate_scn(
 - genome:
 
   bins table from
-  [`sim_genome()`](https://ljwharbers.github.io/scphasedcn/reference/sim_genome.md)
+  [`sim_genome()`](https://ljwharbers.github.io/lasco/reference/sim_genome.md)
 
 - sex:
 
@@ -112,7 +112,7 @@ simulate_scn(
 
   per-SNP switch-error probability inside a block (1e-4 keeps a 750-SNP
   block mostly in one parity, attenuation ~0.93 by
-  [`switch_attenuation()`](https://ljwharbers.github.io/scphasedcn/reference/switch_attenuation.md);
+  [`switch_attenuation()`](https://ljwharbers.github.io/lasco/reference/switch_attenuation.md);
   0.02 scrambles it)
 
 - block_flip_prob:
@@ -129,10 +129,10 @@ simulate_scn(
   RNG seed of the simulation (cells, nuclei, copy numbers, fragments,
   SNPs, alleles). It does not change the genome: `genome` is evaluated
   before seeding, and
-  [`sim_genome()`](https://ljwharbers.github.io/scphasedcn/reference/sim_genome.md)
+  [`sim_genome()`](https://ljwharbers.github.io/lasco/reference/sim_genome.md)
   uses its own `seed`. After `set.seed(seed)` the simulator first makes
   (and discards) the random draws of
-  [`sim_genome()`](https://ljwharbers.github.io/scphasedcn/reference/sim_genome.md)
+  [`sim_genome()`](https://ljwharbers.github.io/lasco/reference/sim_genome.md)
   for `nrow(genome)` bins, then draws the data; the result depends only
   on the genome table, `seed` and the other parameters, not on how
   `genome` was given. The caller's random stream is saved and restored,
@@ -143,7 +143,7 @@ simulate_scn(
 ## Value
 
 list with `scn` (an `scn` object, see
-[`new_scn()`](https://ljwharbers.github.io/scphasedcn/reference/new_scn.md)),
+[`new_scn()`](https://ljwharbers.github.io/lasco/reference/new_scn.md)),
 `truth` (cells, nuclei, cn/cnA per nucleus, events), `fragments`
 (data.table in the Python `fragments.tsv.gz` layout, `ps` = phase set of
 the first covered SNP or -1, plus nucleus, copy, hap_true, hap, n_snps),

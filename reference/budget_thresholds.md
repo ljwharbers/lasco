@@ -1,7 +1,7 @@
 # Null thresholds at the false-call budget
 
 Type-7 quantile `q` of each score on the null rows
-([`budget_threshold()`](https://ljwharbers.github.io/scphasedcn/reference/budget_threshold.md)
+([`budget_threshold()`](https://ljwharbers.github.io/lasco/reference/budget_threshold.md)
 compatible), per `by` group (class x stratum). With `cv = TRUE` one
 threshold per fold k, trained on the null rows of all other folds
 (applied to fold k), plus fold 0 trained on all null rows. A group with
@@ -52,7 +52,7 @@ budget_thresholds(
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
 
 - null:
 
@@ -67,7 +67,7 @@ thresholds table (check_thresholds schema; `stratum` = "all" when not in
 ## Details
 
 With a vote stratum (`hstratum` column,
-[`assign_hstratum()`](https://ljwharbers.github.io/scphasedcn/reference/assign_hstratum.md);
+[`assign_hstratum()`](https://ljwharbers.github.io/lasco/reference/assign_hstratum.md);
 `calib = "votes"`) the groups are class x stratum x hstratum, and a
 group short of `min_null` null rows falls back to its class x stratum,
 then to its class (the first with `min_null` rows, else the class).
@@ -80,5 +80,5 @@ that `sd_class`: its groups are keyed by class x sd_class x the other
 `sd_class` rows of that group. Those threshold rows carry
 `borrowed_from` (the sd_class; the column is only added when a class
 borrows) and
-[`apply_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/apply_thresholds.md)
+[`apply_thresholds()`](https://ljwharbers.github.io/lasco/reference/apply_thresholds.md)
 matches them on the rows' `sd_class`.

@@ -1,17 +1,17 @@
 # The extent of per-cell chromosome window gains (normal mode, `gain_rule = "window"`)
 
 An arm-scale gain also passes the window rule
-([`resolve_window_gain()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_window_gain.md))
+([`resolve_window_gain()`](https://ljwharbers.github.io/lasco/reference/resolve_window_gain.md))
 on its chromosome row, and the event is then reported as the whole
 chromosome. This step of
-[`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+[`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
 with `gain_rule = "window"` (after
-[`resolve_window_gain()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_window_gain.md)
+[`resolve_window_gain()`](https://ljwharbers.github.io/lasco/reference/resolve_window_gain.md)
 and, with `loh_label = "z"`, after
-[`resolve_loh_label()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_loh_label.md))
+[`resolve_loh_label()`](https://ljwharbers.github.io/lasco/reference/resolve_loh_label.md))
 reports such a gain at arm level. Per cell-level chromosome row that
 passes the window rule (called, reportable; a second-tier gain of
-[`resolve_window_gain()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_window_gain.md)
+[`resolve_window_gain()`](https://ljwharbers.github.io/lasco/reference/resolve_window_gain.md)
 alike), its two arm rows in `scores`: when exactly one arm passes the
 rule and the other arm's row (eligible, with a z and a bound) does not
 carry a depth gain, the chromosome row is not reportable (it stays
@@ -20,7 +20,7 @@ called; `resolved` gets `"extent <arm>"` appended with `"; "`, e.g.
 The other arm carries a depth gain when its z is above its own bound of
 the depth condition at `q` (`up` of `depth_null_bounds()`, as the window
 rule) or when its called LOH row was labelled gain by its z
-([`resolve_loh_label()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_loh_label.md),
+([`resolve_loh_label()`](https://ljwharbers.github.io/lasco/reference/resolve_loh_label.md),
 `label_z_up` set: complete LOH with raised depth, e.g. both arms of a
 3:0 chromosome). When the other arm carries a depth gain (it fails only
 the allele condition, e.g. few votes), has no usable row (an acrocentric
@@ -48,34 +48,34 @@ window_gain_extent(
 - calls:
 
   cell-level calls table after
-  [`resolve_window_gain()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_window_gain.md)
+  [`resolve_window_gain()`](https://ljwharbers.github.io/lasco/reference/resolve_window_gain.md)
   (and
-  [`resolve_loh_label()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_loh_label.md))
+  [`resolve_loh_label()`](https://ljwharbers.github.io/lasco/reference/resolve_loh_label.md))
 
 - scores:
 
   scored rows as for
-  [`resolve_window_gain()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_window_gain.md);
+  [`resolve_window_gain()`](https://ljwharbers.github.io/lasco/reference/resolve_window_gain.md);
   their `window_gain` column (the rule's verdict, set by
-  [`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md))
+  [`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md))
   when present, else the rule is evaluated on them
 
 - q, w:
 
   the window rule's null quantile and windowed LLR threshold
-  ([`resolve_window_gain()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_window_gain.md))
+  ([`resolve_window_gain()`](https://ljwharbers.github.io/lasco/reference/resolve_window_gain.md))
 
 - tpar:
 
   Student-t fits per class x stratum
-  ([`fit_depth_null()`](https://ljwharbers.github.io/scphasedcn/reference/fit_depth_null.md),
+  ([`fit_depth_null()`](https://ljwharbers.github.io/lasco/reference/fit_depth_null.md),
   completed as in
-  [`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md));
+  [`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md));
   NULL = N(0, 1)
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
   (`shifts`, `sd_floor`)
 
 - regions:
@@ -86,7 +86,7 @@ window_gain_extent(
 - w2:
 
   the second-tier threshold of
-  [`resolve_window_gain()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_window_gain.md)
+  [`resolve_window_gain()`](https://ljwharbers.github.io/lasco/reference/resolve_window_gain.md)
   (used only when `scores` has no `window_gain` column)
 
 ## Value

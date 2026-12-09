@@ -27,5 +27,5 @@ segment_pieces(segments, regions = NULL, tag = "all")
 ## Value
 
 regions table
-([`check_regions()`](https://ljwharbers.github.io/scphasedcn/reference/check_tables.md))
+([`check_regions()`](https://ljwharbers.github.io/lasco/reference/check_tables.md))
 of the pieces

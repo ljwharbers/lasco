@@ -11,7 +11,7 @@ clone assignment) are not reportable; the state is reported at clone
 level. A called per-cell loss / CN-LOH row that
 `caller_normal(loh_label = "z")` (the default) relabels (e.g. to an
 allele-specific gain,
-[`resolve_loh_label()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_loh_label.md))
+[`resolve_loh_label()`](https://ljwharbers.github.io/lasco/reference/resolve_loh_label.md))
 keeps its reportable flag.
 
 ## Usage
@@ -34,7 +34,7 @@ call_policy(mode = c("normal", "tumour"), sex = NULL, gain_rule = "score")
 
   normal mode: `"score"` (default) or `"window"` (adds the `rule`
   column, see Details): the rule as applied
-  ([`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+  ([`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
   records it in `null_fit$gain_rule`)
 
 ## Value
@@ -53,10 +53,10 @@ Male chrX is depth-only and its pools are reportable. Pass a policy with
 `chrx = TRUE` to override.
 
 Per-cell gains under the window rule (`gain_rule = "window"`: the rule
-[`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+[`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
 applies by default, `gain_rule = "auto"`, when the features carry the
 gain window columns of chromosome-scale phasing;
-[`resolve_window_gain()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_window_gain.md)):
+[`resolve_window_gain()`](https://ljwharbers.github.io/lasco/reference/resolve_window_gain.md)):
 the policy gets a column `rule`, `"window"` on the cell-level gain rows
 of chromosomes, arms, 50 Mb and 20 Mb tiles (`"score"` elsewhere). On
 the rows that rule covers (autosomal, allele channel, with gain window

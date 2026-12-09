@@ -14,7 +14,7 @@ cli_events(s, chrom_sizes = NULL)
 - s:
 
   sample entry from
-  [`cli_sample()`](https://ljwharbers.github.io/scphasedcn/reference/cli_sample.md)
+  [`cli_sample()`](https://ljwharbers.github.io/lasco/reference/cli_sample.md)
 
 - chrom_sizes:
 

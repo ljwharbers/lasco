@@ -5,7 +5,7 @@
 the smoothed PCs, cut at `max_leaves`; leaves smaller than `min_size`
 are merged into the nearest leaf (centroid distance). The leaves
 over-split on purpose;
-[`merge_clones()`](https://ljwharbers.github.io/scphasedcn/reference/merge_clones.md)
+[`merge_clones()`](https://ljwharbers.github.io/lasco/reference/merge_clones.md)
 merges them back with a calibrated test.
 
 ## Usage
@@ -19,7 +19,7 @@ discover_clones(X, n_pc = 20, k = 20, max_leaves = 40, min_size = 20, seed = 1)
 - X:
 
   cells x features matrix
-  ([`clone_feature_matrix()`](https://ljwharbers.github.io/scphasedcn/reference/clone_feature_matrix.md))
+  ([`clone_feature_matrix()`](https://ljwharbers.github.io/lasco/reference/clone_feature_matrix.md))
 
 - n_pc:
 

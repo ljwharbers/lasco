@@ -5,7 +5,7 @@ Arm, chrom and tile regions use their own class. Any other region
 chromosome's bins; `arm` if it contains \>= 60 % of the bins of one arm;
 else the tile size nearest to its length on a log scale. Bins are
 counted under the depth (containment) rule over all bins (see
-[`region_set()`](https://ljwharbers.github.io/scphasedcn/reference/region_set.md)).
+[`region_set()`](https://ljwharbers.github.io/lasco/reference/region_set.md)).
 
 ## Usage
 
@@ -25,12 +25,12 @@ sd_class_of(regions, bins, arms, params = caller_defaults())
 
 - arms:
 
-  [`arm_table()`](https://ljwharbers.github.io/scphasedcn/reference/arm_table.md)
+  [`arm_table()`](https://ljwharbers.github.io/lasco/reference/arm_table.md)
   output
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
   (`tile_sizes`)
 
 ## Value

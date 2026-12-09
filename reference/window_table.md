@@ -17,7 +17,7 @@ window_table(bins, ids)
 - ids:
 
   window ids from
-  [`window_ids()`](https://ljwharbers.github.io/scphasedcn/reference/window_ids.md)
+  [`window_ids()`](https://ljwharbers.github.io/lasco/reference/window_ids.md)
 
 ## Value
 

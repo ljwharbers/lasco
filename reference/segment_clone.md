@@ -1,16 +1,16 @@
 # Segment clone profiles (Viterbi)
 
 Viterbi per clone and chromosome over the states of
-[`fit_clone_states()`](https://ljwharbers.github.io/scphasedcn/reference/fit_clone_states.md)
+[`fit_clone_states()`](https://ljwharbers.github.io/lasco/reference/fit_clone_states.md)
 (stay probability `1 - p_switch`, switches weighted by the grid prior);
 runs shorter than `min_win` windows are absorbed into the adjacent run
 whose state explains them better. With the allele part of the emissions
 (`ll_a`, from
-[`fit_clone_states()`](https://ljwharbers.github.io/scphasedcn/reference/fit_clone_states.md))
+[`fit_clone_states()`](https://ljwharbers.github.io/lasco/reference/fit_clone_states.md))
 a run in an imbalanced state whose allelic log-likelihood ratio vs 1:1
 is not positive is given the best balanced state instead. Clone profiles
 of clones under 50 cells are expected on the 5 Mb tile grid
-([`caller_tumour()`](https://ljwharbers.github.io/scphasedcn/reference/caller_tumour.md)
+([`caller_tumour()`](https://ljwharbers.github.io/lasco/reference/caller_tumour.md)
 does that).
 
 ## Usage
@@ -35,7 +35,7 @@ segment_clone(
 - ll:
 
   a
-  [`fit_clone_states()`](https://ljwharbers.github.io/scphasedcn/reference/fit_clone_states.md)
+  [`fit_clone_states()`](https://ljwharbers.github.io/lasco/reference/fit_clone_states.md)
   result, or a long table clone, chrom, start, end, state, ll (optional
   window, ploidy; then summaries that need the profile are NA)
 
@@ -50,7 +50,7 @@ segment_clone(
 - grid:
 
   state grid (default the fit's grid or
-  [`cn_grid()`](https://ljwharbers.github.io/scphasedcn/reference/cn_grid.md))
+  [`cn_grid()`](https://ljwharbers.github.io/lasco/reference/cn_grid.md))
 
 - min_llr:
 
@@ -60,7 +60,7 @@ segment_clone(
 - min_excess:
 
   with a
-  [`fit_clone_states()`](https://ljwharbers.github.io/scphasedcn/reference/fit_clone_states.md)
+  [`fit_clone_states()`](https://ljwharbers.github.io/lasco/reference/fit_clone_states.md)
   input: an imbalanced run also needs its pooled split-half oriented
   fraction to exceed 0.5 by at least this share of the expected excess
   `a * (f_state - 0.5)` (0 = off)
@@ -68,7 +68,7 @@ segment_clone(
 - bal_frac, min_bal_len:
 
   with a
-  [`fit_clone_states()`](https://ljwharbers.github.io/scphasedcn/reference/fit_clone_states.md)
+  [`fit_clone_states()`](https://ljwharbers.github.io/lasco/reference/fit_clone_states.md)
   input: a balanced run other than the balanced reference (e.g. 2:2 at
   baseline 2; depth only) needs a mean log2 of at least `bal_frac` of
   its expected shift `c * log2(cn / base)` and `min_bal_len` bp, else it
@@ -77,7 +77,7 @@ segment_clone(
 - max_contra:
 
   with a
-  [`fit_clone_states()`](https://ljwharbers.github.io/scphasedcn/reference/fit_clone_states.md)
+  [`fit_clone_states()`](https://ljwharbers.github.io/lasco/reference/fit_clone_states.md)
   input: an imbalanced run whose copy number differs from nb and whose
   mean log2 has the opposite sign of its expected shift by more than
   this takes the best supported copy-neutral imbalanced state (nb
@@ -87,7 +87,7 @@ segment_clone(
 - gain_support:
 
   with a
-  [`fit_clone_states()`](https://ljwharbers.github.io/scphasedcn/reference/fit_clone_states.md)
+  [`fit_clone_states()`](https://ljwharbers.github.io/lasco/reference/fit_clone_states.md)
   input: an imbalanced gain (diploid window, copy number above the
   clone's integer baseline nb) needs a mean log2 of at least this share
   of its expected shift `c * log2(cn / base)`, measured against the
@@ -100,13 +100,13 @@ segment_clone(
   imbalance without the extra copy, typically a clone mixing LOH and
   heterozygous cells). 0 = off (no `depth_ok` column; the behaviour up
   to 0.1.1). Only applies to a
-  [`fit_clone_states()`](https://ljwharbers.github.io/scphasedcn/reference/fit_clone_states.md)
+  [`fit_clone_states()`](https://ljwharbers.github.io/lasco/reference/fit_clone_states.md)
   input.
 
 ## Value
 
 segments table
-([`check_segments()`](https://ljwharbers.github.io/scphasedcn/reference/check_tables.md))
+([`check_segments()`](https://ljwharbers.github.io/lasco/reference/check_tables.md))
 plus `label`, `ploidy` (and `depth_ok` when `gain_support` \> 0)
 
 ## Details

@@ -1,7 +1,7 @@
 # Allelic state distance between clones
 
 Base pairs of the shared pieces
-([`segment_pieces()`](https://ljwharbers.github.io/scphasedcn/reference/segment_pieces.md))
+([`segment_pieces()`](https://ljwharbers.github.io/lasco/reference/segment_pieces.md))
 on which two clones' states differ in their major-haplotype fraction by
 at least `min_df` (e.g. 1:1 vs 2:1, 1:0 vs 2:1) or in total copy number
 by at least `min_dcn`. Depth-only differences of one copy between

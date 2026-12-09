@@ -1,24 +1,24 @@
 # Per-cell per-region features of a sample
 
 Reads an extraction directory, applies the cell QC
-([`cell_qc()`](https://ljwharbers.github.io/scphasedcn/reference/cell_qc.md);
+([`cell_qc()`](https://ljwharbers.github.io/lasco/reference/cell_qc.md);
 with a `qc_pass` column of `cell_meta` a cell must also have `qc_pass`
 TRUE; `cells` restricts the run to a set of cells instead, without QC),
 annotates arms, filters bins (default:
-[`bin_filter()`](https://ljwharbers.github.io/scphasedcn/reference/bin_filter.md)
+[`bin_filter()`](https://ljwharbers.github.io/lasco/reference/bin_filter.md)
 on the kept cells, chr1-22 and chrX; with `params$haploid_model` and a
 male sample also the chrY bins that pass the filter), normalises depth
-([`normalise_depth()`](https://ljwharbers.github.io/scphasedcn/reference/normalise_depth.md):
+([`normalise_depth()`](https://ljwharbers.github.io/lasco/reference/normalise_depth.md):
 `celltype` for normal tissue, `model` for tumours), builds the regions
-([`region_set()`](https://ljwharbers.github.io/scphasedcn/reference/region_set.md)),
+([`region_set()`](https://ljwharbers.github.io/lasco/reference/region_set.md)),
 the depth features
-([`depth_features()`](https://ljwharbers.github.io/scphasedcn/reference/depth_features.md)),
+([`depth_features()`](https://ljwharbers.github.io/lasco/reference/depth_features.md)),
 the molecule votes
-([`read_votes()`](https://ljwharbers.github.io/scphasedcn/reference/read_votes.md))
+([`read_votes()`](https://ljwharbers.github.io/lasco/reference/read_votes.md))
 and the oriented allele features
-([`allelic_features()`](https://ljwharbers.github.io/scphasedcn/reference/allelic_features.md)),
+([`allelic_features()`](https://ljwharbers.github.io/lasco/reference/allelic_features.md)),
 and joins them into the long features table
-([`vignette("scphasedcn-outputs", package = "scphasedcn")`](https://ljwharbers.github.io/scphasedcn/articles/scphasedcn-outputs.md)).
+([`vignette("lasco-outputs", package = "lasco")`](https://ljwharbers.github.io/lasco/articles/lasco-outputs.md)).
 
 ## Usage
 
@@ -54,7 +54,7 @@ cell_features(
 
   extraction directory (bins file `bins_<tag>.h5ad`, by default
   `bins_100kb.h5ad`:
-  [`bins_file()`](https://ljwharbers.github.io/scphasedcn/reference/bins_file.md);
+  [`bins_file()`](https://ljwharbers.github.io/lasco/reference/bins_file.md);
   fragments.tsv.gz + .tbi, cells_qc.tsv)
 
 - cells:
@@ -68,15 +68,15 @@ cell_features(
   NA cell_type = no type-matched reference; NA or missing `stratum` /
   `n_frag` keep the QC values). With `cells` NULL only cells of
   `cell_meta` are used, and with a `qc_pass` column (e.g.
-  [`make_cell_meta()`](https://ljwharbers.github.io/scphasedcn/reference/make_cell_meta.md))
+  [`make_cell_meta()`](https://ljwharbers.github.io/lasco/reference/make_cell_meta.md))
   only those with `qc_pass` TRUE that also pass
-  [`cell_qc()`](https://ljwharbers.github.io/scphasedcn/reference/cell_qc.md)
+  [`cell_qc()`](https://ljwharbers.github.io/lasco/reference/cell_qc.md)
   with the `qc` arguments
 
 - method:
 
   depth normalisation, "celltype" or "model" (any
-  [`normalise_depth()`](https://ljwharbers.github.io/scphasedcn/reference/normalise_depth.md)
+  [`normalise_depth()`](https://ljwharbers.github.io/lasco/reference/normalise_depth.md)
   method is accepted)
 
 - ref_cells:
@@ -100,9 +100,9 @@ cell_features(
 - centromeres:
 
   centromere table or path (Battenberg layout, see
-  [`arm_table()`](https://ljwharbers.github.io/scphasedcn/reference/arm_table.md);
+  [`arm_table()`](https://ljwharbers.github.io/lasco/reference/arm_table.md);
   NULL: the hg38 table shipped with the package,
-  [`hg38_centromeres()`](https://ljwharbers.github.io/scphasedcn/reference/hg38_centromeres.md))
+  [`hg38_centromeres()`](https://ljwharbers.github.io/lasco/reference/hg38_centromeres.md))
 
 - classes:
 
@@ -111,7 +111,7 @@ cell_features(
 - events:
 
   named events (see
-  [`region_set()`](https://ljwharbers.github.io/scphasedcn/reference/region_set.md))
+  [`region_set()`](https://ljwharbers.github.io/lasco/reference/region_set.md))
 
 - null_exclude:
 
@@ -121,10 +121,10 @@ cell_features(
 
   "auto", "chromosome", "block" (= "loo"), "loo" or "mirrored". `auto` =
   `chromosome` when
-  [`detect_phasing()`](https://ljwharbers.github.io/scphasedcn/reference/detect_phasing.md)
+  [`detect_phasing()`](https://ljwharbers.github.io/lasco/reference/detect_phasing.md)
   finds chromosome-wide phase sets, else `loo`. Chromosome-wide phasing
-  is recommended for normal tissue (`scphasedcn hybrid-phase`;
-  [`vignette("scphasedcn-inputs")`](https://ljwharbers.github.io/scphasedcn/articles/scphasedcn-inputs.md)
+  is recommended for normal tissue (`lasco hybrid-phase`;
+  [`vignette("lasco-inputs")`](https://ljwharbers.github.io/lasco/articles/lasco-inputs.md)
   for its limits): `loo` orients each block by the other cells, cannot
   show allelic events carried by few cells and aligns allelic bias
   shared by all cells
@@ -140,7 +140,7 @@ cell_features(
   molecule gap (bp; default `params$mol_gap`, 2000);
   `params$mol_split_ps` and `params$votes_clean` set the molecule split
   by phase set and the blacklist filter of the votes
-  ([`read_votes()`](https://ljwharbers.github.io/scphasedcn/reference/read_votes.md))
+  ([`read_votes()`](https://ljwharbers.github.io/lasco/reference/read_votes.md))
 
 - keep_votes:
 
@@ -153,12 +153,12 @@ cell_features(
 - qc:
 
   named list of
-  [`cell_qc()`](https://ljwharbers.github.io/scphasedcn/reference/cell_qc.md)
+  [`cell_qc()`](https://ljwharbers.github.io/lasco/reference/cell_qc.md)
   arguments
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md);
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md);
   a partial list is completed with the defaults (keys it lacks take
   their default)
 
@@ -169,17 +169,17 @@ cell_features(
 - exclude_atoms:
 
   NULL or atom ids whose votes are left out of the allele features (see
-  [`allelic_features()`](https://ljwharbers.github.io/scphasedcn/reference/allelic_features.md))
+  [`allelic_features()`](https://ljwharbers.github.io/lasco/reference/allelic_features.md))
 
 ## Value
 
 `scn_features` list: `long` (features, keyed by cell and region),
 `regions`, `cells` (row order = the votes' cell index), `votes`,
 `atoms`, `win`
-([`window_matrices()`](https://ljwharbers.github.io/scphasedcn/reference/window_matrices.md)),
+([`window_matrices()`](https://ljwharbers.github.io/lasco/reference/window_matrices.md)),
 `params`, `notes`, `use`, `phasing` (`detected`, `orientation`),
 `phasing_chrom` (the per-chromosome regimes,
-[`phasing_by_chrom()`](https://ljwharbers.github.io/scphasedcn/reference/phasing_by_chrom.md);
+[`phasing_by_chrom()`](https://ljwharbers.github.io/lasco/reference/phasing_by_chrom.md);
 the notes name chromosomes whose regime differs from `detected`),
 `win_allelic` (the windowed allele term, when computed: `rho`, `f_grid`,
 `windows`, `note`, and `f_gain` with `params$win_f_gain` (by default
@@ -190,7 +190,7 @@ the notes name chromosomes whose regime differs from `detected`),
 
 One-copy model (`params$haploid_model = TRUE`, male, normalisation `loo`
 or `celltype`): the chrY bins of `use` (default: those passing
-[`bin_filter()`](https://ljwharbers.github.io/scphasedcn/reference/bin_filter.md);
+[`bin_filter()`](https://ljwharbers.github.io/lasco/reference/bin_filter.md);
 the ENCODE blacklist removes the chrY centromere and Yq12
 heterochromatin / PAR2, and reads in PAR1 / ampliconic sequence map with
 MAPQ \< 30 and fail the coverage filter) are normalised after the other

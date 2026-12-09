@@ -1,19 +1,19 @@
 # Single-cell depth and B-allele fraction tracks
 
 Builds, for a set of cells, the data behind
-[`plot_cell_tracks()`](https://ljwharbers.github.io/scphasedcn/reference/plot_cell_tracks.md):
+[`plot_cell_tracks()`](https://ljwharbers.github.io/lasco/reference/plot_cell_tracks.md):
 
 - `depth`: per cell and window the log2 ratio
   `log2((x + 0.5) / (e + 0.5))` of the features' 1 Mb windows and of
   `agg` windows. As in
-  [`clone_profiles()`](https://ljwharbers.github.io/scphasedcn/reference/clone_profiles.md),
+  [`clone_profiles()`](https://ljwharbers.github.io/lasco/reference/clone_profiles.md),
   relative to the reference pool when it has at least `min_ref` cells
   and centred on the cell's autosomal median, so the track is on the
   scale of the clone segments. The copy-number baseline (`base`, the
   copy number at log2 0) follows the caller's expected depth. Tumour
   mode: the chromosome's ploidy with a reference pool, else 2 whatever
   the features' depth method (as
-  [`caller_tumour()`](https://ljwharbers.github.io/scphasedcn/reference/caller_tumour.md)
+  [`caller_tumour()`](https://ljwharbers.github.io/lasco/reference/caller_tumour.md)
   scores the cells: without a pool a male chrX sits at log2 -1). Normal
   mode: the chromosome's ploidy when the depth is relative to other
   cells of the sample (a reference pool, or the features' `celltype` /
@@ -26,7 +26,7 @@ Builds, for a set of cells, the data behind
 - `baf`: per cell and `agg` window the oriented haplotype-A fraction
   `nA / (nA + nB)` of the cell's molecule votes. Phase blocks are
   oriented with
-  [`orient_blocks()`](https://ljwharbers.github.io/scphasedcn/reference/orient_blocks.md)
+  [`orient_blocks()`](https://ljwharbers.github.io/lasco/reference/orient_blocks.md)
   (ties dropped) by a leave-one-out pseudobulk: of the cell's clone
   (`orient = "clone"`, the confirmation's orientation) or of all cells
   (`"pseudobulk"`); `"none"` keeps the phased haplotypes as they are
@@ -36,7 +36,7 @@ Builds, for a set of cells, the data behind
   the one the tumour-mode run applied, `feature_info$phase_span` of the
   result, on the chromosomes it capped) the phase sets of the votes are
   first cut into chunks of that length
-  ([`cap_phase_span()`](https://ljwharbers.github.io/scphasedcn/reference/cap_phase_span.md))
+  ([`cap_phase_span()`](https://ljwharbers.github.io/lasco/reference/cap_phase_span.md))
   for the `clone` / `pseudobulk` orientation, as the caller oriented
   them; `"none"` is not affected.
 
@@ -50,7 +50,7 @@ Builds, for a set of cells, the data behind
   loss 1:0, cnloh 2:0, gain 2:1, gain_as 3:0, amp 3:1, del 0:0; on a
   haploid chromosome loss 0:0, gain 2:0, amp 3:0; a gain event with
   `config` 3:0,
-  [`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+  [`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
   with `loh_label = "z"` or the window gain rule, as gain_as; other gain
   configurations, e.g. 2:1, 3:1 or 4:1 of a window gain, as an ordinary
   gain) on a neutral baseline; events without coordinates take those of
@@ -86,15 +86,15 @@ cell_tracks(
 - features:
 
   features object
-  ([`cell_features()`](https://ljwharbers.github.io/scphasedcn/reference/cell_features.md))
+  ([`cell_features()`](https://ljwharbers.github.io/lasco/reference/cell_features.md))
   with `win`, `votes` and `atoms`
 
 - result:
 
   caller result
-  ([`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md)
+  ([`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
   or
-  [`read_scphasedcn()`](https://ljwharbers.github.io/scphasedcn/reference/read_scphasedcn.md))
+  [`read_lasco()`](https://ljwharbers.github.io/lasco/reference/read_lasco.md))
 
 - cells:
 

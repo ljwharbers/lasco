@@ -18,7 +18,7 @@ orient_blocks(votes, regions, atoms, groups = NULL, loo = TRUE)
 - votes:
 
   votes table
-  ([`read_votes()`](https://ljwharbers.github.io/scphasedcn/reference/read_votes.md))
+  ([`read_votes()`](https://ljwharbers.github.io/lasco/reference/read_votes.md))
 
 - regions:
 

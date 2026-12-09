@@ -14,7 +14,7 @@ write_sim_dataset(sim, dir)
 - sim:
 
   result of
-  [`simulate_scn()`](https://ljwharbers.github.io/scphasedcn/reference/simulate_scn.md)
+  [`simulate_scn()`](https://ljwharbers.github.io/lasco/reference/simulate_scn.md)
 
 - dir:
 

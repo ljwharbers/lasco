@@ -58,12 +58,12 @@ merge_clones(
 - leaves:
 
   named leaf labels (names = cells), from
-  [`discover_clones()`](https://ljwharbers.github.io/scphasedcn/reference/discover_clones.md)
+  [`discover_clones()`](https://ljwharbers.github.io/lasco/reference/discover_clones.md)
 
 - tree:
 
   the
-  [`discover_clones()`](https://ljwharbers.github.io/scphasedcn/reference/discover_clones.md)
+  [`discover_clones()`](https://ljwharbers.github.io/lasco/reference/discover_clones.md)
   result (its `smooth` coordinates are used) or a cells x dims matrix
 
 - q:
@@ -97,7 +97,7 @@ merge_clones(
 - cdata:
 
   optional pre-computed
-  [`contrast_data()`](https://ljwharbers.github.io/scphasedcn/reference/contrast_data.md)
+  [`contrast_data()`](https://ljwharbers.github.io/lasco/reference/contrast_data.md)
 
 - depth_delta:
 
@@ -123,7 +123,7 @@ merge_clones(
   count, grows with the cell's depth in an imbalanced region),
   `"fraction"` (coverage-free oriented fraction) or `"centred"`
   (standardised count about the compared cells' pooled fraction); see
-  [`clone_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/clone_defaults.md)
+  [`clone_defaults()`](https://ljwharbers.github.io/lasco/reference/clone_defaults.md)
   `test_allele`
 
 - drift_test:
@@ -133,7 +133,7 @@ merge_clones(
   cells are multimodal on a region where the pair differs, and the two
   clones lie on different sides of the antimode), or (`"modes_event"`)
   the events of one clone be absent from the other; see
-  [`clone_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/clone_defaults.md)
+  [`clone_defaults()`](https://ljwharbers.github.io/lasco/reference/clone_defaults.md)
   `drift_test`
 
 ## Value

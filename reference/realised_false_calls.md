@@ -18,7 +18,7 @@ realised_false_calls(
 - d:
 
   rows with `call_<score>` columns
-  ([`apply_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/apply_thresholds.md))
+  ([`apply_thresholds()`](https://ljwharbers.github.io/lasco/reference/apply_thresholds.md))
   and a null definition
 
 - scores:

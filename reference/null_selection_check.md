@@ -2,7 +2,7 @@
 
 The null cells of normal mode are selected for having no chromosome /
 arm call
-([`select_null_cells()`](https://ljwharbers.github.io/scphasedcn/reference/select_null_cells.md)),
+([`select_null_cells()`](https://ljwharbers.github.io/lasco/reference/select_null_cells.md)),
 the thresholds are trained on their rows and the budget is verified on
 the same rows by fold cross-validation, so a selection that truncates
 the null tail (a too thin parametric null, cells with a noisier than
@@ -10,7 +10,7 @@ modelled genome) goes unseen. This check splits the autosomes into two
 halves (odd / even chromosome number), selects the null cells on the
 rows of one half only, trains the per-cell thresholds as usual on those
 rows
-([`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+([`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
 with the selected cells as null cells and the half as `null_chroms`:
 depth t null, rho, fold-cross-validated budget thresholds, the run's
 `calib` options), and counts the exceedances (`s_comb` above its
@@ -40,11 +40,11 @@ null_selection_check(
 - feat:
 
   features long table (as for
-  [`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md))
+  [`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md))
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md);
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md);
   a partial list is completed with the defaults
 
 - multiplets:
@@ -54,7 +54,7 @@ null_selection_check(
 - regions:
 
   regions table (default
-  [`regions_from_features()`](https://ljwharbers.github.io/scphasedcn/reference/regions_from_features.md))
+  [`regions_from_features()`](https://ljwharbers.github.io/lasco/reference/regions_from_features.md))
 
 - depth_model:
 
@@ -63,7 +63,7 @@ null_selection_check(
 - select_args:
 
   extra arguments for
-  [`select_null_cells()`](https://ljwharbers.github.io/scphasedcn/reference/select_null_cells.md)
+  [`select_null_cells()`](https://ljwharbers.github.io/lasco/reference/select_null_cells.md)
   (its `chroms` is set per half; without `states` the run's state set)
 
 - null_chroms:
@@ -74,7 +74,7 @@ null_selection_check(
 - false_calls:
 
   optional
-  [`null_false_calls()`](https://ljwharbers.github.io/scphasedcn/reference/null_false_calls.md)
+  [`null_false_calls()`](https://ljwharbers.github.io/lasco/reference/null_false_calls.md)
   `rates` of the run, added as `cv_per_1000` (the run's in-sample
   cross-validated rate on all null rows)
 
@@ -85,7 +85,7 @@ null_selection_check(
 - phasing:
 
   the features' phasing record (`features$phasing`;
-  [`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md)
+  [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
   passes it) or NULL; used by `params$states_normal = "auto"` only
 
 ## Value
@@ -116,12 +116,12 @@ spread (e.g. chromosomes of very different size) also shows up.
 Confidence intervals are exact binomial (Clopper-Pearson) over rows;
 rows of one cell overlap (a chromosome and its arms), so they are
 somewhat too narrow. Costs about one more
-[`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+[`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
 scoring pass (two half passes without pools). With `calib_rho = "chrom"`
 the measured half has no null rows and takes the global rho. The
 selection and the scoring of both halves use the run's normal-mode state
 set (`params$states_normal`,
-[`normal_state_set()`](https://ljwharbers.github.io/scphasedcn/reference/normal_state_set.md)
+[`normal_state_set()`](https://ljwharbers.github.io/lasco/reference/normal_state_set.md)
 with `phasing`), as
-[`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+[`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
 does.

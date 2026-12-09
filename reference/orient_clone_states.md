@@ -34,7 +34,7 @@ orient_clone_states(
 
 - pieces:
 
-  [`medicc2_pieces()`](https://ljwharbers.github.io/scphasedcn/reference/medicc2_pieces.md)
+  [`medicc2_pieces()`](https://ljwharbers.github.io/lasco/reference/medicc2_pieces.md)
   output
 
 - features:

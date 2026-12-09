@@ -46,7 +46,7 @@ normalise_depth(
 - use:
 
   logical bin filter (default
-  [`bin_filter()`](https://ljwharbers.github.io/scphasedcn/reference/bin_filter.md)
+  [`bin_filter()`](https://ljwharbers.github.io/lasco/reference/bin_filter.md)
   on bins and counts)
 
 - cell_type:
@@ -78,7 +78,7 @@ normalise_depth(
   across the groups (weighted local-linear loess, span 0.75) and
   evaluated at each bin's GC; unbiased at every depth. Bins without GC
   keep the shared model; a cell without fragments gets no trend.
-  ([`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+  ([`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
   `gc_method`)
 
 - ...:

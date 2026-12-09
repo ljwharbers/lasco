@@ -41,12 +41,12 @@ fit_clone_states(
 - profile:
 
   output of
-  [`clone_profiles()`](https://ljwharbers.github.io/scphasedcn/reference/clone_profiles.md)
+  [`clone_profiles()`](https://ljwharbers.github.io/lasco/reference/clone_profiles.md)
 
 - grid:
 
   state grid
-  ([`cn_grid()`](https://ljwharbers.github.io/scphasedcn/reference/cn_grid.md))
+  ([`cn_grid()`](https://ljwharbers.github.io/lasco/reference/cn_grid.md))
 
 - contrast:
 
@@ -79,7 +79,7 @@ fit_clone_states(
 - p_switch, min_win:
 
   segmentation parameters of the refinement (as
-  [`segment_clone()`](https://ljwharbers.github.io/scphasedcn/reference/segment_clone.md))
+  [`segment_clone()`](https://ljwharbers.github.io/lasco/reference/segment_clone.md))
 
 - baseline:
 
@@ -93,7 +93,7 @@ fit_clone_states(
 - lam:
 
   prior fall-off per copy away from the baseline
-  ([`cn_grid()`](https://ljwharbers.github.io/scphasedcn/reference/cn_grid.md))
+  ([`cn_grid()`](https://ljwharbers.github.io/lasco/reference/cn_grid.md))
   of the baseline grids
 
 - min_df:

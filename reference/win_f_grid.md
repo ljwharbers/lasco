@@ -1,7 +1,7 @@
 # Haplotype fractions of the windowed allele term
 
 The fractions at which
-[`window_allelic_features()`](https://ljwharbers.github.io/scphasedcn/reference/window_allelic_features.md)
+[`window_allelic_features()`](https://ljwharbers.github.io/lasco/reference/window_allelic_features.md)
 evaluates its windowed LLR: `1 - eps` (the loss / CN-LOH rows of the
 normal state set, always included, so that the scorer finds their column
 whatever `eps`) and `params$win_f` (default 0.98). Only near-complete
@@ -22,7 +22,7 @@ win_f_grid(params = caller_defaults())
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
   (`win_f`, `eps`)
 
 ## Value

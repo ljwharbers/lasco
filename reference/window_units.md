@@ -17,7 +17,7 @@ window_units(votes, atoms, regions, size = 1e+06)
 - votes:
 
   votes table
-  ([`read_votes()`](https://ljwharbers.github.io/scphasedcn/reference/read_votes.md))
+  ([`read_votes()`](https://ljwharbers.github.io/lasco/reference/read_votes.md))
 
 - atoms:
 

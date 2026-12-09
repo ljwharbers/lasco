@@ -1,7 +1,7 @@
 # Clone discovery within a trunk
 
 Second level of the hierarchical discovery of
-[`caller_tumour()`](https://ljwharbers.github.io/scphasedcn/reference/caller_tumour.md).
+[`caller_tumour()`](https://ljwharbers.github.io/lasco/reference/caller_tumour.md).
 The phase blocks are oriented by the pseudobulk of the trunk's cells
 only (leave-one-out, discovery half of the votes): a subclonal event
 carried by 5-25 % of a trunk is oriented correctly in most blocks, while
@@ -14,15 +14,15 @@ the regions, depth is used only where the allele channel shows a
 clone-level event (a loss vs a gain of the same haplotype differ only in
 depth there). With `opts$disc_allele = "fraction"` the allelic features
 are the coverage-free oriented fractions of
-[`clone_feature_matrix()`](https://ljwharbers.github.io/scphasedcn/reference/clone_feature_matrix.md)
+[`clone_feature_matrix()`](https://ljwharbers.github.io/lasco/reference/clone_feature_matrix.md)
 (regions still selected on z); `opts$test_allele` and `opts$drift_test`
 set the merge tests
-([`merge_clones()`](https://ljwharbers.github.io/scphasedcn/reference/merge_clones.md)).
+([`merge_clones()`](https://ljwharbers.github.io/lasco/reference/merge_clones.md)).
 Discovery
-([`discover_clones()`](https://ljwharbers.github.io/scphasedcn/reference/discover_clones.md))
+([`discover_clones()`](https://ljwharbers.github.io/lasco/reference/discover_clones.md))
 runs on the trunk's deeper cells (`n_frag` \>= the `deep_q` quantile, at
 least `4 * min_size` cells), whose per-cell profiles separate subclones;
-[`merge_clones()`](https://ljwharbers.github.io/scphasedcn/reference/merge_clones.md)
+[`merge_clones()`](https://ljwharbers.github.io/lasco/reference/merge_clones.md)
 then tests every pair of leaves (`n_nb = Inf`) on the test halves
 (`cdata`). Shallow cells are left to the likelihood assignment.
 
@@ -54,7 +54,7 @@ discover_within(
 - votes_disc:
 
   discovery half of the votes
-  ([`split_votes()`](https://ljwharbers.github.io/scphasedcn/reference/split_votes.md))
+  ([`split_votes()`](https://ljwharbers.github.io/lasco/reference/split_votes.md))
 
 - feat_disc:
 
@@ -62,7 +62,7 @@ discover_within(
 
 - cdata:
 
-  [`contrast_data()`](https://ljwharbers.github.io/scphasedcn/reference/contrast_data.md)
+  [`contrast_data()`](https://ljwharbers.github.io/lasco/reference/contrast_data.md)
   of the test halves (all cells)
 
 - n_frag:
@@ -71,7 +71,7 @@ discover_within(
 
 - opts:
 
-  [`clone_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/clone_defaults.md)
+  [`clone_defaults()`](https://ljwharbers.github.io/lasco/reference/clone_defaults.md)
 
 - seed:
 

@@ -39,7 +39,7 @@ cell_piece_candidates(
   `uniform`, `clone_freq` or `neutral` (`p_neutral` on the neutral
   state, the rest split evenly over the other candidates: the clone
   model's state prior,
-  [`cn_grid()`](https://ljwharbers.github.io/scphasedcn/reference/cn_grid.md),
+  [`cn_grid()`](https://ljwharbers.github.io/lasco/reference/cn_grid.md),
   also gives the neutral state 0.5)
 
 - pseudo:

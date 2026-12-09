@@ -8,7 +8,7 @@ chromosome whose values are identical in every sample are merged (after
 the cap; on cn_a / cn_b, or on cn for the total table), so every sample
 has the same segments, as MEDICC2 requires; pieces separated by a gap
 (e.g. a range dropped by
-[`medicc2_pieces()`](https://ljwharbers.github.io/scphasedcn/reference/medicc2_pieces.md))
+[`medicc2_pieces()`](https://ljwharbers.github.io/lasco/reference/medicc2_pieces.md))
 are never merged, so no segment spans a range without states. The normal
 clone `normal` is a sample (MEDICC2 `--normal-name N0`); when absent it
 is added as 1:1 on diploid and 1:0 on haploid pieces (male chrX), so it
@@ -30,7 +30,7 @@ medicc2_table(
 
 - x:
 
-  [`orient_clone_states()`](https://ljwharbers.github.io/scphasedcn/reference/orient_clone_states.md)
+  [`orient_clone_states()`](https://ljwharbers.github.io/lasco/reference/orient_clone_states.md)
   result, or a long table with `clone, chrom, start, end, cn_a, cn_b` (+
   `ploidy`)
 

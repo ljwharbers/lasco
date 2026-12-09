@@ -14,7 +14,7 @@ best row (two-sided), its depth LLR the row's log2 shift.
   `f_att_normal`), always together with `1 - eps`, the fraction of the
   `normal` rows (so the set contains the `normal` loss / cnloh rows, and
   the windowed allele term of
-  [`score_cells()`](https://ljwharbers.github.io/scphasedcn/reference/score_cells.md)
+  [`score_cells()`](https://ljwharbers.github.io/lasco/reference/score_cells.md)
   always finds its row). Loss and cnloh keep one shared row set, so
   their allelic class stays `loss_or_cnloh`.
 
@@ -41,7 +41,7 @@ caller_states(
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
 
 - ploidy:
 
@@ -60,5 +60,5 @@ fraction); the first row is `neutral`
 loss 0:0 (a complete loss, `params$haploid_shifts["loss"]`), gain 2:0
 (`params$haploid_shifts["gain"]`); `f` is NA (no allele test: one-copy
 regions are depth-only) and purely allelic states (CN-LOH) have no row.
-[`score_cells()`](https://ljwharbers.github.io/scphasedcn/reference/score_cells.md)
+[`score_cells()`](https://ljwharbers.github.io/lasco/reference/score_cells.md)
 uses its shifts on the rows with `ploidy` 1.

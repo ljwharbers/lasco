@@ -41,11 +41,11 @@ select_null_cells(
 - states:
 
   state set
-  ([`caller_states()`](https://ljwharbers.github.io/scphasedcn/reference/caller_states.md))
+  ([`caller_states()`](https://ljwharbers.github.io/lasco/reference/caller_states.md))
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md);
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md);
   a partial list is completed with the defaults
 
 - n_iter:
@@ -96,17 +96,17 @@ threshold), win_guard, null), tpar, rho, thresholds)
 
 Thresholds (`threshold`): "parametric" (default) re-draws the null rows
 under the fitted model (t depth, beta-binomial alleles with
-[`robust_rho()`](https://ljwharbers.github.io/scphasedcn/reference/robust_rho.md))
+[`robust_rho()`](https://ljwharbers.github.io/lasco/reference/robust_rho.md))
 and takes the quantile of the simulated scores; it is not inflated by
 the events it is meant to find (an empirical 99.9 % quantile of a set in
 which more than 0.1 % of the rows carry events sits inside the events).
 "empirical" uses fold-cross-validated quantiles of the current null rows
-([`budget_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/budget_thresholds.md)),
+([`budget_thresholds()`](https://ljwharbers.github.io/lasco/reference/budget_thresholds.md)),
 which is only safe when the starting set is nearly clean. The default
 `q` (1e-4 tail per row) keeps the selection from discarding null cells
 for their expected 1 / 1,000 false calls (~6 % of cells at 63
 chromosome + arm rows); the calling thresholds of
-[`caller_normal()`](https://ljwharbers.github.io/scphasedcn/reference/caller_normal.md)
+[`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
 are empirical at `null_q` on the selected set.
 
 Only rows on `chroms` (default the autosomes) are scored: chrX in
@@ -116,7 +116,7 @@ autosomes are a clean null.
 
 Guard (cells never in the set, whatever their calls): with window
 columns in `feat_long`
-([`window_allelic_features()`](https://ljwharbers.github.io/scphasedcn/reference/window_allelic_features.md))
+([`window_allelic_features()`](https://ljwharbers.github.io/lasco/reference/window_allelic_features.md))
 and `params$null_win_guard` (default TRUE), cells with a scored row
 (`classes`, i.e. chromosome and arm rows on `chroms`) whose largest
 windowed allele LLR over the fraction grid exceeds
@@ -133,7 +133,7 @@ thresholds simulate. A class x stratum left without null rows in an
 iteration (every cell of a stratum dropped) is thresholded with its
 class over strata (parametric: the class's simulated rows; empirical:
 the class fallback of
-[`budget_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/budget_thresholds.md));
+[`budget_thresholds()`](https://ljwharbers.github.io/lasco/reference/budget_thresholds.md));
 a cell with an eligible row that still has no threshold is not assessed
 (`n_calls` NA) and is never a null cell. Rows of classes without any
 null row (named events in `classes`) are ignored.

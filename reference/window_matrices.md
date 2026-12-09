@@ -1,7 +1,7 @@
 # Window count matrices for clone pseudobulks
 
 Observed and expected fragments summed over the usable bins of
-[`window_ids()`](https://ljwharbers.github.io/scphasedcn/reference/window_ids.md)
+[`window_ids()`](https://ljwharbers.github.io/lasco/reference/window_ids.md)
 windows (default 1 Mb).
 
 ## Usage
@@ -19,7 +19,7 @@ window_matrices(scn, norm, size = 1e+06)
 - norm:
 
   `scn_norm`
-  ([`normalise_depth()`](https://ljwharbers.github.io/scphasedcn/reference/normalise_depth.md))
+  ([`normalise_depth()`](https://ljwharbers.github.io/lasco/reference/normalise_depth.md))
 
 - size:
 

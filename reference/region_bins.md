@@ -17,7 +17,7 @@ region_bins(bins, regions)
 - regions:
 
   data.table from
-  [`parse_region()`](https://ljwharbers.github.io/scphasedcn/reference/parse_region.md)
+  [`parse_region()`](https://ljwharbers.github.io/lasco/reference/parse_region.md)
   (NA end = to chromosome end)
 
 ## Value

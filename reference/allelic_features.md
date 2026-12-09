@@ -3,12 +3,12 @@
 Votes summed per cell and region (molecule start inside the region)
 after orienting the phase blocks: `chromosome` = plain sums
 (chromosome-wide anchored phase; `orient = "anchored"`); `loo` =
-[`orient_blocks()`](https://ljwharbers.github.io/scphasedcn/reference/orient_blocks.md)
+[`orient_blocks()`](https://ljwharbers.github.io/lasco/reference/orient_blocks.md)
 (`orient = "pseudobulk"` without groups, `"clone"` with groups);
 `mirrored` = block orientation marginalised ( `f` = the grid MLE
 `f_mirror`, `nA` / `nB` = the block-wise majority / minority votes;
 `orient = "none"`); `auto` = `chromosome` when
-[`detect_phasing()`](https://ljwharbers.github.io/scphasedcn/reference/detect_phasing.md)
+[`detect_phasing()`](https://ljwharbers.github.io/lasco/reference/detect_phasing.md)
 finds chromosome-wide phase sets, else `loo`. Regions with
 `allelic_ok = FALSE` are skipped.
 
@@ -48,7 +48,7 @@ allelic_features(
 - groups:
 
   NULL or one group label per cell (see
-  [`orient_blocks()`](https://ljwharbers.github.io/scphasedcn/reference/orient_blocks.md))
+  [`orient_blocks()`](https://ljwharbers.github.io/lasco/reference/orient_blocks.md))
 
 - rho:
 
@@ -57,14 +57,14 @@ allelic_features(
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
   (`eps`, `seed`)
 
 - exclude_atoms:
 
   NULL or atom ids whose votes are dropped before the region sums (an
   allelic mask of overdispersed tiles,
-  [`allelic_noisy_tiles()`](https://ljwharbers.github.io/scphasedcn/reference/allelic_noisy_tiles.md));
+  [`allelic_noisy_tiles()`](https://ljwharbers.github.io/lasco/reference/allelic_noisy_tiles.md));
   orientation and block logic are otherwise unchanged
 
 ## Value

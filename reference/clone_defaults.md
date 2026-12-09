@@ -4,8 +4,8 @@ Discovery: `classes`, `depth_delta`, `cap`, `min_n`, `disc_allele`,
 `test_allele`, `n_pc`, `k`, `max_leaves`, `min_size`, `q`, `n_perm`,
 `drift_test`, `max_cells`, `split_depth` (discovery / test halves of the
 window depth as well as of the votes). Merge / split tests
-([`merge_clones()`](https://ljwharbers.github.io/scphasedcn/reference/merge_clones.md),
-[`discover_within()`](https://ljwharbers.github.io/scphasedcn/reference/discover_within.md),
+([`merge_clones()`](https://ljwharbers.github.io/lasco/reference/merge_clones.md),
+[`discover_within()`](https://ljwharbers.github.io/lasco/reference/discover_within.md),
 the split pass; `perm_decision`): `"quantile"` (default) = the observed
 contrast above the type-7 `q`-quantile of `n_perm` permutations (with
 200 permutations at `q = 0.999` this is "beats about the maximum": ~6
@@ -27,15 +27,15 @@ clone_defaults()
 ## Value
 
 named list (see
-[`caller_tumour()`](https://ljwharbers.github.io/scphasedcn/reference/caller_tumour.md))
+[`caller_tumour()`](https://ljwharbers.github.io/lasco/reference/caller_tumour.md))
 
 ## Details
 
 Allele scale of discovery and tests (coverage-free by default since the
 development version): `disc_allele` = the allelic columns of the
 discovery feature matrices
-([`clone_feature_matrix()`](https://ljwharbers.github.io/scphasedcn/reference/clone_feature_matrix.md),
-[`discover_within()`](https://ljwharbers.github.io/scphasedcn/reference/discover_within.md));
+([`clone_feature_matrix()`](https://ljwharbers.github.io/lasco/reference/clone_feature_matrix.md),
+[`discover_within()`](https://ljwharbers.github.io/lasco/reference/discover_within.md));
 `test_allele` = the per-cell allele values of the merge / split
 contrast. `"z"` (the default up to 0.1.1) = the standardised count
 `(nA - n / 2) / sd(n)`, whose expectation in an imbalanced region grows
@@ -46,7 +46,7 @@ expectation does not depend on the cell's depth (discovery: in units of
 the null SD at the region's median vote count, the same scale as `"z"`
 for a typical cell; a cell below `min_n` votes gets the region's mean
 instead of 0; the regions of
-[`discover_within()`](https://ljwharbers.github.io/scphasedcn/reference/discover_within.md)
+[`discover_within()`](https://ljwharbers.github.io/lasco/reference/discover_within.md)
 are still selected on `"z"`); `test_allele = "centred"` (default) = the
 standardised count about the compared cells' pooled fraction instead of
 1 / 2 (mean 0 at any depth when the two sets share the fraction; weights
@@ -92,25 +92,25 @@ the merged clone, which carries weak events, is then not replaced by the
 normal clone `N0` (no reference pool).
 
 Hierarchy: trunks = average-linkage groups of
-[`clone_allelic_distance()`](https://ljwharbers.github.io/scphasedcn/reference/clone_allelic_distance.md)
+[`clone_allelic_distance()`](https://ljwharbers.github.io/lasco/reference/clone_allelic_distance.md)
 cut at `trunk_dist` (bp x haplotype fraction; e.g. 100 Mb differing by
 0.3); trunk cells = trunk posterior \>= `trunk_post`;
-[`discover_within()`](https://ljwharbers.github.io/scphasedcn/reference/discover_within.md)
+[`discover_within()`](https://ljwharbers.github.io/lasco/reference/discover_within.md)
 with `disp_min`, `imb_min`, `deep_q`, `depth_w`, `max_leaves_trunk`,
 `n_nb_trunk`; final split pass after the EM rounds (`split_pass`):
 `FALSE` (default) or `"disagree"` =
-[`split_disagree()`](https://ljwharbers.github.io/scphasedcn/reference/split_disagree.md)
+[`split_disagree()`](https://ljwharbers.github.io/lasco/reference/split_disagree.md)
 (opt-in: members whose own segment state disagrees with the clone state;
 `split_sep`, `split_max` splits per pass, `split_cand` candidates tested
 per clone, `split_min_len` minimal segment length, `split_min_df`
 major-fraction step of an alternative between amplified states, see
-[`split_alt_states()`](https://ljwharbers.github.io/scphasedcn/reference/split_alt_states.md),
+[`split_alt_states()`](https://ljwharbers.github.io/lasco/reference/split_alt_states.md),
 `split_min_excess` minimal contradiction above its noise floor). Normal
 hypothesis (`normal_hypothesis`): a fixed all-neutral clone `N0`
 replaces every fitted clone without a non-neutral segment \>=
 `normal_min_event` bp in each round. States: `size_small`,
 `small_clone`, `p_switch`, `min_win`, `min_llr`; segment rules of
-[`segment_clone()`](https://ljwharbers.github.io/scphasedcn/reference/segment_clone.md)
+[`segment_clone()`](https://ljwharbers.github.io/lasco/reference/segment_clone.md)
 (all segmentations of the run, including the split pass): `min_excess`
 (pooled allelic excess of imbalanced runs), `max_contra` (gains / losses
 contradicted by depth become copy-neutral), `bal_frac` and `min_bal_len`
@@ -120,7 +120,7 @@ CN-LOH or label "imbalance" with `depth_ok` FALSE; default 0.3, 0 =
 off). Clone baseline (`ploidy`): `"fit"` (default) fits per clone the
 copy number of its median depth (the baseline B: 3 for a near-triploid
 clone) from depth and alleles together
-([`fit_clone_states()`](https://ljwharbers.github.io/scphasedcn/reference/fit_clone_states.md)
+([`fit_clone_states()`](https://ljwharbers.github.io/lasco/reference/fit_clone_states.md)
 `baseline = "fit"`), so the states are absolute copy numbers; a number
 in \[1, 8\] fixes B for every clone; `2` is the diploid baseline of
 0.1.x (a near-triploid or whole-genome-doubled clone is then fitted on a
@@ -146,7 +146,7 @@ clone pairs whose states differ allelically on \>= this many bp),
 members), `em_rounds`, `same_dist` (clones whose states differ on \<
 this many bp within a trunk are merged after each round). `same_post` =
 the membership posterior of
-[`assign_cells()`](https://ljwharbers.github.io/scphasedcn/reference/assign_cells.md)
+[`assign_cells()`](https://ljwharbers.github.io/lasco/reference/assign_cells.md)
 that `min_post` and `member_post` cut: `"clone"` (the default up to
 0.1.1) = the best clone's posterior; `"group"` (default) = summed over
 the clones of the best clone's trunk whose states differ on \<
@@ -186,7 +186,7 @@ cells; one threshold per hypothesis x stratum, hypothesis-wide below
 hypothesis in `null_fit$confirm_null`; the default). The refitted value
 is `null_fit$rho_confirm`. `confirm_sided` = the allele term of the
 confirmation scores, cells and null rows alike
-([`score_cells()`](https://ljwharbers.github.io/scphasedcn/reference/score_cells.md)
+([`score_cells()`](https://ljwharbers.github.io/lasco/reference/score_cells.md)
 `sided`): "two" (default; a cell whose opposite homologue is imbalanced
 also scores high) or "one" (the votes are oriented by the clone's
 pseudobulk, so only the clone's major haplotype counts). The fallback
@@ -194,7 +194,7 @@ without null rows (type-7 quantile of `cell_state_scores()`) is always
 one-sided.
 
 A key that is not one of these defaults stops
-[`caller_tumour()`](https://ljwharbers.github.io/scphasedcn/reference/caller_tumour.md)
+[`caller_tumour()`](https://ljwharbers.github.io/lasco/reference/caller_tumour.md)
 with an error, and so does a value outside its range: `q`, `p_switch`,
 `trunk_post`, `min_post`, `ref_post`, `max_mix_prior` and every `mix_w`
 strictly between 0 and 1, `mix_prior` in \[0, 1), `multiplet_prob`,

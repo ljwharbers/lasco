@@ -3,7 +3,7 @@
 Drops doublet clones, clones with fewer than `min_assigned` assigned
 cells and clones without segments; builds the union of the remaining
 clones' segment breakpoints
-([`segment_pieces()`](https://ljwharbers.github.io/scphasedcn/reference/segment_pieces.md))
+([`segment_pieces()`](https://ljwharbers.github.io/lasco/reference/segment_pieces.md))
 on `chroms`, maps every clone's state to every piece (segment containing
 the piece midpoint, as `piece_states()`) and keeps the pieces covered by
 every kept clone (gaps of any clone, e.g. missing windows or a
@@ -18,7 +18,7 @@ range without any segment) is not eligible by default: the absorbing
 piece would extend over the gap and claim states where not every clone
 has one. Adjacent pieces with identical states are not merged here:
 merging needs the common haplotype orientation and is done by
-[`medicc2_table()`](https://ljwharbers.github.io/scphasedcn/reference/medicc2_table.md).
+[`medicc2_table()`](https://ljwharbers.github.io/lasco/reference/medicc2_table.md).
 Segments labelled `imbalance` (allelic imbalance without depth support,
 `segment_clone(gain_support = )`) enter as the least imbalanced
 copy-neutral state at the clone's integer baseline nb (`clones$baseline`

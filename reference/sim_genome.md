@@ -34,7 +34,7 @@ sim_genome(
   (not on the caller's random stream), and the caller's random stream is
   left as it was (the RNG state is saved and restored), also when
   `sim_genome()` is evaluated as the `genome` argument of
-  [`simulate_scn()`](https://ljwharbers.github.io/scphasedcn/reference/simulate_scn.md)
+  [`simulate_scn()`](https://ljwharbers.github.io/lasco/reference/simulate_scn.md)
 
 ## Value
 

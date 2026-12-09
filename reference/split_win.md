@@ -3,7 +3,7 @@
 Binomial thinning of the 1 Mb window counts (`x`; probability `frac`)
 with the expected counts scaled by `frac` and `1 - frac`: the depth
 analogue of
-[`split_votes()`](https://ljwharbers.github.io/scphasedcn/reference/split_votes.md).
+[`split_votes()`](https://ljwharbers.github.io/lasco/reference/split_votes.md).
 Clone discovery uses one half and the merge / split tests the other, so
 a depth difference that formed two leaves is not tested on the same
 counts.

@@ -1,26 +1,26 @@
 # Per-cell copy-number states on the MEDICC2 pieces
 
 For each cell x piece, the candidates of
-[`cell_piece_candidates()`](https://ljwharbers.github.io/scphasedcn/reference/cell_piece_candidates.md)
+[`cell_piece_candidates()`](https://ljwharbers.github.io/lasco/reference/cell_piece_candidates.md)
 (1:1 plus every oriented `(cn_a, cn_b)` a kept clone has on the piece;
 haploid pieces: one-copy states) are scored with the cell's own evidence
-([`cell_piece_data()`](https://ljwharbers.github.io/scphasedcn/reference/cell_piece_data.md));
+([`cell_piece_data()`](https://ljwharbers.github.io/lasco/reference/cell_piece_data.md));
 the cell's clone assignment is not used.
 
 - Depth: `ll_depth_shift(z, mu, tpar)` with
   `mu = c * log2(max(cn, 0.2) / base) / pmax(sd, sd_floor)` (the shift
   model of the clone states,
-  [`fit_clone_states()`](https://ljwharbers.github.io/scphasedcn/reference/fit_clone_states.md)
+  [`fit_clone_states()`](https://ljwharbers.github.io/lasco/reference/fit_clone_states.md)
   /
-  [`assign_cells()`](https://ljwharbers.github.io/scphasedcn/reference/assign_cells.md):
+  [`assign_cells()`](https://ljwharbers.github.io/lasco/reference/assign_cells.md):
   `base` = the cell's baseline B (`baseline`, 2 by default) times the
   piece ploidy / 2 when the depth is centred on the reference pool, else
   B), relative to the neutral state's shift (at B = 2 the neutral
   state's own depth term is `ll_depth_shift(z, 0) = 0`), Student-t null
   per sd_class x stratum
-  ([`fit_depth_null()`](https://ljwharbers.github.io/scphasedcn/reference/fit_depth_null.md)
+  ([`fit_depth_null()`](https://ljwharbers.github.io/lasco/reference/fit_depth_null.md)
   parameters, fallbacks as in
-  [`assign_cells()`](https://ljwharbers.github.io/scphasedcn/reference/assign_cells.md))
+  [`assign_cells()`](https://ljwharbers.github.io/lasco/reference/assign_cells.md))
   or Gaussian when `tpar` is NULL.
 
 - Alleles: one-sided beta-binomial LLR vs 1:1 of the oriented votes
@@ -69,7 +69,7 @@ cell_piece_states(
 - features:
 
   scn_features list (see
-  [`cell_piece_data()`](https://ljwharbers.github.io/scphasedcn/reference/cell_piece_data.md))
+  [`cell_piece_data()`](https://ljwharbers.github.io/lasco/reference/cell_piece_data.md))
 
 - pieces:
 
@@ -87,13 +87,13 @@ cell_piece_states(
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
   (`sd_floor`, `eps`, `tile_sizes`)
 
 - prior:
 
   `neutral` (default), `uniform` or `clone_freq` (see
-  [`cell_piece_candidates()`](https://ljwharbers.github.io/scphasedcn/reference/cell_piece_candidates.md)).
+  [`cell_piece_candidates()`](https://ljwharbers.github.io/lasco/reference/cell_piece_candidates.md)).
   Under the uniform prior a short piece with many candidates and little
   evidence goes to whichever non-neutral state fits marginally better,
   so many rows of normal cells get non-neutral states; `clone_freq`
@@ -118,7 +118,7 @@ cell_piece_states(
 
   beta-binomial overdispersion of a cell's oriented votes on a piece: a
   number; `"ref"` = fitted
-  ([`fit_bb_rho()`](https://ljwharbers.github.io/scphasedcn/reference/fit_bb_rho.md),
+  ([`fit_bb_rho()`](https://ljwharbers.github.io/lasco/reference/fit_bb_rho.md),
   f = 0.5) on the reference cells' oriented votes (diploid pieces; the
   reference pool is balanced everywhere, so it is the null of the allele
   channel, as it is the per-cell null of the caller); `"auto"` = the
@@ -142,7 +142,7 @@ cell_piece_states(
 - loo:
 
   NULL or data.table cell, clone (see
-  [`cell_piece_data()`](https://ljwharbers.github.io/scphasedcn/reference/cell_piece_data.md))
+  [`cell_piece_data()`](https://ljwharbers.github.io/lasco/reference/cell_piece_data.md))
 
 - normal:
 
@@ -151,18 +151,18 @@ cell_piece_states(
 - sd_scale, ref_center, center, haploid_sd:
 
   see
-  [`cell_piece_data()`](https://ljwharbers.github.io/scphasedcn/reference/cell_piece_data.md)
+  [`cell_piece_data()`](https://ljwharbers.github.io/lasco/reference/cell_piece_data.md)
 
 - s_sys:
 
   systematic depth SD added to the per-cell SD (NULL = the cell-weighted
   median of the tumour clones' `s_sys`, 0 when `clones` lacks it); see
-  [`cell_piece_data()`](https://ljwharbers.github.io/scphasedcn/reference/cell_piece_data.md)
+  [`cell_piece_data()`](https://ljwharbers.github.io/lasco/reference/cell_piece_data.md)
 
 - data:
 
   precomputed
-  [`cell_piece_data()`](https://ljwharbers.github.io/scphasedcn/reference/cell_piece_data.md)
+  [`cell_piece_data()`](https://ljwharbers.github.io/lasco/reference/cell_piece_data.md)
   output (skips the depth / vote aggregation)
 
 - keep_ll:

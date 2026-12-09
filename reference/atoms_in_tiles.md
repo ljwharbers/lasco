@@ -16,7 +16,7 @@ atoms_in_tiles(atoms, tiles)
 
 - tiles:
 
-  [`allelic_noisy_tiles()`](https://ljwharbers.github.io/scphasedcn/reference/allelic_noisy_tiles.md)
+  [`allelic_noisy_tiles()`](https://ljwharbers.github.io/lasco/reference/allelic_noisy_tiles.md)
   output (rows with `masked`), or any table with chrom, start, end
 
 ## Value

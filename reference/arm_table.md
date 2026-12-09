@@ -30,7 +30,7 @@ arm_table(centromeres, chrom_sizes, sex = "female", params = caller_defaults())
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
 
 ## Value
 

@@ -6,7 +6,7 @@ returns its input invisibly. Extra columns are allowed. Types: character
 (factors are rejected), numeric (integer or double), integer (integer or
 whole-number double), logical; an all-NA column passes any type. Schemas
 are listed in
-[`vignette("scphasedcn-outputs", package = "scphasedcn")`](https://ljwharbers.github.io/scphasedcn/articles/scphasedcn-outputs.md).
+[`vignette("lasco-outputs", package = "lasco")`](https://ljwharbers.github.io/lasco/articles/lasco-outputs.md).
 
 ## Usage
 
@@ -39,7 +39,7 @@ check_segments(x)
 ## Functions
 
 - `check_regions()`: regions: `region` unique, `class` in
-  [`region_classes()`](https://ljwharbers.github.io/scphasedcn/reference/region_classes.md)
+  [`region_classes()`](https://ljwharbers.github.io/lasco/reference/region_classes.md)
 
 - `check_votes()`: molecule votes: `cell` (index into the cells),
   `atom`, `ps`, `nA`, `nB`

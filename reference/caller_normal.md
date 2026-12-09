@@ -1,25 +1,25 @@
 # Normal-tissue copy-number caller
 
 1.  null cells: the features' `null_cell` column, or
-    [`select_null_cells()`](https://ljwharbers.github.io/scphasedcn/reference/select_null_cells.md)
+    [`select_null_cells()`](https://ljwharbers.github.io/lasco/reference/select_null_cells.md)
     (`null_cells = "auto"` selects when the column is missing, all NA or
     all TRUE), never `multiplets`; 2. Student-t depth null per class x
     stratum and allelic rho on the null arm rows; 3.
-    [`score_cells()`](https://ljwharbers.github.io/scphasedcn/reference/score_cells.md)
+    [`score_cells()`](https://ljwharbers.github.io/lasco/reference/score_cells.md)
     with the normal-mode state set (`params$states_normal`,
-    [`normal_state_set()`](https://ljwharbers.github.io/scphasedcn/reference/normal_state_set.md)); 4.
+    [`normal_state_set()`](https://ljwharbers.github.io/lasco/reference/normal_state_set.md)); 4.
     fold-CV budget thresholds
-    ([`budget_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/budget_thresholds.md)); 5.
+    ([`budget_thresholds()`](https://ljwharbers.github.io/lasco/reference/budget_thresholds.md)); 5.
     per-cell calls by
-    [`call_policy()`](https://ljwharbers.github.io/scphasedcn/reference/call_policy.md); 6.
+    [`call_policy()`](https://ljwharbers.github.io/lasco/reference/call_policy.md); 6.
     pools within cell type
-    ([`make_pools()`](https://ljwharbers.github.io/scphasedcn/reference/make_pools.md))
+    ([`make_pools()`](https://ljwharbers.github.io/lasco/reference/make_pools.md))
     and, with an `embedding`, kNN pools
-    ([`knn_pools()`](https://ljwharbers.github.io/scphasedcn/reference/knn_pools.md)),
+    ([`knn_pools()`](https://ljwharbers.github.io/lasco/reference/knn_pools.md)),
     pooled null thresholds
-    ([`pooled_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/pooled_thresholds.md))
+    ([`pooled_thresholds()`](https://ljwharbers.github.io/lasco/reference/pooled_thresholds.md))
     and pooled calls; 7. events
-    ([`consolidate_calls()`](https://ljwharbers.github.io/scphasedcn/reference/consolidate_calls.md)).
+    ([`consolidate_calls()`](https://ljwharbers.github.io/lasco/reference/consolidate_calls.md)).
     Rows with `eligible = FALSE` are dropped first.
 
 ## Usage
@@ -60,11 +60,11 @@ caller_normal(
 - feat:
 
   features long table
-  ([`vignette("scphasedcn-outputs", package = "scphasedcn")`](https://ljwharbers.github.io/scphasedcn/articles/scphasedcn-outputs.md))
+  ([`vignette("lasco-outputs", package = "lasco")`](https://ljwharbers.github.io/lasco/articles/lasco-outputs.md))
 
 - params:
 
-  [`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md);
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md);
   a partial list is completed with the defaults (keys it lacks take
   their default)
 
@@ -81,7 +81,7 @@ caller_normal(
 - regions:
 
   regions table (default
-  [`regions_from_features()`](https://ljwharbers.github.io/scphasedcn/reference/regions_from_features.md))
+  [`regions_from_features()`](https://ljwharbers.github.io/lasco/reference/regions_from_features.md))
 
 - embedding:
 
@@ -107,31 +107,31 @@ caller_normal(
 - select_args:
 
   extra arguments for
-  [`select_null_cells()`](https://ljwharbers.github.io/scphasedcn/reference/select_null_cells.md)
+  [`select_null_cells()`](https://ljwharbers.github.io/lasco/reference/select_null_cells.md)
 
 - sex:
 
   "female", "male" (case-insensitive, or "F" / "M"; any other value
   stops) or NULL (inferred: female when chrX rows carry allele votes);
   sets the chrX rule of
-  [`call_policy()`](https://ljwharbers.github.io/scphasedcn/reference/call_policy.md)
+  [`call_policy()`](https://ljwharbers.github.io/lasco/reference/call_policy.md)
 
 - resolve_gains:
 
   apply
-  [`resolve_nested()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_nested.md)
+  [`resolve_nested()`](https://ljwharbers.github.io/lasco/reference/resolve_nested.md)
   to the per-cell calls
 
 - gain_min_dl:
 
   `min_dl_gain` of
-  [`resolve_nested()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_nested.md)
+  [`resolve_nested()`](https://ljwharbers.github.io/lasco/reference/resolve_nested.md)
   (`gain_gate = "dl"`)
 
 - gain_gate:
 
   depth gate of the per-cell gains, `gate` of
-  [`resolve_nested()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_nested.md):
+  [`resolve_nested()`](https://ljwharbers.github.io/lasco/reference/resolve_nested.md):
   `"dl"` (default: gain depth LLR above `gain_min_dl`, i.e. z above the
   midpoint of neutral and the gain shift) or `"z"` (opt-in: z also above
   the `gain_gate_q` quantile of the depth null of the row's class x
@@ -147,12 +147,12 @@ caller_normal(
 - pool_loo:
 
   call pools on the leave-one-out robust score `s_rob`
-  ([`pool_scores()`](https://ljwharbers.github.io/scphasedcn/reference/pool_scores.md))
+  ([`pool_scores()`](https://ljwharbers.github.io/lasco/reference/pool_scores.md))
 
 - pool_standardize:
 
   standardise the pooled best LLR per region
-  ([`pool_scale()`](https://ljwharbers.github.io/scphasedcn/reference/pool_scale.md)
+  ([`pool_scale()`](https://ljwharbers.github.io/lasco/reference/pool_scale.md)
   of the null pools of the same construction) before the per-class
   pooled thresholds
 
@@ -160,24 +160,24 @@ caller_normal(
 
   chromosomes whose rows can be null rows (default the autosomes, the
   chromosomes
-  [`select_null_cells()`](https://ljwharbers.github.io/scphasedcn/reference/select_null_cells.md)
+  [`select_null_cells()`](https://ljwharbers.github.io/lasco/reference/select_null_cells.md)
   checks); NULL = every `null_region`
 
 - phasing:
 
   the features' phasing record (`features$phasing` of
-  [`cell_features()`](https://ljwharbers.github.io/scphasedcn/reference/cell_features.md),
+  [`cell_features()`](https://ljwharbers.github.io/lasco/reference/cell_features.md),
   named `detected`, `orientation`;
-  [`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md)
+  [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
   passes it) or NULL; used by `params$states_normal = "auto"` only
 
 - loh_label:
 
   labels of the called per-cell LOH rows: `"z"` (default: relabelled by
   depth z,
-  [`resolve_loh_label()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_loh_label.md),
+  [`resolve_loh_label()`](https://ljwharbers.github.io/lasco/reference/resolve_loh_label.md),
   and nested rows take the label of the larger LOH row they lie in,
-  [`inherit_loh_label()`](https://ljwharbers.github.io/scphasedcn/reference/inherit_loh_label.md);
+  [`inherit_loh_label()`](https://ljwharbers.github.io/lasco/reference/inherit_loh_label.md);
   see Details) or `"score"` (the best-scoring state, the rule of earlier
   versions)
 
@@ -192,9 +192,9 @@ caller_normal(
   per-cell gains: `"auto"` (default: `"window"` when the features carry
   the gain window columns, else `"score"`, with a run note), `"window"`
   (depth and the windowed gain LLR,
-  [`resolve_window_gain()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_window_gain.md),
+  [`resolve_window_gain()`](https://ljwharbers.github.io/lasco/reference/resolve_window_gain.md),
   with the arm extent of chromosome gains,
-  [`window_gain_extent()`](https://ljwharbers.github.io/scphasedcn/reference/window_gain_extent.md);
+  [`window_gain_extent()`](https://ljwharbers.github.io/lasco/reference/window_gain_extent.md);
   falls back to `"score"` with a warning without the columns) or
   `"score"` (the combined score, chromosome gains reportable: the rule
   of earlier versions); see Details
@@ -213,7 +213,7 @@ caller_normal(
   rule (3): chromosome gains called by the combined score that pass the
   depth condition need only this weak orientation-free support, which
   artefacts of the oriented allele term mostly lack
-  ([`resolve_window_gain()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_window_gain.md)).
+  ([`resolve_window_gain()`](https://ljwharbers.github.io/lasco/reference/resolve_window_gain.md)).
   A lower value recovers more small 2:1 chromosome gains when the
   population phase is right and admits more score-called gains without
   orientation-free support (the null windowed LLR of such rows exceeds 3
@@ -222,10 +222,10 @@ caller_normal(
 
 ## Value
 
-`scphasedcn` (mode normal) with `scores`, `thresholds` (column `level`:
-cell (folds 0 to `n_folds`), pool_type, pool_knn (fold 0 only)), `calls`
+`lasco` (mode normal) with `scores`, `thresholds` (column `level`: cell
+(folds 0 to `n_folds`), pool_type, pool_knn (fold 0 only)), `calls`
 (cell and pool level; `resolved` for gains changed by
-[`resolve_nested()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_nested.md);
+[`resolve_nested()`](https://ljwharbers.github.io/lasco/reference/resolve_nested.md);
 with `gain_gate = "z"` also its `gate_z`, `gate_thr`; with
 `loh_label = "z"` (default) also `label_z_dn`, `label_z_up`, `config`,
 and `resolved` of the relabelled rows; when the window gain rule ran
@@ -233,9 +233,9 @@ also `wg`, `wg_f`, `gate_z`, `gate_thr`, `config`), `events` (with
 `loh_label = "z"` or the window gain rule also `config`), `pools`,
 `null_fit = list(tpar, rho, null_cells, selection, state_set, pool_scale, sex, vote_bins, rho_chrom)`
 (`vote_bins`: the
-[`vote_bins()`](https://ljwharbers.github.io/scphasedcn/reference/vote_bins.md)
+[`vote_bins()`](https://ljwharbers.github.io/lasco/reference/vote_bins.md)
 table with `params$calib = "votes"`; `rho_chrom`: the
-[`rho_by_chrom()`](https://ljwharbers.github.io/scphasedcn/reference/rho_by_chrom.md)
+[`rho_by_chrom()`](https://ljwharbers.github.io/lasco/reference/rho_by_chrom.md)
 table with `params$calib_rho = "chrom"`; with `loh_label = "z"` also
 `loh_label = list(rule, q)`; with the window gain rule applied also
 `gain_rule = list(rule, q, w, f, gain_gate, w2)`; with
@@ -246,47 +246,47 @@ table with `params$calib_rho = "chrom"`; with `loh_label = "z"` also
 
 Calibration policy (defaults): null cells are selected on autosomal rows
 and null rows are autosomal
-([`select_null_cells()`](https://ljwharbers.github.io/scphasedcn/reference/select_null_cells.md)
+([`select_null_cells()`](https://ljwharbers.github.io/lasco/reference/select_null_cells.md)
 `chroms`, `null_chroms`); per-cell chromosome gains need depth support
 and lose to a stronger nested loss / CN-LOH
-([`resolve_nested()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_nested.md),
+([`resolve_nested()`](https://ljwharbers.github.io/lasco/reference/resolve_nested.md),
 `resolve_gains`; opt-in `gain_gate = "z"` gates on a null quantile of z
 instead of the sign of the gain depth LLR), and on chromosome-scale
 phasing the per-cell gains of chromosomes, arms, 50 Mb and 20 Mb tiles
 are then decided by the window gain rule (`gain_rule = "auto"`, below);
 pooled state scores are standardised per region by the median / MAD of
 the null pools of the same construction
-([`pool_scale()`](https://ljwharbers.github.io/scphasedcn/reference/pool_scale.md),
+([`pool_scale()`](https://ljwharbers.github.io/lasco/reference/pool_scale.md),
 `pool_standardize`), and a pooled call must survive dropping its most
 influential cell (`pool_loo`: pools are called on `s_rob`, thresholded
 on null pools of the same statistic); chrX pools are not reportable in
 females
-([`call_policy()`](https://ljwharbers.github.io/scphasedcn/reference/call_policy.md)
+([`call_policy()`](https://ljwharbers.github.io/lasco/reference/call_policy.md)
 `sex`).
 
 Opt-in calibrations: `params$calib = "votes"` keys the per-cell
 thresholds on class x stratum x vote stratum (`hstratum`, bins of n_hap
 of the null rows,
-[`vote_bins()`](https://ljwharbers.github.io/scphasedcn/reference/vote_bins.md));
+[`vote_bins()`](https://ljwharbers.github.io/lasco/reference/vote_bins.md));
 `params$calib_rho = "chrom"` scores the allele channel with a
 per-chromosome rho shrunk to the global
-([`rho_by_chrom()`](https://ljwharbers.github.io/scphasedcn/reference/rho_by_chrom.md)).
+([`rho_by_chrom()`](https://ljwharbers.github.io/lasco/reference/rho_by_chrom.md)).
 `params$pool_tail_q > 0` (the default) adds a per-region tail factor to
 the pooled region scale
-([`pool_scale()`](https://ljwharbers.github.io/scphasedcn/reference/pool_scale.md)),
+([`pool_scale()`](https://ljwharbers.github.io/lasco/reference/pool_scale.md)),
 cross-fitted with `params$pool_tail_xfit`
-([`pooled_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/pooled_thresholds.md)).
+([`pooled_thresholds()`](https://ljwharbers.github.io/lasco/reference/pooled_thresholds.md)).
 Named `event` regions (no null rows) borrow the per-cell thresholds of
 their `sd_class`
-([`budget_thresholds()`](https://ljwharbers.github.io/scphasedcn/reference/budget_thresholds.md));
+([`budget_thresholds()`](https://ljwharbers.github.io/lasco/reference/budget_thresholds.md));
 their pools are called only with `params$pool_events` (experimental, off
 by default:
-[`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)).
+[`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)).
 Removed options stop with an error: `calib` "region" / "region_votes" /
 "votes_cont", `calib_rho` "cell" / "chrom_cell".
 
 State set (`params$states_normal`,
-[`caller_defaults()`](https://ljwharbers.github.io/scphasedcn/reference/caller_defaults.md)):
+[`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)):
 `"normal"` (default), `"normal_att"` (opt-in: loss and CN-LOH rows over
 `params$f_att_normal`, for merged chromosome-scale phase sets whose
 switch errors attenuate the allelic imbalance of real events) or
@@ -311,9 +311,9 @@ is decided by the sign of the loss depth term, and the normal state set
 has no allele-specific gain: complete LOH with clearly raised depth (3:0
 and more) is labelled CN-LOH. With `"z"` (the default) the called
 per-cell loss / CN-LOH rows that carry allele votes are relabelled after
-[`resolve_nested()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_nested.md)
+[`resolve_nested()`](https://ljwharbers.github.io/lasco/reference/resolve_nested.md)
 by their depth z against the depth null of their class x stratum
-([`resolve_loh_label()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_loh_label.md):
+([`resolve_loh_label()`](https://ljwharbers.github.io/lasco/reference/resolve_loh_label.md):
 `gain` above the larger of the gain midpoint and the `loh_label_q` null
 quantile, `loss` below the smaller of the loss midpoint and the lower
 null quantile, else `cnloh`). No call is added or removed and scores,
@@ -335,22 +335,22 @@ chromosome can disagree (a 20 Mb tile labelled gain under a
 chromosome-wide CN-LOH); as the last label step, the called rows of the
 LOH family (loss 1:0, CN-LOH 2:0, gain 3:0) nested in a larger called,
 reportable LOH-family row of the cell take its label and configuration
-([`inherit_loh_label()`](https://ljwharbers.github.io/scphasedcn/reference/inherit_loh_label.md)),
+([`inherit_loh_label()`](https://ljwharbers.github.io/lasco/reference/inherit_loh_label.md)),
 except an arm / 50 Mb row whose own loss / gain label is decisive (z
 beyond the 0.99 null quantile); a run note counts the inherited labels.
 
 Order of the per-cell steps (each step only with its option):
-[`resolve_nested()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_nested.md),
+[`resolve_nested()`](https://ljwharbers.github.io/lasco/reference/resolve_nested.md),
 the window gain rule
-([`resolve_window_gain()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_window_gain.md)),
+([`resolve_window_gain()`](https://ljwharbers.github.io/lasco/reference/resolve_window_gain.md)),
 the LOH labels
-([`resolve_loh_label()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_loh_label.md)),
+([`resolve_loh_label()`](https://ljwharbers.github.io/lasco/reference/resolve_loh_label.md)),
 the extent of the chromosome window gains
-([`window_gain_extent()`](https://ljwharbers.github.io/scphasedcn/reference/window_gain_extent.md):
+([`window_gain_extent()`](https://ljwharbers.github.io/lasco/reference/window_gain_extent.md):
 after the LOH labels, so that an arm labelled gain by its z counts as
 carrying the gain), the configurations (`label_config()`) and the label
 inheritance
-([`inherit_loh_label()`](https://ljwharbers.github.io/scphasedcn/reference/inherit_loh_label.md)).
+([`inherit_loh_label()`](https://ljwharbers.github.io/lasco/reference/inherit_loh_label.md)).
 The inheritance changes no `reportable` flag and its parents must be
 reportable, so a chromosome gain reported at arm level passes no label
 on and the inheritance cannot undo the extent rule; the extent rule
@@ -365,14 +365,14 @@ chromosome-scale phasing the oriented allele term of a large gain is
 pulled towards 0.5 by switch errors of the population phase and vetoes
 it, and only chromosome gains are reportable per cell. With the window
 rule and gain window columns in the features (`wag_f<fff>`:
-[`cell_features()`](https://ljwharbers.github.io/scphasedcn/reference/cell_features.md)
+[`cell_features()`](https://ljwharbers.github.io/lasco/reference/cell_features.md)
 with `params$win_f_gain`, by default `c(0.667, 0.75, 0.8)`, i.e. 2/3,
 3/4, 4/5, computed with the windowed allele term on chromosome-scale
 phasing) the per-cell gains of chromosomes, arms, 50 Mb and 20 Mb tiles
 (autosomal, allele channel) are decided after
-[`resolve_nested()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_nested.md)
+[`resolve_nested()`](https://ljwharbers.github.io/lasco/reference/resolve_nested.md)
 by
-[`resolve_window_gain()`](https://ljwharbers.github.io/scphasedcn/reference/resolve_window_gain.md):
+[`resolve_window_gain()`](https://ljwharbers.github.io/lasco/reference/resolve_window_gain.md):
 a gain when z exceeds the larger of the gain midpoint and the
 `gain_window_q` quantile of the depth null and the windowed gain LLR
 exceeds `gain_window_min`. A second tier confirms whole-chromosome gains
@@ -390,7 +390,7 @@ state was neutral, loss or CN-LOH); called gains in scope that pass
 neither tier are no longer reportable. A chromosome window gain with
 exactly one passing arm, whose other arm shows no gain, is reported at
 the arm's extent
-([`window_gain_extent()`](https://ljwharbers.github.io/scphasedcn/reference/window_gain_extent.md):
+([`window_gain_extent()`](https://ljwharbers.github.io/lasco/reference/window_gain_extent.md):
 the chromosome row stays called, not reportable; the run note counts
 them). Scores, thresholds, null cells and pools are not changed; chrX,
 depth-only rows and named events keep the score rule. The calls then

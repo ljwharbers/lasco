@@ -1,10 +1,10 @@
 # cDNA allelic support of tumour-mode clone events
 
 Tests every clone-level allelic event of a tumour-mode
-[`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md)
+[`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
 result in the cDNA alleles of the same nuclei (the cDNA allele layer of
-`scphasedcn alleles-cdna` + `scphasedcn merge-cdna`, built on the SNP
-set of the DNA extraction).
+`lasco alleles-cdna` + `lasco merge-cdna`, built on the SNP set of the
+DNA extraction).
 
 ## Usage
 
@@ -30,7 +30,7 @@ cdna_support(
 - result:
 
   tumour-mode result of
-  [`call_scn()`](https://ljwharbers.github.io/scphasedcn/reference/call_scn.md)
+  [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
   (object, or its output directory / `result.rds`)
 
 - dir:

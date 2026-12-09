@@ -37,7 +37,7 @@ clone_feature_matrix(
 - feat_long:
 
   features long table
-  ([`cell_features()`](https://ljwharbers.github.io/scphasedcn/reference/cell_features.md)
+  ([`cell_features()`](https://ljwharbers.github.io/lasco/reference/cell_features.md)
   `long`)
 
 - classes:

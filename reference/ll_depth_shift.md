@@ -5,11 +5,11 @@
 log2 shift divided by the same floored `sd_null`). `f0` is the
 location-scale Student-t fitted to the null z of the row's class x
 stratum when `tpar` is given (`dt((x - t_m) / t_s, t_df)`;
-[`fit_depth_null()`](https://ljwharbers.github.io/scphasedcn/reference/fit_depth_null.md)),
+[`fit_depth_null()`](https://ljwharbers.github.io/lasco/reference/fit_depth_null.md)),
 else N(0, 1) (`mu * z - mu^2 / 2`). Missing z contributes 0 (no
 evidence). This is the depth part (`dl_loss`, `dl_gain`) of the region
 score of
-[`score_cells()`](https://ljwharbers.github.io/scphasedcn/reference/score_cells.md).
+[`score_cells()`](https://ljwharbers.github.io/lasco/reference/score_cells.md).
 
 ## Usage
 

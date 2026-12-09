@@ -7,7 +7,7 @@
 ## Citation
 
 Source:
-[`inst/CITATION`](https://github.com/ljwharbers/lasco/blob/main/inst/CITATION)
+[`inst/CITATION`](https://github.com/ljwharbers/lasco/blob/v0.2.0/inst/CITATION)
 
 Harbers L (2026). LASCO: single-cell copy-number calling from long-read
 single-cell DNA data. R package version 0.2.0.

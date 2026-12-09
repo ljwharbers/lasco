@@ -1,5 +1,23 @@
 # lasco (development version)
 
+* **Renamed to LASCO.** The package, formerly scphasedcn, is now `lasco` (R and Python); "LASCO" is its display
+  name. This is a hard rename: the old names have no aliases or deprecated wrappers, so scripts need these changes:
+  * R package: `library(scphasedcn)` -> `library(lasco)`, `scphasedcn::` -> `lasco::`.
+  * R functions: `new_scphasedcn()`, `read_scphasedcn()`, `write_scphasedcn()` -> `new_lasco()`, `read_lasco()`,
+    `write_lasco()`; `scphasedcn_summary()` -> `lasco_summary()`. The result's S3 class is `"lasco"`.
+  * Extractor: the commands `scphasedcn` / `scphasedcn-extract` -> `lasco` / `lasco-extract`; the Python import
+    `scphasedcn` -> `lasco` (e.g. `python -m lasco.cli`).
+  * Environment variables: `SCPHASEDCN_SAMPLE_CONFIG` / `SCPHASEDCN_REVISION` -> `LASCO_SAMPLE_CONFIG` /
+    `LASCO_REVISION` (development: `LASCO_TEST_CLI`, `LASCO_BIN`, `LASCO_EXTRACT_DIR`).
+  * Vignettes: `vignette("lasco")`, `vignette("lasco-inputs")`, `vignette("lasco-outputs")`.
+  * Repository and documentation site: https://github.com/ljwharbers/lasco and https://ljwharbers.github.io/lasco/.
+  * Conda and container: the conda packages are `lasco` and `r-lasco` and the image is `ghcr.io/ljwharbers/lasco`
+    from the next release on; 0.1.x stays installable as `scphasedcn` / `r-scphasedcn`. The conda environment of
+    `environment.yml` is named `lasco`.
+  * Data: a `result.rds` written by scphasedcn (class `"scphasedcn"`, or `"scncall"` from the builds before 0.1.0)
+    reads with `read_lasco()` and is relabelled as a `lasco` object; extraction directories written by scphasedcn
+    are read unchanged.
+
 * **cDNA allelic support of tumour-mode clone events (opt-in).** New `cdna_support()` and `call_scn.R --cdna`
   (writes `cdna_support.tsv`; without the flag nothing changes) test each allelic clone event (at least 10 Mb) in the
   cDNA alleles of the same nuclei: the carriers' cDNA haplotype fraction on units oriented by their DNA, minus the

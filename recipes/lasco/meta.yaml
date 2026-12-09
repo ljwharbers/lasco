@@ -1,5 +1,9 @@
-# Bioconda recipe for v0.1.1 (submitted to bioconda/bioconda-recipes; sha256 = GitHub's v0.1.1 tarball)
+# Bioconda recipe template for the next release of lasco (the Python extractor).
+# version and sha256 are set at tag time: version = the release X.Y.Z, sha256 = that of
+# https://github.com/ljwharbers/lasco/archive/refs/tags/vX.Y.Z.tar.gz (see CONTRIBUTING.md, release checklist).
+# The values below are placeholders (those of the 0.1.1 tarball, kept for YAML validity): replace both at release.
 {% set version = "0.1.1" %}
+{% set python_min = "3.10" %}
 
 package:
   name: lasco
@@ -15,16 +19,17 @@ build:
   script: {{ PYTHON }} -m pip install ./python --no-deps --no-build-isolation -vv
   entry_points:
     - lasco = lasco.cli:main
+    - lasco-extract = lasco.cli:main
   run_exports:
     - {{ pin_subpackage("lasco", max_pin="x.x") }}
 
 requirements:
   host:
-    - python >=3.10
+    - python {{ python_min }}
     - pip
     - setuptools >=77
   run:
-    - python >=3.10
+    - python >={{ python_min }}
     - pysam >=0.22
     - numpy >=1.24
     - scipy >=1.10
@@ -34,6 +39,8 @@ requirements:
     - pyyaml >=6
 
 test:
+  requires:
+    - python {{ python_min }}
   imports:
     - lasco
   commands:
@@ -45,7 +52,7 @@ about:
   license: MIT
   license_family: MIT
   license_file: python/LICENSE
-  summary: Per-cell depth, read-phased alleles and fragment tables from SPLONGGET single-cell long-read DNA BAMs (Python extraction layer of lasco)
+  summary: Per-cell depth, read-phased alleles and fragment tables from SPLONGGET single-cell long-read DNA BAMs (Python extraction layer of LASCO)
   dev_url: https://github.com/ljwharbers/lasco
   doc_url: https://ljwharbers.github.io/lasco/
 

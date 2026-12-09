@@ -77,7 +77,8 @@ deploys the documentation site on pushes to `main` and on releases.
    tag and a development marker anywhere else (R `X.Y.Z.9000`, Python `X.Y.Z.devN`), so this commit fails the
    `consistency` job on `main` by design until step 5.
 2. `NEWS.md`: rename the heading `# lasco (development version)` to `# lasco X.Y.Z`. Update the container
-   tag in `README.md`. Merge.
+   tag in `README.md` (for the first release under the name lasco: replace `<version>` and drop the sentence on
+   images published from the first release after the rename). Merge.
 3. Tag the merge commit `vX.Y.Z` and push the tag: the container workflow checks that both versions are `X.Y.Z`,
    builds, smoke-tests and pushes `ghcr.io/ljwharbers/lasco:X.Y.Z` and `:X.Y`.
 4. Create the GitHub release of the tag right away (`gh release create vX.Y.Z --notes-file <notes>`), so that it exists
@@ -86,7 +87,9 @@ deploys the documentation site on pushes to `main` and on releases.
    also rebuilds the documentation site.
 5. Right after tagging, bump both versions to the next development version on `main`: R `X.Y.Z.9000`, Python
    `X.Y.(Z+1).dev0`, and open a new `# lasco (development version)` heading in `NEWS.md`.
-6. Bioconda: in `recipes/lasco/meta.yaml` and `recipes/r-lasco/meta.yaml` set `version` to `X.Y.Z` and
-   `sha256` to that of the GitHub tarball
+6. Bioconda: the recipes in `recipes/lasco/meta.yaml` and `recipes/r-lasco/meta.yaml` are templates whose `version`
+   and `sha256` are placeholders: set `version` to `X.Y.Z` and `sha256` to that of the GitHub tarball
    (`curl -sL https://github.com/ljwharbers/lasco/archive/refs/tags/vX.Y.Z.tar.gz | sha256sum`), then update the
-   recipes in bioconda-recipes.
+   recipes in bioconda-recipes. The bioconda-recipes pull request of the first release under the name lasco moves
+   the old recipe folders (`git mv recipes/scphasedcn recipes/lasco` and `git mv recipes/r-scphasedcn recipes/r-lasco`,
+   as bioconda-recipes PR #68575 did) before updating them.

@@ -1,4 +1,9 @@
-# Bioconda recipe for v0.1.1 (submitted to bioconda/bioconda-recipes; sha256 = GitHub's v0.1.1 tarball)
+# Bioconda recipe template for the next release of r-lasco (the R caller).
+# version and sha256 are set at tag time: version = the release X.Y.Z, sha256 = that of
+# https://github.com/ljwharbers/lasco/archive/refs/tags/vX.Y.Z.tar.gz (see CONTRIBUTING.md, release checklist).
+# The values below are placeholders (those of the 0.1.1 tarball, kept for YAML validity): replace both at release.
+# host and run: the DESCRIPTION Imports, plus ggplot2, ggrastr and patchwork (DESCRIPTION Suggests) that the
+# installed plot_cells.R needs.
 {% set version = "0.1.1" %}
 
 package:
@@ -15,7 +20,10 @@ build:
   rpaths:
     - lib/R/lib/
     - lib/
-  script: $R CMD INSTALL --build . && install -m 0755 inst/scripts/call_scn.R $PREFIX/bin/call_scn.R
+  script: >-
+    $R CMD INSTALL --build . &&
+    install -m 0755 inst/scripts/call_scn.R $PREFIX/bin/call_scn.R &&
+    install -m 0755 inst/scripts/plot_cells.R $PREFIX/bin/plot_cells.R
   run_exports:
     - {{ pin_subpackage("r-lasco", max_pin="x.x") }}
 
@@ -24,9 +32,12 @@ requirements:
     - r-base >=4.2
     - r-data.table
     - r-fnn
+    - r-ggplot2 >=3.4.0
+    - r-ggrastr
     - r-irlba
     - r-mass
     - r-matrix
+    - r-patchwork
     - r-robustbase
     - r-yaml
     - bioconductor-genomicranges
@@ -37,9 +48,12 @@ requirements:
     - r-base >=4.2
     - r-data.table
     - r-fnn
+    - r-ggplot2 >=3.4.0
+    - r-ggrastr
     - r-irlba
     - r-mass
     - r-matrix
+    - r-patchwork
     - r-robustbase
     - r-yaml
     - bioconductor-genomicranges
@@ -53,6 +67,7 @@ test:
   commands:
     - $R -e "library('lasco')"
     - call_scn.R --help
+    - plot_cells.R --help
 
 about:
   home: https://github.com/ljwharbers/lasco

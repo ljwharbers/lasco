@@ -247,7 +247,7 @@ cdna_check_inputs = function(dir, cdna) {
 
 # Everything the tests need, read once: cells and groups of the result, units, DNA pseudobulks per group, cDNA per cell.
 cdna_context = function(result, dir, cdna, span = 1e5, orient_exclude_carriers = FALSE, verbose = TRUE) {
-  if (is.character(result)) result = read_lasco(result)
+  result = if (is.character(result)) read_lasco(result) else relabel_legacy(result)
   if (!inherits(result, "lasco")) stop("cdna_support: `result` must be a call_scn() result (object or output directory)", call. = FALSE)
   if (!identical(result$mode, "tumour"))
     stop(sprintf(paste("cdna_support: `result` is a %s-mode result; cDNA support is computed for the clone-level events of",

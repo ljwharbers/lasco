@@ -1,7 +1,8 @@
 # Bioconda recipe template for the next release of r-lasco (the R caller).
 # version and sha256 are set at tag time: version = the release X.Y.Z, sha256 = that of
 # https://github.com/ljwharbers/lasco/archive/refs/tags/vX.Y.Z.tar.gz (see CONTRIBUTING.md, release checklist).
-# The values below are placeholders (those of the 0.1.1 tarball, kept for YAML validity): replace both at release.
+# The values below are placeholders (the 0.1.1 values, kept for YAML validity; they are not a matching pair for the
+# lasco URL, whose archive folder name differs): replace both at release.
 # host and run: the DESCRIPTION Imports, plus ggplot2, ggrastr and patchwork (DESCRIPTION Suggests) that the
 # installed plot_cells.R needs.
 {% set version = "0.1.1" %}

@@ -26,7 +26,7 @@ apptainer exec lasco_<version>.sif lasco --help
 ```
 
 Images under the name `lasco` are published from the first release after the rename (releases up to 0.1.1 were
-made under the previous package name; see NEWS). This README and the documentation site describe the development
+made under the previous package name, e.g. `ghcr.io/ljwharbers/scphasedcn:0.1.1`; see NEWS). This README and the documentation site describe the development
 version on `main`, which may have options that are newer than the latest release (here 0.1.1); the
 [NEWS](https://github.com/ljwharbers/lasco/blob/main/NEWS.md) file lists what changed since each release.
 

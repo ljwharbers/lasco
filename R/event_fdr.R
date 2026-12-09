@@ -248,6 +248,7 @@ borrowed_stat = function(sc, idx, cls, pol, gate) {
 event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_gains = NULL, gain_min_dl = NULL,
                      gain_gate = NULL, gain_gate_q = NULL, alpha = 0.05) {
   tail = match.arg(tail)
+  obj = relabel_legacy(obj)
   if (!inherits(obj, "lasco") || !identical(obj$mode, "normal")) stop("event_fdr: needs a normal-mode lasco result")
   if (is.null(obj$scores)) stop("event_fdr: the result has no scores (call_scn(keep_scores = TRUE) or caller_normal())")
   if (is.null(obj$calls)) stop("event_fdr: the result has no calls")

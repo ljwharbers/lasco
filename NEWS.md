@@ -17,6 +17,8 @@
   * Data: a `result.rds` written by scphasedcn (class `"scphasedcn"`, or `"scncall"` from the builds before 0.1.0)
     reads with `read_lasco()` and is relabelled as a `lasco` object; extraction directories written by scphasedcn
     are read unchanged.
+  * The VCF header line that `lasco hybrid-phase` writes is now `##lasco_hybrid_phase=` (was
+    `##scphasedcn_hybrid_phase=`); nothing in the package reads it.
 
 * **cDNA allelic support of tumour-mode clone events (opt-in).** New `cdna_support()` and `call_scn.R --cdna`
   (writes `cdna_support.tsv`; without the flag nothing changes) test each allelic clone event (at least 10 Mb) in the
@@ -403,7 +405,7 @@
 * Development versions are marked as such (R 0.1.1.9000, Python 0.1.2.dev0), and the extractor records its version
   in its output. Python packaging uses an SPDX license expression and needs setuptools >= 77.
 
-# scphasedcn 0.1.1
+# scphasedcn version 0.1.1
 
 * Extractor (Python): the `read_id` of a read whose name does not follow the SPLONGGET convention
   (`<CB>_#<uuid>_<sign><piece>of<npieces>`) is now a stable 64-bit blake2b digest of the name. It was Python's `hash()`,
@@ -411,7 +413,7 @@
   from run to run. Reads named in the SPLONGGET convention are unaffected, and so are depth, alleles and the caller.
 * No changes to the R package.
 
-# scphasedcn 0.1.0
+# scphasedcn version 0.1.0
 
 First public release of scphasedcn.
 

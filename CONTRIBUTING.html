@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="index.html">LASCO</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -35,7 +35,7 @@
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Contributing to LASCO</h1>
-      <small class="dont-index">Source: <a href="https://github.com/ljwharbers/lasco/blob/v0.2.0/CONTRIBUTING.md" class="external-link"><code>CONTRIBUTING.md</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/ljwharbers/lasco/blob/main/CONTRIBUTING.md" class="external-link"><code>CONTRIBUTING.md</code></a></small>
     </div>
 
 <div id="contributing-to-lasco" class="section level1">
@@ -80,11 +80,11 @@
 <h2 id="release-checklist">Release checklist<a class="anchor" aria-label="anchor" href="#release-checklist"></a></h2>
 <ol style="list-style-type: decimal"><li>On a branch: set the versions to the plain release <code>X.Y.Z</code> in <code>DESCRIPTION</code> (<code>Version:</code>) and <code>python/src/lasco/__init__.py</code> (<code>__version__</code>). <code>tools/check_versions.sh</code> requires plain <code>X.Y.Z</code> on a release tag and a development marker anywhere else (R <code>X.Y.Z.9000</code>, Python <code>X.Y.Z.devN</code>), so this commit fails the <code>consistency</code> job on <code>main</code> by design until step 5.</li>
 <li>
-<code>NEWS.md</code>: rename the heading <code># lasco (development version)</code> to <code># lasco X.Y.Z</code>. Update the container tag in <code>README.md</code> (for the first release under the name lasco: replace <code>&lt;version&gt;</code> and drop the sentence on images published from the first release after the rename). Merge.</li>
+<code>NEWS.md</code>: rename the heading <code># lasco (development version)</code> to <code># lasco X.Y.Z</code>. Update the container tag and the latest release in <code>README.md</code>. Merge.</li>
 <li>Tag the merge commit <code>vX.Y.Z</code> and push the tag: the container workflow checks that both versions are <code>X.Y.Z</code>, builds, smoke-tests and pushes <code>ghcr.io/ljwharbers/lasco:X.Y.Z</code> and <code>:X.Y</code>.</li>
 <li>Create the GitHub release of the tag right away (<code>gh release create vX.Y.Z --notes-file &lt;notes&gt;</code>), so that it exists when the image is pushed and the workflow can attach <code>lasco-image-lock.txt</code> (the resolved package versions of the image) to it; otherwise attach that file from the run’s <code>image-lock</code> artifact by hand. Publishing the release also rebuilds the documentation site.</li>
 <li>Right after tagging, bump both versions to the next development version on <code>main</code>: R <code>X.Y.Z.9000</code>, Python <code>X.Y.(Z+1).dev0</code>, and open a new <code># lasco (development version)</code> heading in <code>NEWS.md</code>.</li>
-<li>Bioconda: the recipes in <code>recipes/lasco/meta.yaml</code> and <code>recipes/r-lasco/meta.yaml</code> are templates whose <code>version</code> and <code>sha256</code> are placeholders: set <code>version</code> to <code>X.Y.Z</code> and <code>sha256</code> to that of the GitHub tarball (<code>curl -sL https://github.com/ljwharbers/lasco/archive/refs/tags/vX.Y.Z.tar.gz | sha256sum</code>), then update the recipes in bioconda-recipes. The bioconda-recipes pull request of the first release under the name lasco moves the old recipe folders (<code>git mv recipes/scphasedcn recipes/lasco</code> and <code>git mv recipes/r-scphasedcn recipes/r-lasco</code>, as bioconda-recipes PR #68575 did) before updating them.</li>
+<li>Bioconda: <code>recipes/lasco/meta.yaml</code> and <code>recipes/r-lasco/meta.yaml</code> hold the version and <code>sha256</code> of the last release. Set <code>version</code> to <code>X.Y.Z</code> and <code>sha256</code> to that of the GitHub tarball (<code>curl -sL https://github.com/ljwharbers/lasco/archive/refs/tags/vX.Y.Z.tar.gz | sha256sum</code>), commit them with step 5, and update <code>recipes/lasco</code> and <code>recipes/r-lasco</code> in bioconda-recipes (the bioconda autobump bot may open that pull request first). Releases up to 0.1.1 were published as <code>scphasedcn</code> / <code>r-scphasedcn</code>.</li>
 </ol></div>
 </div>
 

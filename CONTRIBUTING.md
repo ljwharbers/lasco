@@ -110,10 +110,8 @@ documentation site on pushes to `main` and on releases.
     `X.Y.Z.9000`, Python `X.Y.Z.devN`), so this commit fails the
     `consistency` job on `main` by design until step 5.
 2.  `NEWS.md`: rename the heading `# lasco (development version)` to
-    `# lasco X.Y.Z`. Update the container tag in `README.md` (for the
-    first release under the name lasco: replace `<version>` and drop the
-    sentence on images published from the first release after the
-    rename). Merge.
+    `# lasco X.Y.Z`. Update the container tag and the latest release in
+    `README.md`. Merge.
 3.  Tag the merge commit `vX.Y.Z` and push the tag: the container
     workflow checks that both versions are `X.Y.Z`, builds, smoke-tests
     and pushes `ghcr.io/ljwharbers/lasco:X.Y.Z` and `:X.Y`.
@@ -127,13 +125,11 @@ documentation site on pushes to `main` and on releases.
 5.  Right after tagging, bump both versions to the next development
     version on `main`: R `X.Y.Z.9000`, Python `X.Y.(Z+1).dev0`, and open
     a new `# lasco (development version)` heading in `NEWS.md`.
-6.  Bioconda: the recipes in `recipes/lasco/meta.yaml` and
-    `recipes/r-lasco/meta.yaml` are templates whose `version` and
-    `sha256` are placeholders: set `version` to `X.Y.Z` and `sha256` to
-    that of the GitHub tarball
+6.  Bioconda: `recipes/lasco/meta.yaml` and `recipes/r-lasco/meta.yaml`
+    hold the version and `sha256` of the last release. Set `version` to
+    `X.Y.Z` and `sha256` to that of the GitHub tarball
     (`curl -sL https://github.com/ljwharbers/lasco/archive/refs/tags/vX.Y.Z.tar.gz | sha256sum`),
-    then update the recipes in bioconda-recipes. The bioconda-recipes
-    pull request of the first release under the name lasco moves the old
-    recipe folders (`git mv recipes/scphasedcn recipes/lasco` and
-    `git mv recipes/r-scphasedcn recipes/r-lasco`, as bioconda-recipes
-    PR \#68575 did) before updating them.
+    commit them with step 5, and update `recipes/lasco` and
+    `recipes/r-lasco` in bioconda-recipes (the bioconda autobump bot may
+    open that pull request first). Releases up to 0.1.1 were published
+    as `scphasedcn` / `r-scphasedcn`.

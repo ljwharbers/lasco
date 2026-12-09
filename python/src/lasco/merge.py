@@ -140,8 +140,9 @@ def check_partials(dirs: list[Path], log) -> None:
     lists, a layer present on some chromosomes only, layer files the DONE metadata does not list (stale), matrices whose
     shape does not fit the cells or the depth bins, or layers made from different inputs (bin size, assignment, MAPQ,
     BAM, SNP file, --vote-ps, masks; recorded in DONE by extract), or, within a partial, a fragments table whose
-    haplotype votes come from other SNP inputs or another --vote-ps than its alleles layer. Partials of lasco
-    <= 0.1.1 (no DONE metadata) are merged with a warning: only their cells, layer presence and shapes are checked.
+    haplotype votes come from other SNP inputs or another --vote-ps than its alleles layer.
+    Partials of scphasedcn <= 0.1.1 (no DONE metadata) are merged with a warning: only their cells, layer presence and
+    shapes are checked.
     Partials whose DONE predates the vote_ps key were made with the default (`first`)."""
     first = dirs[0]
     cells0 = _read_cells(first)

@@ -16,7 +16,7 @@ event_fdr(
 )
 }
 \arguments{
-\item{obj}{normal-mode \code{scphasedcn} with \code{scores} (\code{\link[=caller_normal]{caller_normal()}}; \code{\link[=call_scn]{call_scn()}} with \code{keep_scores})}
+\item{obj}{normal-mode \code{lasco} with \code{scores} (\code{\link[=caller_normal]{caller_normal()}}; \code{\link[=call_scn]{call_scn()}} with \code{keep_scores})}
 
 \item{tail}{"exponential" (tail model beyond the top \code{tail_n} null scores) or "none" (the conformal p-value only)}
 

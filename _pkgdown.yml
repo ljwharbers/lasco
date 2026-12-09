@@ -1,4 +1,5 @@
-url: https://ljwharbers.github.io/scphasedcn/
+url: https://ljwharbers.github.io/lasco/
+title: LASCO
 template:
   bootstrap: 5
 navbar:
@@ -6,24 +7,24 @@ navbar:
     left: [intro, reference, articles, news]
     right: [search, github]
 articles:
-  - title: Using scphasedcn
+  - title: Using LASCO
     navbar: ~
     contents:
-      - scphasedcn-inputs
-      - scphasedcn-outputs
+      - lasco-inputs
+      - lasco-outputs
 reference:
   - title: Pipeline
     desc: >
       Run the caller on an extraction directory, write and read its result, and set its parameters.
     contents:
       - call_scn
-      - write_scphasedcn
-      - read_scphasedcn
-      - scphasedcn_summary
+      - write_lasco
+      - read_lasco
+      - lasco_summary
       - caller_params
       - caller_defaults
       - clone_defaults
-      - new_scphasedcn
+      - new_lasco
       - check_tables
   - title: Inputs and cell metadata
     desc: >

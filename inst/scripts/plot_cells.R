@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 # plot_cells.R
-# What: command-line front end of the single-cell track plots: scphasedcn::cell_tracks() on a caller run and its
+# What: command-line front end of the single-cell track plots: lasco::cell_tracks() on a caller run and its
 #       features, then plot_cells_pdf() for every cell (one PDF per clone in tumour mode, per stratum in normal mode,
 #       in chunks of --chunk cells).
 # Why: one command per caller run, to look at the data behind each cell's calls.
@@ -8,14 +8,14 @@
 #        Without --features the feature step is recomputed (cell_features()) on the run's extraction directory
 #        (--dir, default the `dir:` line of the run's NOTES.md), cells, sex (NOTES.md) and params.yaml.
 #        RLIB (env) puts a package library first on the library path.
-#        The script's path: system.file("scripts", "plot_cells.R", package = "scphasedcn").
+#        The script's path: system.file("scripts", "plot_cells.R", package = "lasco").
 # Inputs: the caller run (result.rds, NOTES.md, params.yaml); a features .rds or the extraction directory.
 # Outputs: <out>/<group>[_<k>].pdf, <out>/cells.tsv (cell -> file, page), optionally <out>/tracks.rds.
 
 defaults = list(run = "", tracks = "", features = "", dir = "", sex = "", out = "", cells = "", per_page = 4,
                 chunk = 500, agg = 5e6, orient = "auto", cores = 8, save_tracks = FALSE, min_hap = 3)
 usage = paste(
-  "Single-cell depth / BAF track plots (scphasedcn::cell_tracks, plot_cells_pdf) of one caller run.",
+  "Single-cell depth / BAF track plots (lasco::cell_tracks, plot_cells_pdf) of one caller run.",
   "Needs the R packages ggplot2 and patchwork (ggrastr, when installed, rasterises the 1 Mb points).",
   "",
   "  --run <dir>          caller output directory (result.rds)",
@@ -43,10 +43,10 @@ if (any(commandArgs(trailingOnly = TRUE) %in% c("-h", "--help"))) {
 
 local({ l = Sys.getenv("RLIB"); if (nzchar(l)) .libPaths(c(l, .libPaths())) })
 if ("--version" %in% commandArgs(trailingOnly = TRUE)) {
-  cat(sprintf("scphasedcn %s\n", utils::packageVersion("scphasedcn")))
+  cat(sprintf("lasco %s\n", utils::packageVersion("lasco")))
   quit(save = "no", status = 0)
 }
-suppressPackageStartupMessages({ library(scphasedcn); library(data.table) })
+suppressPackageStartupMessages({ library(lasco); library(data.table) })
 fail = function(...) { message("plot_cells.R: ", ..., "\nUsage: plot_cells.R --run <caller output dir> [options]; see --help"); quit(save = "no", status = 1) }
 # strict parsing: a flag without its value, a non-number for a number, a repeated or unknown flag stop here
 a = tryCatch(cli_args(defaults = defaults, usage = usage, strict = TRUE), error = function(e) fail(conditionMessage(e)))
@@ -63,7 +63,7 @@ for (k in c("tracks", "features", "dir", "sex", "out", "cells"))
 if (nzchar(a$tracks) && !file.exists(a$tracks)) fail("--tracks file not found: ", a$tracks)
 if (nzchar(a$features) && !file.exists(a$features)) fail("--features file not found: ", a$features)
 setDTthreads(as.integer(a$cores))
-res = tryCatch(read_scphasedcn(a$run), error = function(e) fail(conditionMessage(e)))
+res = tryCatch(read_lasco(a$run), error = function(e) fail(conditionMessage(e)))
 out = if (nzchar(a$out)) a$out else file.path(a$run, "cell_plots")
 notes = if (file.exists(file.path(a$run, "NOTES.md"))) readLines(file.path(a$run, "NOTES.md")) else character()
 note_val = function(key) { l = grep(sprintf("^- %s: ", key), notes, value = TRUE); if (length(l)) sub(sprintf("^- %s: ", key), "", l[1]) else "" }
@@ -81,7 +81,7 @@ if (nzchar(a$tracks)) {
   if (identical(sex, "from cells")) sex = ""   # the run took the sex from the cells table: cell_features() does too
   if (!nzchar(dir) || !dir.exists(dir)) fail("no extraction directory: give --dir (NOTES.md has none, or it is gone: ", dir, ")")
   pf = file.path(a$run, "params.yaml")
-  params = scphasedcn:::split_params(caller_params(if (file.exists(pf)) pf else NULL))$params
+  params = lasco:::split_params(caller_params(if (file.exists(pf)) pf else NULL))$params
   ct = as.data.table(res$cells)
   cm = ct[, intersect(c("cell", "cell_type", "group", "flat", "fold", "stratum", "n_frag"), names(ct)), with = FALSE]
   method = if (res$mode == "normal") "celltype" else "model"

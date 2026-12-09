@@ -43,7 +43,7 @@ test_that("sim_genome / simulate_scn leave the caller's random stream alone; an 
 })
 
 test_that("unique_positions: draws without collisions unchanged; collisions moved to the next free position", {
-  up = scphasedcn:::unique_positions
+  up = lasco:::unique_positions
   expect_identical(up(c(0, 5, 9), 10), c(0, 5, 9))
   expect_identical(up(c(3, 3, 3, 4, 8), 100), c(3, 4, 5, 6, 8))
   expect_identical(up(c(0, 7, 9, 9), 10), c(0, 7, 8, 9))      # past the end: moved down from size - 1

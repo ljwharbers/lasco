@@ -2,7 +2,7 @@
 # What: the pipeline of the copy-number caller: the top-level call_scn() (features ->
 #       optional chromatin embedding -> normal-tissue caller, or tumour-mode clone caller), the caller
 #       parameters from inst/config/caller.yaml (caller_params), the output writer / reader
-#       (write_scphasedcn, read_scphasedcn), a headline summary (scphasedcn_summary) and the null false-call
+#       (write_lasco, read_lasco), a headline summary (lasco_summary) and the null false-call
 #       accounting on the null cells (null_false_calls; event q-values and expected false events: event_fdr.R).
 # Why: the feature step (features.R), the scorer (caller.R) and the tumour mode (clones_*.R) are separate building
 #      blocks; a user runs one
@@ -10,7 +10,7 @@
 #      output directory with flat tables, a parameter file and run notes.
 # Inputs: an extraction directory (read_sample_depth() layout) or a precomputed `scn_features` (cell_features()),
 #         optional cell metadata, null cells, multiplets, events.
-# Outputs: `scphasedcn` objects; <out>/{cells,calls,events,pooled_calls,thresholds,null_fit,false_calls,expected_false,...}.tsv,
+# Outputs: `lasco` objects; <out>/{cells,calls,events,pooled_calls,thresholds,null_fit,false_calls,expected_false,...}.tsv,
 #          result.rds, params.yaml, NOTES.md.
 
 utils::globalVariables(c("called", "reportable", "level", "cell", "n_calls", "n_events", "prob", "qc_pass",
@@ -33,14 +33,14 @@ utils::globalVariables(c("called", "reportable", "level", "cell", "n_calls", "n_
 #' e.g. `n_draws`, `pool_loo`). When a block is present the result carries it as `$tumour` / `$normal`, filled
 #' up to the full defaults ([clone_defaults()], the defaults of [caller_normal()]); [call_scn()] passes it to the
 #' caller of its mode (its `caller_args` take precedence) and records the values used in the result's `params`,
-#' so the `params.yaml` of [write_scphasedcn()] reads back with this function.
+#' so the `params.yaml` of [write_lasco()] reads back with this function.
 #' @param file YAML file (NULL = the package's `caller.yaml`; a missing file gives the defaults)
 #' @param overrides named list of values that replace the file's / default values
 #' @return named list (the keys of [caller_defaults()], plus `tumour` / `normal` when the file has those blocks)
 #' @export
 caller_params = function(file = NULL, overrides = list()) {
   p = caller_defaults()
-  if (is.null(file)) file = system.file("config", "caller.yaml", package = "scphasedcn")
+  if (is.null(file)) file = system.file("config", "caller.yaml", package = "lasco")
   if (length(file) == 1 && nzchar(file) && file.exists(file)) {
     y = read_config(file)
     if (!is.null(y$caller) && is.list(y$caller)) y = y$caller
@@ -307,16 +307,16 @@ feature_windows = function(dir, features, method = "model", size = 1e6, min_cell
   window_matrices(scn, norm, size)
 }
 
-# code revision of a run: SCPHASEDCN_REVISION (env), the commit an install_github / pak install records (RemoteSha), or
-# `git rev-parse` only when the working directory is a scphasedcn source checkout (a run from the repository
+# code revision of a run: LASCO_REVISION (env), the commit an install_github / pak install records (RemoteSha), or
+# `git rev-parse` only when the working directory is a lasco source checkout (a run from the repository
 # root), so a run never records the revision of an unrelated repository
 git_rev = function() {
-  env = Sys.getenv("SCPHASEDCN_REVISION")
+  env = Sys.getenv("LASCO_REVISION")
   if (nzchar(env)) return(env)
-  sha = tryCatch(utils::packageDescription("scphasedcn")$RemoteSha, error = function(e) NULL)
+  sha = tryCatch(utils::packageDescription("lasco")$RemoteSha, error = function(e) NULL)
   if (is.character(sha) && length(sha) == 1 && nzchar(sha)) return(substr(sha, 1, 7))
   src = file.exists("DESCRIPTION") &&
-    isTRUE(tryCatch(read.dcf("DESCRIPTION", fields = "Package")[1, 1] == "scphasedcn", error = function(e) FALSE))
+    isTRUE(tryCatch(read.dcf("DESCRIPTION", fields = "Package")[1, 1] == "lasco", error = function(e) FALSE))
   if (src) {
     r = tryCatch(suppressWarnings(system2("git", c("rev-parse", "--short", "HEAD"), stdout = TRUE, stderr = FALSE)),
                  error = function(e) character())
@@ -429,7 +429,7 @@ utils::globalVariables(c("st", "k", "region", "wgn_", "k0_", "n_window_gain", "w
 #' for this re-orientation, and the orientation is the one the features record, or `auto` when that is what `auto`
 #' gives for their regime); the features object given is not changed and the capped votes are not stored. The cap is
 #' for a chromosome-scale (hybrid) phase in tumour mode, whose population phase has switch errors that make clone
-#' discovery collapse; see `vignette("scphasedcn-inputs")`. The run notes give the span, the chromosomes (with
+#' discovery collapse; see `vignette("lasco-inputs")`. The run notes give the span, the chromosomes (with
 #' `"auto"`) and the regime before and after the cap; normal mode ignores `phase_span` (an explicit number with a run
 #' note).
 #' @param dir extraction directory (the bins file `bins_<tag>.h5ad`, by default `bins_100kb.h5ad`; fragments.tsv.gz +
@@ -492,12 +492,12 @@ utils::globalVariables(c("st", "k", "region", "wgn_", "k0_", "n_window_gain", "w
 #'   "block", "loo" or "mirrored"; both modes; ignored with precomputed `features`). Normal mode with `loo` on
 #'   block phasing (read-backed blocks without a population phase) gives a warning and a run note: it aligns allelic
 #'   bias shared by all cells (false per-cell events) and cannot show allelic events carried by few cells, so
-#'   chromosome-scale phasing is recommended (`scphasedcn hybrid-phase`; `vignette("scphasedcn-inputs")` for its
+#'   chromosome-scale phasing is recommended (`lasco hybrid-phase`; `vignette("lasco-inputs")` for its
 #'   limits). `chromosome` on block phasing (overall, or on a chromosome with votes) and, in normal
 #'   mode, `mirrored` (a diagnostic orientation) also give a warning and a run note; so does tumour mode on
 #'   chromosome-scale phasing (read-based blocks, oriented per clone, are preferable there)
 #' @param ... extra arguments for [cell_features()] (e.g. `centromeres`, `classes`, `qc`)
-#' @return `scphasedcn` with `features` (the long table), `feature_info` (path, cells, phasing, phasing_chrom (the
+#' @return `lasco` with `features` (the long table), `feature_info` (path, cells, phasing, phasing_chrom (the
 #'   per-chromosome phasing regimes, [phasing_by_chrom()]), notes; tumour mode with a phase-set cap: `phase_span`, a
 #'   list of the span, the value asked for (`requested`: `"auto"` or the number), the capped chromosomes (`chroms`; NULL
 #'   = all) and the regime and orientation before and after the cap, which [cell_tracks()] reads), `scores`
@@ -912,8 +912,8 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
   host = Sys.info()[["nodename"]]
   res$notes = c(res$notes,
                 sprintf("call_scn %s: %.1f min (features %.1f min) on %s, %s", mode, mins(), t_feat, host, format(Sys.time(), "%F %T")),
-                sprintf("scphasedcn %s from %s; git %s", as.character(utils::packageVersion("scphasedcn")),
-                        tryCatch(find.package("scphasedcn"), error = function(e) "?"), git_rev()),
+                sprintf("lasco %s from %s; git %s", as.character(utils::packageVersion("lasco")),
+                        tryCatch(find.package("lasco"), error = function(e) "?"), git_rev()),
                 if (!is.null(feat_path)) sprintf("features: %s", feat_path) else "features: computed",
                 inputs, hap_note)
   res$run = list(mode = mode, minutes = mins(), host = host, time = Sys.time(), git = git_rev(), inputs = inputs)
@@ -934,7 +934,7 @@ phasing_run_note = function(phasing, mode, phasing_chrom = NULL) {
     return(paste("tumour mode on chromosome-scale phasing: the phase sets are merged per chromosome (e.g. by a population",
                  "phase), and population-merged phase sets cannot be re-oriented per clone; read-based phase blocks, which",
                  "are oriented by the pseudobulk of each clone, are preferable for tumour mode: see",
-                 "vignette(\"scphasedcn-inputs\")."))
+                 "vignette(\"lasco-inputs\")."))
   }
   if (mode != "normal") return(NULL)
   if (!(phasing[["detected"]] == "block" && phasing[["orientation"]] %in% c("loo", "block"))) return(NULL)
@@ -942,7 +942,7 @@ phasing_run_note = function(phasing, mode, phasing_chrom = NULL) {
         "which is blind to allelic events carried by few cells and aligns allelic bias shared by all cells, giving",
         "false per-cell events. Chromosome-scale (hybrid) phasing is recommended: it avoids that bias, while per-cell",
         "recall of losses and CN-LOH on it depends on the switch errors of the population phase; see",
-        "vignette(\"scphasedcn-inputs\") and `scphasedcn hybrid-phase`.")
+        "vignette(\"lasco-inputs\") and `lasco hybrid-phase`.")
 }
 
 # the run notes (and warning texts) of orientations that do not fit the phasing: `chromosome` orientation (plain sums
@@ -960,7 +960,7 @@ phasing_orientation_notes = function(phasing, phasing_chrom, mode, requested = N
     if (det == "block" || (identical(requested, "chromosome") && length(blk)))
       out = c(out, sprintf(paste("phasing = \"chromosome\" on block phasing (%s): the unoriented read-backed blocks are",
                                  "summed as they are, so the allele channel of %s carries no signal; use phasing = \"auto\"",
-                                 "or chromosome-scale phasing (`scphasedcn hybrid-phase`)."),
+                                 "or chromosome-scale phasing (`lasco hybrid-phase`)."),
                            if (length(blk)) paste(blk, collapse = ", ") else "all chromosomes",
                            if (length(blk) == 1) "this chromosome" else "these chromosomes"))
   }
@@ -1028,31 +1028,31 @@ utils::globalVariables("part")
 #' tumour mode: `clones.tsv`, `assignments.tsv`, `clone_segments.tsv`, `clone_profiles.tsv.gz`,
 #' `reference_pool.txt`; `regions.tsv`; `result.rds` (the object without scores and features), `params.yaml` (normal
 #' mode with `gain_rule: "auto"`: a comment on that line names the rule it resolved to, `null_fit$resolved_gain_rule`),
-#' `summary.tsv` ([scphasedcn_summary()]) and `NOTES.md`. Optional: `scores.tsv.gz`, `features.tsv.gz`,
+#' `summary.tsv` ([lasco_summary()]) and `NOTES.md`. Optional: `scores.tsv.gz`, `features.tsv.gz`,
 #' `session_info.txt`.
 #' The new files are first written into a temporary directory inside `out`; when all of them are written, the files
 #' of a previous result in `out` (the names above) are removed and the new ones moved in, so a failure part-way leaves
 #' the previous result as it was and a re-run never leaves stale tables behind (e.g. `clones.tsv` of a tumour run,
 #' `scores.tsv.gz` of a run with `write_scores`); other files in `out` are left alone. An object without scores (or
-#' features), e.g. one read back with [read_scphasedcn()], leaves an existing `scores.tsv.gz` (`features.tsv.gz`) in
+#' features), e.g. one read back with [read_lasco()], leaves an existing `scores.tsv.gz` (`features.tsv.gz`) in
 #' place: it cannot write them again.
 #' With `session_info = TRUE` also `session_info.txt`: the package version and revision and [utils::sessionInfo()]
 #' (R version, platform, attached and loaded package versions); the command-line script writes it.
-#' @param obj `scphasedcn` from [call_scn()]
+#' @param obj `lasco` from [call_scn()]
 #' @param out output directory (created)
 #' @param write_scores also write the per cell x region scores
 #' @param write_features also write the features long table
 #' @param session_info also write `session_info.txt`
 #' @return named character vector of the written paths, invisibly
 #' @export
-write_scphasedcn = function(obj, out, write_scores = FALSE, write_features = FALSE, session_info = FALSE) {
+write_lasco = function(obj, out, write_scores = FALSE, write_features = FALSE, session_info = FALSE) {
   obj = relabel_legacy(obj)
-  if (!inherits(obj, "scphasedcn")) stop("write_scphasedcn: not a scphasedcn object")
+  if (!inherits(obj, "lasco")) stop("write_lasco: not a lasco object")
   dir.create(out, recursive = TRUE, showWarnings = FALSE)
   # every file is written into `tmp` (same file system) and moved into `out` at the end; `files` holds the final paths
-  tmp = file.path(out, sprintf(".write_scphasedcn.tmp-%d", Sys.getpid()))
+  tmp = file.path(out, sprintf(".write_lasco.tmp-%d", Sys.getpid()))
   unlink(tmp, recursive = TRUE)
-  if (!dir.create(tmp)) stop("write_scphasedcn: cannot create a temporary directory in ", out, call. = FALSE)
+  if (!dir.create(tmp)) stop("write_lasco: cannot create a temporary directory in ", out, call. = FALSE)
   on.exit(unlink(tmp, recursive = TRUE), add = TRUE)
   files = character()
   tp = function(name) file.path(tmp, name)
@@ -1097,9 +1097,9 @@ write_scphasedcn = function(obj, out, write_scores = FALSE, write_features = FAL
   if (write_features && !is.null(obj$features)) {
     fwrite(obj$features, tp("features.tsv.gz"), sep = "\t", compress = "gzip"); files[["features.tsv.gz"]] = file.path(out, "features.tsv.gz")
   }
-  sm = scphasedcn_summary(obj)
+  sm = lasco_summary(obj)
   w(sm, "summary.tsv")
-  writeLines(c("# scphasedcn caller parameters", params_yaml_lines(obj)), tp("params.yaml"))
+  writeLines(c("# lasco caller parameters", params_yaml_lines(obj)), tp("params.yaml"))
   files[["params.yaml"]] = file.path(out, "params.yaml")
   if (isTRUE(session_info)) {
     writeLines(session_info_lines(), tp("session_info.txt"))
@@ -1117,12 +1117,12 @@ write_scphasedcn = function(obj, out, write_scores = FALSE, write_features = FAL
     c(paste0("| ", paste(names(d), collapse = " | "), " |"), paste0("|", strrep("---|", ncol(d))),
       if (nrow(d)) paste0("| ", do.call(paste, c(lapply(d, fmt), sep = " | ")), " |"))
   }
-  notes = c(sprintf("# scphasedcn result (%s mode)", obj$mode), "",
+  notes = c(sprintf("# lasco result (%s mode)", obj$mode), "",
             sprintf("Written %s on %s.", format(Sys.time(), "%F %T"), Sys.info()[["nodename"]]), "",
             "## Run notes", "", paste0("- ", obj$notes), "",
             "## Summary", "", md_tab(sm), "",
             "## Files", "", paste0("- `", names(files), "`"), "- `NOTES.md` (this file)", "",
-            "`result.rds` holds the full object without `scores` and `features` (read it with `read_scphasedcn()`).",
+            "`result.rds` holds the full object without `scores` and `features` (read it with `read_lasco()`).",
             "`calls.tsv` holds the cell- and clone-level calls (normal mode: called rows only; the rows that were",
             "scored but not called are in `result.rds`); `pooled_calls.tsv` the called pool rows.")
   writeLines(notes, tp("NOTES.md"))
@@ -1131,16 +1131,16 @@ write_scphasedcn = function(obj, out, write_scores = FALSE, write_features = FAL
   # ones in. The scores / features files stay when the object carries none (result.rds is stored without them): they
   # could not be rewritten
   keep = c(if (is.null(obj$scores)) "scores.tsv.gz", if (is.null(obj$features)) "features.tsv.gz")
-  old = file.path(out, setdiff(scphasedcn_output_files(), keep))
+  old = file.path(out, setdiff(lasco_output_files(), keep))
   old = old[file.exists(old) & !dir.exists(old)]
   if (length(old)) unlink(old)
   for (nm in names(files)) {
-    if (!file.rename(tp(nm), files[[nm]])) stop("write_scphasedcn: could not move ", nm, " into ", out, call. = FALSE)
+    if (!file.rename(tp(nm), files[[nm]])) stop("write_lasco: could not move ", nm, " into ", out, call. = FALSE)
   }
   invisible(files)
 }
 
-# params.yaml of write_scphasedcn(): the parameters of the run; with gain_rule "auto" the rule it resolved to is a comment
+# params.yaml of write_lasco(): the parameters of the run; with gain_rule "auto" the rule it resolved to is a comment
 # on the gain_rule line of the normal: block (the file reads back with the requested value, "auto"). A NULL phase_span
 # (no cap) is written "off": a yaml null would read back as the default, "auto"
 params_yaml_lines = function(obj) {
@@ -1153,45 +1153,49 @@ params_yaml_lines = function(obj) {
   y
 }
 
-# session_info.txt of write_scphasedcn(): package version and revision, then utils::sessionInfo() as printed (R version,
+# session_info.txt of write_lasco(): package version and revision, then utils::sessionInfo() as printed (R version,
 # platform, attached and loaded packages with their versions)
 session_info_lines = function() {
-  ver = tryCatch(as.character(utils::packageVersion("scphasedcn")), error = function(e) NA_character_)
-  c(sprintf("scphasedcn %s (revision %s)", ver, git_rev()), sprintf("written %s", format(Sys.time(), "%F %T %Z")), "",
+  ver = tryCatch(as.character(utils::packageVersion("lasco")), error = function(e) NA_character_)
+  c(sprintf("lasco %s (revision %s)", ver, git_rev()), sprintf("written %s", format(Sys.time(), "%F %T %Z")), "",
     utils::capture.output(print(utils::sessionInfo())))
 }
 
-# every file write_scphasedcn() can write, and cdna_support.tsv (call_scn.R --cdna writes it after write_scphasedcn():
+# every file write_lasco() can write, and cdna_support.tsv (call_scn.R --cdna writes it after write_lasco():
 # it belongs to the segments it was computed on, so a rewrite of the result clears it)
-scphasedcn_output_files = function() {
+lasco_output_files = function() {
   c("cells.tsv", "calls.tsv", "pooled_calls.tsv", "events.tsv", "thresholds.tsv", "null_fit.tsv", "regions.tsv",
     "false_calls.tsv", "false_events.tsv", "expected_false.tsv", "null_selection_check.tsv", "clones.tsv", "assignments.tsv",
     "clone_segments.tsv", "clone_profiles.tsv.gz", "reference_pool.txt", "scores.tsv.gz", "features.tsv.gz", "summary.tsv",
     "params.yaml", "session_info.txt", "result.rds", "NOTES.md", "cdna_support.tsv")
 }
 
-# results written before the rename (working name scncall, 0.1.0-pre builds) carry the class "scncall":
-# relabel it so that they read, write and print as scphasedcn objects
+# results written under an earlier package name carry its class: "scphasedcn" (releases 0.1.0 and 0.1.1) or
+# "scncall" (the working name of the builds before 0.1.0). The rename has no aliases, so nothing dispatches on those
+# classes any more: relabel them to "lasco" so that old result.rds files read, write and print as lasco objects
+legacy_classes = c("scphasedcn", "scncall")
 relabel_legacy = function(x) {
-  if (!inherits(x, "scphasedcn") && inherits(x, "scncall")) class(x)[class(x) == "scncall"] = "scphasedcn"
+  if (!inherits(x, "lasco") && inherits(x, legacy_classes)) class(x)[class(x) %in% legacy_classes] = "lasco"
   x
 }
 
-#' Read a caller result written by [write_scphasedcn()]
+#' Read a caller result written by [write_lasco()]
+#'
+#' A `result.rds` written by scphasedcn <= 0.1.1 (the earlier name of the package) reads back as a `lasco` object.
 #' @param out output directory (or the path of its `result.rds`)
-#' @return `scphasedcn`
+#' @return `lasco`
 #' @export
-read_scphasedcn = function(out) {
+read_lasco = function(out) {
   p = if (dir.exists(out)) file.path(out, "result.rds") else out
-  if (!file.exists(p)) stop("read_scphasedcn: no result.rds in ", out)
+  if (!file.exists(p)) stop("read_lasco: no result.rds in ", out)
   x = relabel_legacy(readRDS(p))
-  if (!inherits(x, "scphasedcn")) stop("read_scphasedcn: ", p, " is not a scphasedcn object")
+  if (!inherits(x, "lasco")) stop("read_lasco: ", p, " is not a lasco object")
   x
 }
 
 #' Headline numbers of a caller result
 #'
-#' @param obj `scphasedcn`
+#' @param obj `lasco`
 #' @return data.table section, item, value, n (denominator or count), note. Sections: `cells` (cells, null
 #'   cells, multiplets, cells with a reportable call / event), `calls` (called cell / pool / clone rows per
 #'   level, class and state; `n` = reportable among them), `false_calls` (null false calls per 1,000 per class
@@ -1207,7 +1211,7 @@ read_scphasedcn = function(out) {
 #'   count too, [null_selection_check()]), `clones` (clones,
 #'   assigned cells, reference pool).
 #' @export
-scphasedcn_summary = function(obj) {
+lasco_summary = function(obj) {
   out = list()
   add = function(section, item, value, n = NA_real_, note = NA_character_)
     out[[length(out) + 1]] <<- data.table(section = section, item = item, value = as.numeric(value), n = as.numeric(n), note = as.character(note))

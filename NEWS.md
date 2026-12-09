@@ -1,4 +1,24 @@
-# scphasedcn (development version)
+# lasco (development version)
+
+* **Renamed to LASCO.** The package, formerly scphasedcn, is now `lasco` (R and Python); "LASCO" is its display
+  name. This is a hard rename: the old names have no aliases or deprecated wrappers, so scripts need these changes:
+  * R package: `library(scphasedcn)` -> `library(lasco)`, `scphasedcn::` -> `lasco::`.
+  * R functions: `new_scphasedcn()`, `read_scphasedcn()`, `write_scphasedcn()` -> `new_lasco()`, `read_lasco()`,
+    `write_lasco()`; `scphasedcn_summary()` -> `lasco_summary()`. The result's S3 class is `"lasco"`.
+  * Extractor: the commands `scphasedcn` / `scphasedcn-extract` -> `lasco` / `lasco-extract`; the Python import
+    `scphasedcn` -> `lasco` (e.g. `python -m lasco.cli`).
+  * Environment variables: `SCPHASEDCN_SAMPLE_CONFIG` / `SCPHASEDCN_REVISION` -> `LASCO_SAMPLE_CONFIG` /
+    `LASCO_REVISION` (development: `LASCO_TEST_CLI`, `LASCO_BIN`, `LASCO_EXTRACT_DIR`).
+  * Vignettes: `vignette("lasco")`, `vignette("lasco-inputs")`, `vignette("lasco-outputs")`.
+  * Repository and documentation site: https://github.com/ljwharbers/lasco and https://ljwharbers.github.io/lasco/.
+  * Conda and container: the conda packages are `lasco` and `r-lasco` and the image is `ghcr.io/ljwharbers/lasco`
+    from the next release on; 0.1.x stays installable as `scphasedcn` / `r-scphasedcn`. The conda environment of
+    `environment.yml` is named `lasco`.
+  * Data: a `result.rds` written by scphasedcn (class `"scphasedcn"`, or `"scncall"` from the builds before 0.1.0)
+    reads with `read_lasco()` and is relabelled as a `lasco` object; extraction directories written by scphasedcn
+    are read unchanged.
+  * The VCF header line that `lasco hybrid-phase` writes is now `##lasco_hybrid_phase=` (was
+    `##scphasedcn_hybrid_phase=`); nothing in the package reads it.
 
 * **cDNA allelic support of tumour-mode clone events (opt-in).** New `cdna_support()` and `call_scn.R --cdna`
   (writes `cdna_support.tsv`; without the flag nothing changes) test each allelic clone event (at least 10 Mb) in the
@@ -7,7 +27,7 @@
   where the tested cells (carriers and comparison) are allele-balanced, leave-one-chromosome-out, with outcomes
   supported / not supported / no power (the expected shift is the carriers' cross-fitted DNA fraction) and the
   realised false-support rate per tile class. A rewrite of the result into the same directory removes
-  `cdna_support.tsv`. The extractor commands `scphasedcn alleles-cdna` and `merge-cdna` restore the cDNA allele layer
+  `cdna_support.tsv`. The extractor commands `lasco alleles-cdna` and `merge-cdna` restore the cDNA allele layer
   (`alleles_cdna.h5ad`, `cdna_votes.tsv.gz`: one vote per cell x UMI x unit) that was removed before 0.1.0;
   `--umi-tag` is required. DNA outputs are unchanged.
 
@@ -296,7 +316,7 @@
     candidate. `assign_cells()` checks that `par` covers every clone, `discover_within()` accepts a cell without a
     fragment count, and `simulate_scn()` works on a one-bin genome.
 * Files and command line:
-  * `write_scphasedcn()`, `write_bins_h5ad()` and `write_alleles_h5ad()` write to a temporary location and replace
+  * `write_lasco()`, `write_bins_h5ad()` and `write_alleles_h5ad()` write to a temporary location and replace
     the previous output only when everything is written; a failure part-way left a mixed result directory with the
     previous result gone. The tumour-mode checkpoint is written the same way. `write_fragments()` stops on a path
     that does not end in `.gz` (it deleted the table it had just written).
@@ -311,7 +331,7 @@
     without its value used to become `TRUE`: `--seed` alone ran with seed 1) and accept `--version`.
   * `call_scn.R`: a sample `type` other than normal / tumour / tumor stops with a message (it silently ran normal
     mode). The command line is recorded in `NOTES.md`, and `session_info.txt` (R and package versions) is written
-    (`write_scphasedcn(session_info = TRUE)`).
+    (`write_lasco(session_info = TRUE)`).
 * Simulator:
   * `simulate_scn()`: `seed` now controls the simulated data when the genome is the default or an inline
     `sim_genome()`; before, every seed gave the same data. Seed 1 with the default genome gives the same data as
@@ -373,7 +393,7 @@
 * Packaging and documentation:
   * The container image installs `plot_cells.R` on the PATH, the image pushed for a release is the one that passed
     the smoke test, and each build records the resolved conda, pip and R package versions
-    (`scphasedcn-image-lock.txt`, attached to the GitHub release). The smoke test runs the extractor on a small BAM,
+    (`lasco-image-lock.txt`, attached to the GitHub release). The smoke test runs the extractor on a small BAM,
     phased VCF and reference that it writes itself (`tools/smoke_test.sh --extract-only` for that part alone).
   * `environment.yml` requires R >= 4.2, as DESCRIPTION does; `tools/check_env.sh` keeps it in step with the R and
     Python dependencies. Continuous integration lints the extractor with ruff and runs a weekly wide matrix (macOS,
@@ -385,7 +405,7 @@
 * Development versions are marked as such (R 0.1.1.9000, Python 0.1.2.dev0), and the extractor records its version
   in its output. Python packaging uses an SPDX license expression and needs setuptools >= 77.
 
-# scphasedcn 0.1.1
+# scphasedcn version 0.1.1
 
 * Extractor (Python): the `read_id` of a read whose name does not follow the SPLONGGET convention
   (`<CB>_#<uuid>_<sign><piece>of<npieces>`) is now a stable 64-bit blake2b digest of the name. It was Python's `hash()`,
@@ -393,7 +413,7 @@
   from run to run. Reads named in the SPLONGGET convention are unaffected, and so are depth, alleles and the caller.
 * No changes to the R package.
 
-# scphasedcn 0.1.0
+# scphasedcn version 0.1.0
 
 First public release of scphasedcn.
 

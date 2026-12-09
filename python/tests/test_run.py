@@ -1,9 +1,9 @@
-"""`scphasedcn run` (all chromosomes + merge), `select-hets`, and the early reference checks."""
+"""`lasco run` (all chromosomes + merge), `select-hets`, and the early reference checks."""
 import anndata as ad
 import pysam
 import pytest
 
-from scphasedcn.cli import main
+from lasco.cli import main
 
 
 def _common(genome, bam, out):

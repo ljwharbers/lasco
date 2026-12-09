@@ -1,6 +1,6 @@
-"""scphasedcn command line: run | extract | merge | select-hets | hybrid-phase | index-check | alleles-cdna | merge-cdna.
+"""lasco command line: run | extract | merge | select-hets | hybrid-phase | index-check | alleles-cdna | merge-cdna.
 
-`scphasedcn run` extracts one sample (all chromosomes, then merge) into the directory the scphasedcn R package reads; `extract` (one
+`lasco run` extracts one sample (all chromosomes, then merge) into the directory the lasco R package reads; `extract` (one
 chromosome) + `merge` do the same as separate steps, e.g. one cluster job per chromosome."""
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ import numpy as np
 from . import __version__
 from .config import (MAIN_CHROMS, load_yaml, sample_from_config, reference_paths, check_reference, read_chrom_sizes,
                      read_barcodes, translate_barcodes, unknown_reference_keys)
-from .config import default_tag  # noqa: F401  (re-exported: imported from scphasedcn.cli by callers and tests)
+from .config import default_tag  # noqa: F401  (re-exported: imported from lasco.cli by callers and tests)
 
 LAYER_CHOICES = ("depth", "alleles", "fragments")
 DEFAULT_LAYERS = "depth,alleles,fragments"
@@ -74,7 +74,7 @@ def _check_binsize(binsize: int) -> None:
 def _index_error(info: dict, bam: str) -> str | None:
     """The problem of a BAM index (bam.check_index() `info`): missing, or older than the BAM (stale; staleness is
     decided by modification times); None when it is fresh."""
-    fix = (f"write a fresh one to a separate path with `scphasedcn index-check --bam {bam} --reindex <path>` (then "
+    fix = (f"write a fresh one to a separate path with `lasco index-check --bam {bam} --reindex <path>` (then "
            f"pass it as --index to extract / run)")
     if not info["exists"]:
         return f"no index {info['bai']} (.bai or .csi) for {bam}; {fix}"
@@ -167,7 +167,7 @@ def resolve_inputs(a):
     for w in check_reference(ref, require_fasta=not getattr(a, "no_gc", False)):
         _log("warning:", w)
     if getattr(a, "no_gc", False):
-        _log("warning: --no-gc: bins have no GC content; the scphasedcn R caller cannot call this extraction")
+        _log("warning: --no-gc: bins have no GC content; the lasco R caller cannot call this extraction")
     d["ref"] = ref
     if d["bam"] is None and a.config and a.sample:
         raise SystemExit(f"sample {a.sample} in {a.config} has no `bam` key and no --bam was given")
@@ -279,7 +279,7 @@ def cmd_extract(a):
     for layer in sorted(layers_on - produce):   # requested but not produced (alleles without --snps): drop stale files
         for f in LAYER_FILES[layer]:
             (pdir / f).unlink(missing_ok=True)
-    _log(f"scphasedcn {__version__} extract {d['sample']} {chrom} ({length} bp) cells={len(cells)} layers={sorted(layers_on)}")
+    _log(f"lasco {__version__} extract {d['sample']} {chrom} ({length} bp) cells={len(cells)} layers={sorted(layers_on)}")
 
     # SNPs
     acc = None
@@ -497,7 +497,7 @@ def cmd_run(a):
                              f"chromosomes without a finished partial (no DONE): {', '.join(undone) or 'none'}. "
                              f"Finished partials are kept in {P}. Run again with a lower --jobs (now {jobs}; each "
                              f"worker needs memory for one chromosome), or extract the missing chromosomes with "
-                             f"`scphasedcn extract --chrom <chrom>` and then `scphasedcn merge`") from None
+                             f"`lasco extract --chrom <chrom>` and then `lasco merge`") from None
     for c, code, msg in res:
         if code != 0:
             fails.append(c); _log(f"run: {c} failed {msg}")
@@ -532,7 +532,7 @@ def cmd_hybrid_phase(a):
 # ----------------------------------------------------------------------------------------------- alleles-cdna
 def cmd_alleles_cdna(a):
     """UMI-collapsed allele counts and per-UMI haplotype votes from the cDNA genome BAM (one chromosome), written to
-    <out>/partials_cdna/<chrom>/ (then `merge-cdna`). See scphasedcn.cdna."""
+    <out>/partials_cdna/<chrom>/ (then `merge-cdna`). See lasco.cdna."""
     import pandas as pd
     from .alleles import check_vcf, load_snps, AlleleAccumulator
     from .cdna import (scan_cdna, collapse_umis, allele_matrices, unit_votes, read_rna2atac, PARTIAL_FILES,
@@ -559,7 +559,7 @@ def cmd_alleles_cdna(a):
         _log("warning:", w)
     snps = load_snps(a.snps, a.chrom, phased=a.phased, sample=vcf_sample)
     n_ph = int((snps.hap_of_alt > 0).sum())
-    _log(f"scphasedcn {__version__} alleles-cdna {a.chrom}: {len(cells)} cells, {len(snps)} SNPs ({n_ph} phased) from "
+    _log(f"lasco {__version__} alleles-cdna {a.chrom}: {len(cells)} cells, {len(snps)} SNPs ({n_ph} phased) from "
          f"{a.snps}, UMI tag {a.umi_tag}, barcode tag {a.cb_tag}")
     if snps.n_phased_gt:
         _log(f"warning: {snps.n_phased_gt} SNPs on {a.chrom} have a phased genotype but --phased was not given: no "
@@ -631,7 +631,7 @@ def cmd_merge_cdna(a):
 
 # ----------------------------------------------------------------------------------------------- parser
 def build_parser():
-    p = argparse.ArgumentParser(prog="scphasedcn", description=__doc__)
+    p = argparse.ArgumentParser(prog="lasco", description=__doc__)
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -658,7 +658,7 @@ def build_parser():
     add_extract_args(s)
     s.set_defaults(func=cmd_run, chrom=None, region=None)
 
-    s = sub.add_parser("select-hets", help="heterozygous SNVs of a phased VCF for the allele layer (see scphasedcn.hets)")
+    s = sub.add_parser("select-hets", help="heterozygous SNVs of a phased VCF for the allele layer (see lasco.hets)")
     s.add_argument("--vcf", required=True, help="phased VCF (bgzip + tabix), e.g. Clair3 + longphase")
     s.add_argument("--out", required=True, help="output .vcf.gz (a .tbi is written next to it)")
     s.add_argument("--loci", help="population sites VCF (bgzip + tabix; recommended, e.g. 1000 Genomes SNVs)")
@@ -670,7 +670,7 @@ def build_parser():
     s.set_defaults(func=cmd_select_hets)
 
     s = sub.add_parser("hybrid-phase", help="orient read-backed phase blocks with a population-phased VCF: one phase set "
-                                            "per contig (normal-tissue mode; see scphasedcn.hybrid)")
+                                            "per contig (normal-tissue mode; see lasco.hybrid)")
     s.add_argument("--blocks", required=True, help="read-backed phased VCF (GT | + PS), e.g. longphase or the select-hets "
                                                    "output")
     s.add_argument("--population", required=True, help="population-phased VCF of the same sample (e.g. Beagle 5, "
@@ -700,7 +700,7 @@ def build_parser():
 
     s = sub.add_parser("alleles-cdna", help="cDNA allele layer, one chromosome: UMI-collapsed allele counts and per-UMI "
                                             "haplotype votes at the DNA's het SNPs from the cDNA genome BAM of the same "
-                                            "nuclei (then `merge-cdna`; see scphasedcn.cdna)")
+                                            "nuclei (then `merge-cdna`; see lasco.cdna)")
     s.add_argument("--bam", required=True, help="cDNA genome BAM (spliced alignments; cell barcode and UMI tags)")
     s.add_argument("--index", help=".bai / .csi to use instead of the one next to the BAM")
     s.add_argument("--allow-stale-index", action="store_true", help="use an index older than the BAM with a warning")
@@ -737,7 +737,7 @@ def build_parser():
 
 def add_extract_args(s):
     """Options shared by `extract` (one chromosome) and `run` (all chromosomes)."""
-    s.add_argument("--config", help="sample yaml (layout: inst/extdata/sample_template.yaml of the scphasedcn R package)")
+    s.add_argument("--config", help="sample yaml (layout: inst/extdata/sample_template.yaml of the lasco R package)")
     s.add_argument("--sample", help="sample key of the yaml")
     s.add_argument("--bam"); s.add_argument("--index", help=".bai / .csi to use instead of the one next to the BAM")
     s.add_argument("--allow-stale-index", action="store_true",

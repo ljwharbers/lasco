@@ -249,7 +249,7 @@ test_that("clone_feature_matrix orients unoriented input by the all-cell pseudob
 test_that("caller_tumour finds the clones of sim_tum2 and their states", {
   res = tum2_result()
   tr = sim_truth(sim_tum2)
-  expect_s3_class(res, "scphasedcn")
+  expect_s3_class(res, "lasco")
   expect_equal(res$mode, "tumour")
   check_segments(res$segments)
   check_calls(res$calls)
@@ -327,12 +327,12 @@ test_that("caller_tumour stops on unknown or invalid tumour options before any w
   expect_error(caller_tumour(inp, opts = list(perm_decision = "x"), verbose = FALSE), "should be one of")
   expect_error(caller_tumour(inp, opts = list(bogus = 1), verbose = FALSE), "unknown option")
   expect_error(caller_tumour(inp, opts = list(profile_orient = "window"), verbose = FALSE), "unknown option")
-  expect_identical(scphasedcn:::check_clone_opts(list()), clone_defaults())
-  expect_identical(scphasedcn:::check_clone_opts(list(split_pass = "disagree"))$split_pass, "disagree")
+  expect_identical(lasco:::check_clone_opts(list()), clone_defaults())
+  expect_identical(lasco:::check_clone_opts(list(split_pass = "disagree"))$split_pass, "disagree")
   # segment_clone() rules: clone_defaults() keys with segment_clone()'s defaults, checked as numbers >= 0
   rules = c("min_excess", "max_contra", "bal_frac", "min_bal_len", "gain_support")
   expect_equal(clone_defaults()[rules], lapply(formals(segment_clone)[rules], eval))
-  expect_identical(scphasedcn:::check_clone_opts(list(max_contra = Inf, min_excess = 0, gain_support = 0.5))[rules],
+  expect_identical(lasco:::check_clone_opts(list(max_contra = Inf, min_excess = 0, gain_support = 0.5))[rules],
                    list(min_excess = 0, max_contra = Inf, bal_frac = 0.75, min_bal_len = 2e7, gain_support = 0.5))
   expect_error(caller_tumour(inp, opts = list(gain_support = -0.1), verbose = FALSE), "gain_support")
   expect_error(caller_tumour(inp, opts = list(bal_frac = -1), verbose = FALSE), "bal_frac")
@@ -340,7 +340,7 @@ test_that("caller_tumour stops on unknown or invalid tumour options before any w
 })
 
 test_that("check_clone_opts rejects out-of-range tumour options with a clear error; the defaults pass", {
-  chk = scphasedcn:::check_clone_opts
+  chk = lasco:::check_clone_opts
   expect_identical(chk(list()), clone_defaults())
   bad = list(em_rounds = 0, em_rounds = 1.5, q = 1, q = 0, p_switch = -0.1, min_post = 1, mix_w = c(0.5, 1), mix_prior = 1,
              multiplet_prob = 1.2, min_size = 0, n_perm = NA_real_, min_win = "3", size_small = 0, trunk_dist = -1,
@@ -367,7 +367,7 @@ test_that("caller_tumour without allele votes stops with a clear error", {
 
 test_that("caller_tumour notes degenerate nulls: no control rows for the reference cleaning, no or few confirmation null rows", {
   # the notes themselves
-  cn = scphasedcn:::confirm_null_notes
+  cn = lasco:::confirm_null_notes
   expect_identical(cn(ref_thr = 2.5, n_null = c(a = 20000, b = 15000), q = 0.999), character())
   expect_identical(cn(ref_thr = NA_real_), character())
   expect_match(cn(ref_thr = Inf), "no control rows to calibrate the allelic threshold \\(Inf\\), so no cell was removed")
@@ -385,7 +385,7 @@ test_that("caller_tumour notes degenerate nulls: no control rows for the referen
 })
 
 test_that("check_clone_opts accepts the values the options allow: no cap, zero lengths and sizes", {
-  chk = scphasedcn:::check_clone_opts
+  chk = lasco:::check_clone_opts
   for (o in list(list(max_cells = Inf), list(max_leaves = Inf), list(max_leaves_trunk = Inf), list(trunk_dist = 0),
                  list(small_clone = 0), list(control_min_len = 0), list(member_post = 0), list(member_post = 1)))
     expect_no_error(chk(o))
@@ -464,10 +464,10 @@ test_that("region_features sums the 1 Mb windows inside each region and scales b
 test_that("region_block_votes sums the votes of overlapping regions as the feature step's per-layer layer_blocks", {
   inp = clone_input(tum2_input())
   rg = inp$regions[class %in% c("arm", "20Mb")]
-  rb = scphasedcn:::region_block_votes(inp$votes, inp$atoms, rg)
-  m = scphasedcn:::atom_region_map(inp$atoms, rg)
+  rb = lasco:::region_block_votes(inp$votes, inp$atoms, rg)
+  m = lasco:::atom_region_map(inp$atoms, rg)
   expect_gt(max(m$layer), 1L)                     # arms and 20 Mb tiles overlap
-  lb = rbindlist(lapply(sort(unique(m$layer)), function(l) scphasedcn:::layer_blocks(inp$votes, m, l)))
+  lb = rbindlist(lapply(sort(unique(m$layer)), function(l) lasco:::layer_blocks(inp$votes, m, l)))
   lb[, region := rg$region[ri]]
   x = merge(rb, lb, by = c("cell", "region", "ps"))
   expect_equal(nrow(x), nrow(rb))
@@ -524,7 +524,7 @@ test_that("perm_decide: false-different rate on exchangeable groups ~6 / 1,000 (
     rbindlist(lapply(seq_len(n_rep), function(r) {
       x = stats::rnorm(40)
       st = function(g) abs(sum(x[g]) - sum(x[-g]))
-      d = scphasedcn:::perm_decide(st(1:20), function() st(sample.int(40, 20)), q = 0.999, n_perm = 200, perm_decision = dec)
+      d = lasco:::perm_decide(st(1:20), function() st(sample.int(40, 20)), q = 0.999, n_perm = 200, perm_decision = dec)
       list(differ = d$differ, n_perm = d$n_perm, p = d$p)
     }))
   }
@@ -545,9 +545,9 @@ test_that("perm_decide: false-different rate on exchangeable groups ~6 / 1,000 (
   expect_true(all(abs(rp[differ == TRUE, p] - 0.001) < 1e-12))
   expect_true(all(rp[differ == FALSE, p] > 0.001))
   expect_lt(mean(rp$n_perm), 30)
-  expect_identical(scphasedcn:::perm_min(0.999), 999L)
-  expect_identical(scphasedcn:::perm_min(0.99), 99L)
-  expect_identical(scphasedcn:::perm_min(0.95), 19L)
+  expect_identical(lasco:::perm_min(0.999), 999L)
+  expect_identical(lasco:::perm_min(0.99), 99L)
+  expect_identical(lasco:::perm_min(0.95), 19L)
 })
 
 test_that("perm_decide: the p-value early stop is exact (same verdict as the full run) and the quantile path is unchanged", {
@@ -556,23 +556,23 @@ test_that("perm_decide: the p-value early stop is exact (same verdict as the ful
     obs = stats::rnorm(1, 2.5)
     nul = stats::rnorm(1200)
     i = 0; draw = function() { i <<- i + 1; nul[i] }
-    e = scphasedcn:::perm_decide(obs, draw, 0.999, 200, TRUE, "pvalue")
+    e = lasco:::perm_decide(obs, draw, 0.999, 200, TRUE, "pvalue")
     i = 0
-    f = scphasedcn:::perm_decide(obs, draw, 0.999, 200, FALSE, "pvalue")
+    f = lasco:::perm_decide(obs, draw, 0.999, 200, FALSE, "pvalue")
     expect_identical(e$differ, f$differ)
     expect_equal(f$n_perm, 999)
     expect_equal(f$p, (1 + sum(nul[1:999] >= obs)) / 1000)
     expect_identical(f$differ, f$p <= 0.001)
     # n_perm above the minimum: up to max(n_perm, 999) permutations, p <= 1 - q
     i = 0
-    g = scphasedcn:::perm_decide(obs, draw, 0.999, 1200, FALSE, "pvalue")
+    g = lasco:::perm_decide(obs, draw, 0.999, 1200, FALSE, "pvalue")
     expect_equal(g$n_perm, 1200)
     expect_identical(g$differ, (1 + sum(nul >= obs)) / 1201 <= 0.001)
   }
   # quantile: the loop of split_test before perm_decision (type-7 quantile of the draws, early stops)
   set.seed(5); nul = stats::rexp(200); obs = 4
   i = 0; draw = function() { i <<- i + 1; nul[i] }
-  d = scphasedcn:::perm_decide(obs, draw, 0.999, 200, FALSE, "quantile")
+  d = lasco:::perm_decide(obs, draw, 0.999, 200, FALSE, "quantile")
   expect_equal(d$thr, unname(stats::quantile(nul, 0.999, type = 7)))
   expect_identical(d$differ, obs > d$thr)
 })
@@ -707,9 +707,9 @@ test_that("b_score_hyp: two-sided confirms a cell whose opposite homologue is im
   x = data.table(cell = c("same", "opposite"), region = "r", class = "arm", stratum = "x", z = -5, sd_null = 0.2,
                  nA = c(40, 0), n_hap = 40)
   p = caller_defaults()
-  s2 = scphasedcn:::b_score_hyp(x, "loss", -1, 0.95, NULL, 0.01, p, cn = 1L)
-  s1 = scphasedcn:::b_score_hyp(x, "loss", -1, 0.95, NULL, 0.01, p, cn = 1L, sided = "one")
-  expect_identical(scphasedcn:::b_score_hyp(x, "loss", -1, 0.95, NULL, 0.01, p, cn = 1L, sided = "two"), s2)
+  s2 = lasco:::b_score_hyp(x, "loss", -1, 0.95, NULL, 0.01, p, cn = 1L)
+  s1 = lasco:::b_score_hyp(x, "loss", -1, 0.95, NULL, 0.01, p, cn = 1L, sided = "one")
+  expect_identical(lasco:::b_score_hyp(x, "loss", -1, 0.95, NULL, 0.01, p, cn = 1L, sided = "two"), s2)
   expect_equal(s2$s_comb[1], s2$s_comb[2])
   expect_gt(s2$s_comb[2], 15)
   expect_equal(s1$s_comb[1], s2$s_comb[1])
@@ -717,11 +717,11 @@ test_that("b_score_hyp: two-sided confirms a cell whose opposite homologue is im
   # b_score (cell_state_scores rows) passes it through
   rows = data.table(cell = c("same", "opposite"), region = "r", sd_class = "arm", stratum = "x", z = -5, sd_null = 0.2,
                     nA_o = c(40, 0), n_o = 40, label = "loss", cn = 1L, c = 1, a = 1, f_state = 0.95, base_ = 2L)
-  b1 = scphasedcn:::b_score(rows, NULL, 0.01, p, sided = "one")
+  b1 = lasco:::b_score(rows, NULL, 0.01, p, sided = "one")
   expect_equal(b1$s_comb, s1$s_comb)
-  expect_equal(scphasedcn:::b_score(rows, NULL, 0.01, p)$s_comb, s2$s_comb)
-  expect_identical(scphasedcn:::check_clone_opts(list())$confirm_sided, "two")
-  expect_error(scphasedcn:::check_clone_opts(list(confirm_sided = "both")), "should be one of")
+  expect_equal(lasco:::b_score(rows, NULL, 0.01, p)$s_comb, s2$s_comb)
+  expect_identical(lasco:::check_clone_opts(list())$confirm_sided, "two")
+  expect_error(lasco:::check_clone_opts(list(confirm_sided = "both")), "should be one of")
 })
 
 # per-event confirmed rate of the tumour cells (singlets of the truth type) and false confirmations: confirmed calls on
@@ -925,8 +925,8 @@ test_that("pop_modes: a skewed drifting population has one mode, a 15 % subclone
   p2 = c(stats::rbeta(340, 0.5 * 30, 0.5 * 30), stats::rbeta(60, 0.97 * 60, 0.03 * 60))
   v1 = fake_block_votes(p1, n, seed = 5); v2 = fake_block_votes(p2, n, seed = 6)
   cd1 = fake_cdata(v1$nA, v1$nB, rep(1L, 6), "r1"); cd2 = fake_cdata(v2$nA, v2$nB, rep(1L, 6), "r1")
-  set.seed(7); m1 = scphasedcn:::pop_modes(cd1, 1:400, 1L)
-  set.seed(7); m2 = scphasedcn:::pop_modes(cd2, 1:400, 1L)
+  set.seed(7); m1 = lasco:::pop_modes(cd1, 1:400, 1L)
+  set.seed(7); m2 = lasco:::pop_modes(cd2, 1:400, 1L)
   expect_false(m1$multimodal)
   expect_gt(m1$p, 0.01)
   expect_true(m2$multimodal)
@@ -936,7 +936,7 @@ test_that("pop_modes: a skewed drifting population has one mode, a 15 % subclone
   expect_gt(mean(m2$x[341:400] > m2$cut, na.rm = TRUE), 0.9)
   expect_lt(mean(m2$x[1:340] > m2$cut, na.rm = TRUE), 0.1)
   expect_equal(length(m2$x), 400)
-  expect_true(all(is.na(scphasedcn:::pop_modes(cd2, 1:200, 1L)$x[201:400])))   # only the population's cells
+  expect_true(all(is.na(lasco:::pop_modes(cd2, 1:200, 1L)$x[201:400])))   # only the population's cells
 })
 
 test_that("split_test(drift_test = \"modes\"): leaves cut from a continuous drift merge, a real subclone stays", {
@@ -983,13 +983,13 @@ test_that("split_test(drift_test = \"modes_event\"): an event in one set only st
   # the rule: the other set balanced on >= 75 % and >= 2 of the chromosomes where one set is imbalanced
   br = data.table(region = c("chr1p", "chr1q", "chr2p", "chr3p"), imbalance_a = c(0, 0.5, 1, 30), imbalance_b = c(20, 25, 15, 0),
                   share_a = c(0.5, 0.51, 0.49, 0.8), share_b = c(0.8, 0.85, 0.7, 0.5))
-  expect_true(scphasedcn:::event_absent(br, thr = 10))
-  expect_false(scphasedcn:::event_absent(br[1:2][, `:=`(imbalance_a = c(0, 12), share_a = c(0.5, 0.65))][], thr = 10))   # one chromosome, a has an event
-  expect_true(scphasedcn:::event_absent(br[1:2], thr = 10))                      # one chromosome, a event-free
+  expect_true(lasco:::event_absent(br, thr = 10))
+  expect_false(lasco:::event_absent(br[1:2][, `:=`(imbalance_a = c(0, 12), share_a = c(0.5, 0.65))][], thr = 10))   # one chromosome, a has an event
+  expect_true(lasco:::event_absent(br[1:2], thr = 10))                      # one chromosome, a event-free
   # a significant imbalance of only 0.02 (e.g. a few contaminating cells in a large set) is not an event
-  expect_true(scphasedcn:::event_absent(br[1:2][, `:=`(imbalance_a = c(0, 12), share_a = c(0.5, 0.52))][], thr = 10))
+  expect_true(lasco:::event_absent(br[1:2][, `:=`(imbalance_a = c(0, 12), share_a = c(0.5, 0.52))][], thr = 10))
   br2 = copy(br)[, `:=`(imbalance_a = c(0, 5, 1, 30), share_a = c(0.5, 0.6, 0.49, 0.8))]   # chr1q: a imbalanced too
-  expect_false(scphasedcn:::event_absent(br2, thr = 10))                         # 1 of 2 chromosomes absent
+  expect_false(lasco:::event_absent(br2, thr = 10))                         # 1 of 2 chromosomes absent
   expect_false("by_event" %in% names(tm))
   expect_identical(tm[, names(t0), with = FALSE][, differ := TRUE], t0)
   # leaves cut from one drifting imbalanced clone: both sets imbalanced, so no event bypass; merged as with "modes"
@@ -1046,7 +1046,7 @@ test_that("caller_tumour: coarse-clone defaults; the 0.1.1 values remain the old
   inp = tum2_input()
   for (k in c("disc_allele", "test_allele", "same_post", "drift_test"))
     expect_error(caller_tumour(inp, opts = stats::setNames(list("x"), k), verbose = FALSE), "should be one of")
-  expect_identical(scphasedcn:::check_clone_opts(list(drift_test = "modes_event"))$drift_test, "modes_event")
+  expect_identical(lasco:::check_clone_opts(list(drift_test = "modes_event"))$drift_test, "modes_event")
   expect_error(caller_tumour(inp, opts = list(disc_allele = "centred"), verbose = FALSE), "should be one of")
 })
 
@@ -1055,12 +1055,12 @@ test_that("same_state_groups: the clones the same-state merge joins (one trunk, 
   k = sg[label != "neutral", .N, by = clone][order(-N), clone][1]
   sg2 = rbind(sg, copy(sg[clone == k])[, clone := "Kdup"])
   K = unique(sg2$clone)
-  g1 = scphasedcn:::same_state_groups(sg2, stats::setNames(rep("T1", length(K)), K), 5e6)
+  g1 = lasco:::same_state_groups(sg2, stats::setNames(rep("T1", length(K)), K), 5e6)
   expect_identical(unname(g1[c(k, "Kdup")]), rep(g1[[k]], 2))
   expect_equal(uniqueN(g1), uniqueN(sg$clone))
   expect_true(all(g1[setdiff(K, c(k, "Kdup"))] == setdiff(K, c(k, "Kdup"))))
   # different trunks are never grouped
-  g2 = scphasedcn:::same_state_groups(sg2, stats::setNames(ifelse(K == "Kdup", "T2", "T1"), K), 5e6)
+  g2 = lasco:::same_state_groups(sg2, stats::setNames(ifelse(K == "Kdup", "T2", "T1"), K), 5e6)
   expect_identical(unname(g2["Kdup"]), "Kdup")
 })
 
@@ -1131,7 +1131,7 @@ test_that("cn_grid(baseline): every allelic state up to max_cn, prior centred on
   g2 = cn_grid()
   expect_equal(g2$label, state_label(g2$nA, g2$nB, 2L))
   # baseline_grid() drops the near-balanced imbalanced states
-  bg = scphasedcn:::baseline_grid(4)
+  bg = lasco:::baseline_grid(4)
   expect_false(any(c("4:3", "5:4") %in% bg$state))
   expect_true(all(c("3:2", "2:2", "3:1") %in% bg$state))
 })
@@ -1202,11 +1202,11 @@ test_that("check_clone_opts: ploidy is \"fit\" (default) or a number in [1, 8]; 
 
 test_that("a config file's tumour: ploidy number reaches caller_tumour as that number", {
   # block_params() coerces a value to the type of its default ("fit", a string): `ploidy: 2` arrives as "2"
-  o = scphasedcn:::block_params(list(ploidy = 2L), clone_defaults(), "tumour")
+  o = lasco:::block_params(list(ploidy = 2L), clone_defaults(), "tumour")
   expect_identical(o$ploidy, "2")
   expect_identical(check_clone_opts(o)$ploidy, 2)
-  expect_identical(check_clone_opts(scphasedcn:::block_params(list(ploidy = 3.5), clone_defaults(), "tumour"))$ploidy, 3.5)
-  expect_identical(check_clone_opts(scphasedcn:::block_params(list(ploidy = "fit"), clone_defaults(), "tumour"))$ploidy, "fit")
+  expect_identical(check_clone_opts(lasco:::block_params(list(ploidy = 3.5), clone_defaults(), "tumour"))$ploidy, 3.5)
+  expect_identical(check_clone_opts(lasco:::block_params(list(ploidy = "fit"), clone_defaults(), "tumour"))$ploidy, "fit")
   tf = tempfile(fileext = ".yaml")
   writeLines(c("tumour:", "  ploidy: 2", "  ploidy_tol: 0.02"), tf)
   pf = caller_params(tf)
@@ -1216,7 +1216,7 @@ test_that("a config file's tumour: ploidy number reaches caller_tumour as that n
 })
 
 test_that("contrast_floor_note names the clones whose depth contrast is at the lower bound of its grid", {
-  note = scphasedcn:::contrast_floor_note
+  note = lasco:::contrast_floor_note
   # a near-triploid profile fitted at the diploid baseline: compressed scale, c at its floor 0.6
   p = fake_profile_b(tri_states(), B = 3)
   f2 = fit_clone_states(p, baseline = 2)
@@ -1389,7 +1389,7 @@ test_that("confirmation null rows carry their own clone's baseline and contrast;
   asg = data.table(cell = c("a1", "a2", "b1", "n1", "u1"), clone = c("C1", "C1", "C2", "N0", "C9"))
   members = asg[clone != "C9"]
   regs = data.table(region = c("r1", "rx"), chrom = c("chr1", "chrX"))
-  rows = scphasedcn:::confirm_null_rows(asg$cell, regs, asg, members, par, c("C1", "C2"), matched = TRUE, haploid = "chrX")
+  rows = lasco:::confirm_null_rows(asg$cell, regs, asg, members, par, c("C1", "C2"), matched = TRUE, haploid = "chrX")
   expect_setequal(unique(rows$region), "r1")              # haploid chromosomes left out
   expect_false("u1" %in% rows$cell)                       # a cell whose clone has no members
   expect_equal(nrow(rows), 4 * 2)                         # 4 cells x 2 event clones
@@ -1397,7 +1397,7 @@ test_that("confirmation null rows carry their own clone's baseline and contrast;
   expect_equal(b1[, .(c, a, base_b, c_own, cn)], data.table(c = 0.9, a = 0.95, base_b = 3, c_own = 0.7, cn = 3L))
   n1 = rows[cell == "n1" & oclone == "C2"]
   expect_equal(n1[, .(c, base_b, c_own)], data.table(c = 0.7, base_b = 2, c_own = 0.8))
-  g = scphasedcn:::confirm_null_rows(asg$cell, regs, asg, members, par, c("C1", "C2"), matched = FALSE, haploid = "chrX")
+  g = lasco:::confirm_null_rows(asg$cell, regs, asg, members, par, c("C1", "C2"), matched = FALSE, haploid = "chrX")
   expect_equal(nrow(g), 4 * 4)                            # 4 cells x 4 generic states
   expect_true(all(g$c == 0.8))                            # the median c
   expect_equal(unique(g[cell == "a1", .(base_b, c_own, oclone)]), data.table(base_b = 3, c_own = 0.9, oclone = "C1"))
@@ -1409,11 +1409,11 @@ test_that("confirmation null rows carry their own clone's baseline and contrast;
   cc = m[clone == k, cell][1:5]
   rr = data.table(cell = cc, region = reg$region, cn = 3L, ploidy = 2L, f_state = 2 / 3, c = 0.75, a = 0.9, oclone = k,
                   base_b = 3, c_own = c(0.9, 0.9, 0.6, NA, 0.75))
-  sc = scphasedcn:::cell_state_scores(inp, reg, rr, m, inp$tpar, inp$rho, caller_defaults())
+  sc = lasco:::cell_state_scores(inp, reg, rr, m, inp$tpar, inp$rho, caller_defaults())
   sc = sc[match(cc, cell)]
   expect_equal(sc$shift0_, c(0.9, 0.9, 0.6, 0.75, 0.75) * log2(2 / 3))
   # without c_own the row's own c is the cell's (the cells of the hypothesis clone)
-  sc2 = scphasedcn:::cell_state_scores(inp, reg, rr[, !"c_own"], m, inp$tpar, inp$rho, caller_defaults())
+  sc2 = lasco:::cell_state_scores(inp, reg, rr[, !"c_own"], m, inp$tpar, inp$rho, caller_defaults())
   expect_equal(sc2$shift0_, rep(0.75 * log2(2 / 3), 5))
 })
 
@@ -1430,16 +1430,16 @@ test_that("cell_state_scores: the neutral of a haploid row is one copy (male chr
   cc = m[clone == k, cell][1:4]
   rr = data.table(cell = cc, region = reg$region, cn = 2L, ploidy = 1L, f_state = 1, c = 0.8, a = 0.9, oclone = k,
                   base_b = c(2, 2, 3, 3))
-  sc = scphasedcn:::cell_state_scores(inp, reg, rr, m, inp$tpar, inp$rho, caller_defaults())[match(cc, cell)]
+  sc = lasco:::cell_state_scores(inp, reg, rr, m, inp$tpar, inp$rho, caller_defaults())[match(cc, cell)]
   expect_equal(sc$shift0_, 0.8 * log2(1 / c(2, 2, 3, 3)))
   # a haploid 2:0 sits one copy above the neutral (it scored 0 when the neutral was taken at 2 copies)
   expect_equal(unique(sc[, signif(c * log2(pmax(cn, 0.2) / base_) - shift0_, 6)]), signif(0.8, 6))
   # relative to a reference pool the neutral is c log2(2 / B) on haploid rows too
-  sr = scphasedcn:::cell_state_scores(inp, reg, rr, m, inp$tpar, inp$rho, caller_defaults(), ref_cells = n0)[match(cc, cell)]
+  sr = lasco:::cell_state_scores(inp, reg, rr, m, inp$tpar, inp$rho, caller_defaults(), ref_cells = n0)[match(cc, cell)]
   expect_equal(sr$shift0_, 0.8 * log2(2 / c(2, 2, 3, 3)))
   # diploid rows are unchanged: c log2(2 / B) with or without the pool
   ra = copy(rr)[, `:=`(region = inp$regions[class == "chrom" & chrom == "chr1"][1]$region, ploidy = 2L, cn = 3L, f_state = 2 / 3)]
-  sa = scphasedcn:::cell_state_scores(inp, inp$regions[class == "chrom" & chrom == "chr1"][1], ra, m, inp$tpar, inp$rho,
+  sa = lasco:::cell_state_scores(inp, inp$regions[class == "chrom" & chrom == "chr1"][1], ra, m, inp$tpar, inp$rho,
                                       caller_defaults())[match(cc, cell)]
   expect_equal(sa$shift0_, 0.8 * log2(2 / c(2, 2, 3, 3)))
 })
@@ -1455,7 +1455,7 @@ test_that("a reference pool of any size is a pool: cell_state_scores and assign_
   cc = m[clone == k, cell][1:4]
   rr = data.table(cell = cc, region = reg$region, cn = 2L, ploidy = 1L, f_state = 1, c = 0.8, a = 0.9, oclone = k,
                   base_b = c(2, 2, 3, 3))
-  s6 = scphasedcn:::cell_state_scores(inp, reg, rr, m, inp$tpar, inp$rho, caller_defaults(), ref_cells = n6)[match(cc, cell)]
+  s6 = lasco:::cell_state_scores(inp, reg, rr, m, inp$tpar, inp$rho, caller_defaults(), ref_cells = n6)[match(cc, cell)]
   expect_equal(s6$shift0_, 0.8 * log2(2 / c(2, 2, 3, 3)))
   # the depth is relative to the 6 cells' mean
   rf = region_features(inp, reg, cells = c(cc, n6))
@@ -1504,7 +1504,7 @@ test_that("assign_cells: a piece without a state of a clone is taken at the clon
 
 test_that("baseline candidates are narrowed only after a fit with an informative clone, never after the provisional fit", {
   full = c(1.5, 2, 2.5, 3, 3.25, 3.5, 4, 4.5, 5)
-  nxt = scphasedcn:::next_baselines
+  nxt = lasco:::next_baselines
   # a near-triploid profile: informative, sample baseline 3
   p = fake_profile_b(tri_states(), B = 3)
   ff = fit_clone_states(p, baseline = "fit", baselines = full)
@@ -1562,10 +1562,10 @@ test_that("the seeded clone functions leave the caller's RNG state as they found
 test_that("the caller and split_disagree() fit and segment clone states through one helper that honours the options", {
   p = fake_profile_b(tri_states(), B = 3)
   o = modifyList(clone_defaults(), list(ploidy = 3, p_switch = 1e-4, min_win = 2, gain_support = 0, max_contra = Inf))
-  f = scphasedcn:::fit_states_opts(p, cn_grid(), o)
+  f = lasco:::fit_states_opts(p, cn_grid(), o)
   expect_identical(f, fit_clone_states(p, cn_grid(), p_switch = 1e-4, min_win = 2, baseline = 3, ploidy_tol = o$ploidy_tol))
   expect_equal(unique(f$par$base), 3)
-  expect_identical(scphasedcn:::segment_states_opts(f, cn_grid(), o),
+  expect_identical(lasco:::segment_states_opts(f, cn_grid(), o),
                    segment_clone(f, 1e-4, 2, cn_grid(), o$min_llr, o$min_excess, o$bal_frac, o$min_bal_len, Inf, 0))
 })
 
@@ -1619,14 +1619,14 @@ test_that("contrast_data maps blocks to regions by block id and has no allelic p
   expect_equal(ncol(cd$MA), 3L)
   expect_equal(cd$blk_region[c(1, 3)], c(1L, 2L))
   expect_true(is.na(cd$blk_region[2]))
-  agg = scphasedcn:::contrast_agg(cd)
+  agg = lasco:::contrast_agg(cd)
   expect_equal(sum(agg$XN), 9)
   # votes only on chr1, allelic channel only on chr2: no votes on the allelic regions, the depth part only
   cd1 = contrast_data(feat, votes[atom == 1L], atoms, regions, c("a", "b"), allelic_chroms = "chr2")
   expect_null(cd1$trip)
   expect_null(cd1$blk_region)
   expect_equal(dim(cd1$L), c(2L, 2L))
-  expect_equal(scphasedcn:::contrast_stat(cd1, 1, 2, rho = 0.01)$stat, 0)
+  expect_equal(lasco:::contrast_stat(cd1, 1, 2, rho = 0.01)$stat, 0)
 })
 
 test_that("caller_tumour stops with a clear error when allelic_exclude removes every vote", {
@@ -1714,7 +1714,7 @@ test_that("gain_support_pass at a half-integer baseline: a gain is above the int
          wk = data.table(window = wn$window, log2 = 0, n_cells = 100, base = 2.5, n_hap = 100, nA = nA),
          pk = data.table(clone = "K", c = 1, a = 1, base = 2.5), nodepth = logical(W), st = st, g = g, nb = 3L)
   }
-  gsp = scphasedcn:::gain_support_pass
+  gsp = lasco:::gain_support_pass
   # B = 2.5, nb = 3: a 2:1 run without depth support is copy-neutral (3 copies), not swapped for 3:0 (same depth)
   o1 = gsp(list(item("2:1", 90, "3:0")), 0.3, 0.5)[[1]]
   expect_true(all(st[o1$path] == "2:1"))
@@ -1824,26 +1824,26 @@ test_that("matched_null_confirm (one hypothesis at a time) equals the whole-tabl
   sg = copy(r0$segments); asg = copy(r0$assignments); par = as.data.table(r0$null_fit$clones$par)
   members = asg[confident == TRUE, .(cell, clone)]
   ev = sg[label != "neutral"]
-  ev_reg = scphasedcn:::seg_regions(ev[, .(clone, chrom, start, end)], inp$regions)
+  ev_reg = lasco:::seg_regions(ev[, .(clone, chrom, start, end)], inp$regions)
   ev[, region := ev_reg$region]
-  rows = asg[, .(cell, clone)][ev[, .(clone, region, cn, ploidy, f_state = fifelse(cn > 0, scphasedcn:::nA_of(state) / cn, 0.5), label)],
+  rows = asg[, .(cell, clone)][ev[, .(clone, region, cn, ploidy, f_state = fifelse(cn > 0, lasco:::nA_of(state) / cn, 0.5), label)],
                                on = "clone", allow.cartesian = TRUE, nomatch = NULL]
   rows[par, `:=`(c = i.c, a = i.a), on = "clone"]
-  rows[, `:=`(base_b = scphasedcn:::clone_baseline(par, clone), oclone = clone)]
+  rows[, `:=`(base_b = lasco:::clone_baseline(par, clone), oclone = clone)]
   pieces = segment_pieces(sg, inp$regions)
   ref = asg[ref_pool == TRUE, cell]
-  nr = scphasedcn:::confirm_null_rows(ref, pieces, asg, members, par, intersect(unique(ev$clone), members$clone), TRUE,
+  nr = lasco:::confirm_null_rows(ref, pieces, asg, members, par, intersect(unique(ev$clone), members$clone), TRUE,
                                       inp$haploid)
   nr[, kind := "pool"]
-  nx = scphasedcn:::cell_state_scores(inp, pieces, nr, members, inp$tpar, inp$rho, params, ref)
+  nx = lasco:::cell_state_scores(inp, pieces, nr, members, inp$tpar, inp$rho, params, ref)
   nsc = unique(nx[, intersect(c("cell", "region", "stratum", "kind", "oclone", "sd_class", "z", "sd_null", "shift0_", "nA_o", "n_o"),
                               names(nx)), with = FALSE], by = c("cell", "region", "oclone"))
-  sc0 = scphasedcn:::cell_state_scores(inp, ev_reg, rows, members, inp$tpar, inp$rho, params, ref)
-  bs = scphasedcn:::b_score(sc0, inp$tpar, inp$rho, params)
+  sc0 = lasco:::cell_state_scores(inp, ev_reg, rows, members, inp$tpar, inp$rho, params, ref)
+  bs = lasco:::b_score(sc0, inp$tpar, inp$rho, params)
   sc0[bs, score := i.s_comb, on = .(cell, region)]
   # the whole table (the code up to this version)
   sc1 = copy(sc0)
-  mn = scphasedcn:::b_matched_null(sc1, copy(nsc), inp$tpar, inp$rho, params)
+  mn = lasco:::b_matched_null(sc1, copy(nsc), inp$tpar, inp$rho, params)
   nb = mn$nb
   nb[, class := hyp]
   bt1 = budget_thresholds(nb, scores = "s_comb", by = c("class", "stratum"), cv = FALSE, params = params, null = rep(TRUE, nrow(nb)))
@@ -1856,7 +1856,7 @@ test_that("matched_null_confirm (one hypothesis at a time) equals the whole-tabl
               rt(nbc)[, `:=`(hyp = "all", kind = "all")], use.names = TRUE)
   # one hypothesis at a time
   sc2 = copy(sc0)
-  mc = scphasedcn:::matched_null_confirm(sc2, copy(nsc), inp$tpar, inp$rho, params)
+  mc = lasco:::matched_null_confirm(sc2, copy(nsc), inp$tpar, inp$rho, params)
   expect_gt(uniqueN(nb$hyp), 2)
   expect_identical(mc$sc, mn$sc)
   expect_identical(mc$bt, bt1)
@@ -1865,7 +1865,7 @@ test_that("matched_null_confirm (one hypothesis at a time) equals the whole-tabl
   tb = table(factor(nb$hyp, levels = unique(nb$hyp)))
   expect_identical(mc$n_null, stats::setNames(as.integer(tb), names(tb)))
   # no hypothesis with null rows: NULL (the caller then takes the whole-table path)
-  expect_null(scphasedcn:::matched_null_confirm(copy(sc0), copy(nsc)[0], inp$tpar, inp$rho, params))
+  expect_null(lasco:::matched_null_confirm(copy(sc0), copy(nsc)[0], inp$tpar, inp$rho, params))
 })
 
 test_that("cell_state_scores: clones scored on their own regions (a vote table per clone) as each clone alone", {
@@ -1874,16 +1874,16 @@ test_that("cell_state_scores: clones scored on their own regions (a vote table p
   members = asg[confident == TRUE, .(cell, clone)]
   ev = sg[label != "neutral" & clone != "N0"]
   expect_gte(uniqueN(ev$clone), 2)
-  ev_reg = scphasedcn:::seg_regions(ev[, .(clone, chrom, start, end)], inp$regions)
+  ev_reg = lasco:::seg_regions(ev[, .(clone, chrom, start, end)], inp$regions)
   ev[, region := ev_reg$region]
-  rows = asg[, .(cell, clone)][ev[, .(clone, region, cn, ploidy, f_state = fifelse(cn > 0, scphasedcn:::nA_of(state) / cn, 0.5), label)],
+  rows = asg[, .(cell, clone)][ev[, .(clone, region, cn, ploidy, f_state = fifelse(cn > 0, lasco:::nA_of(state) / cn, 0.5), label)],
                                on = "clone", allow.cartesian = TRUE, nomatch = NULL]
   rows[par, `:=`(c = i.c, a = i.a), on = "clone"]
-  rows[, `:=`(base_b = scphasedcn:::clone_baseline(par, clone), oclone = clone)]
+  rows[, `:=`(base_b = lasco:::clone_baseline(par, clone), oclone = clone)]
   ref = asg[ref_pool == TRUE, cell]
-  both = scphasedcn:::cell_state_scores(inp, ev_reg, rows, members, inp$tpar, inp$rho, caller_defaults(), ref)
+  both = lasco:::cell_state_scores(inp, ev_reg, rows, members, inp$tpar, inp$rho, caller_defaults(), ref)
   one = rbindlist(lapply(unique(rows$clone), function(k)
-    scphasedcn:::cell_state_scores(inp, ev_reg[region %in% ev[clone == k, region]], rows[clone == k], members, inp$tpar, inp$rho,
+    lasco:::cell_state_scores(inp, ev_reg[region %in% ev[clone == k, region]], rows[clone == k], members, inp$tpar, inp$rho,
                                    caller_defaults(), ref)))
   setkey(both, cell, region); setkey(one, cell, region)
   expect_true(any(both$n_o > 0))

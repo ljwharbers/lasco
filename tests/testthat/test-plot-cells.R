@@ -41,7 +41,7 @@ pc_result = function(feat) {
   asg = ct[, .(cell, clone, posterior = 1, assigned = TRUE, ref_pool = clone == "N0")]
   clones = data.table(clone = c("N0", "CA", "CB"), c = c(1, 0.8, 0.8), a = c(1, 0.9, 0.9))
   regs = feat$regions
-  new_scphasedcn("tumour", cells = sim_tum2$scn$cells[, .(cell, n_frag)], regions = regs, calls = calls,
+  new_lasco("tumour", cells = sim_tum2$scn$cells[, .(cell, n_frag)], regions = regs, calls = calls,
                  assignments = asg, segments = seg, clones = clones)
 }
 
@@ -113,7 +113,7 @@ test_that("normal-mode tracks use the cell's events on a neutral baseline", {
   cells = res$cells$cell[1:4]
   ev = data.table(cell = cells[1], chrom = "chr21", start = 0, end = 2e7, state = "gain", top_region = "chr21",
                   score = 5, level = "cell", top_class = "chrom", n_regions = 1L)
-  nres = new_scphasedcn("normal", cells = res$cells, regions = res$regions, events = ev)
+  nres = new_lasco("normal", cells = res$cells, regions = res$regions, events = ev)
   tr = cell_tracks(feat, nres, cells = cells, orient = "pseudobulk")
   expect_identical(attr(tr, "orient"), "pseudobulk")
   f = tr$fit[cell == cells[1] & source == "confirmed"]
@@ -148,7 +148,7 @@ test_that("male chrX: the neutral segment follows the depth reference (cell-type
   n0 = s$scn$cells[cell_type == "normal", cell][1:20]
   for (m in c("celltype", "model")) {
     feat = if (m == "celltype") pc_features_celltype() else pc_features()
-    nres = new_scphasedcn("normal", cells = s$scn$cells[, .(cell, n_frag)], regions = feat$regions)
+    nres = new_lasco("normal", cells = s$scn$cells[, .(cell, n_frag)], regions = feat$regions)
     tr = cell_tracks(feat, nres, cells = n0, orient = "pseudobulk")
     obs = tr$depth[size == 5e6 & chrom == "chrX", stats::median(log2)]
     ex = unique(tr$fit[chrom == "chrX", log2_exp])
@@ -164,7 +164,7 @@ test_that("normal-mode events on a haploid chromosome get haploid states", {
   cx = feat$win$windows[chrom == "chrX", .(start = min(start), end = max(end))]
   ev = data.table(cell = cells[1:2], chrom = "chrX", start = cx$start, end = cx$end, state = c("loss", "gain"),
                   top_region = "chrX", score = 5, level = "cell", top_class = "chrom", n_regions = 1L)
-  nres = new_scphasedcn("normal", cells = res$cells, regions = res$regions, events = ev)
+  nres = new_lasco("normal", cells = res$cells, regions = res$regions, events = ev)
   tr = cell_tracks(feat, nres, cells = cells, orient = "pseudobulk")
   f = tr$fit[chrom == "chrX" & source == "confirmed"]
   expect_identical(f[cell == cells[1], state], "0:0")
@@ -175,7 +175,7 @@ test_that("normal-mode events on a haploid chromosome get haploid states", {
   r21 = res$regions[region == "chr21"]
   ev2 = data.table(cell = cells[3], chrom = "chr21", start = NA_real_, end = NA_real_, state = "loss",
                    top_region = "chr21", score = 5, level = "cell", top_class = "chrom", n_regions = 1L)
-  tr2 = cell_tracks(feat, new_scphasedcn("normal", cells = res$cells, regions = res$regions, events = ev2), cells = cells[3])
+  tr2 = cell_tracks(feat, new_lasco("normal", cells = res$cells, regions = res$regions, events = ev2), cells = cells[3])
   g = tr2$fit[source == "confirmed"]
   expect_equal(c(g$start, g$end), c(r21$start, r21$end))
 })
@@ -227,7 +227,7 @@ test_that("tumour tracks without a reference pool follow the caller's expected d
   # a male tumour result without a pool on cell-type matched features: caller_tumour() scores the cells without a pool
   # against B copies (a male chrX 1:0 at c log2(1 / B)), so the tracks do too; with a pool the ploidy x B / 2
   feat = pc_features_celltype()
-  expect_identical(scphasedcn:::features_depth_method(feat), "celltype")
+  expect_identical(lasco:::features_depth_method(feat), "celltype")
   res = pc_result(feat)
   res$clones = copy(res$clones)[, baseline := c(2, 3, NA)]
   ca = res$assignments[clone == "CA", cell][1:2]
@@ -244,7 +244,7 @@ test_that("tumour tracks without a reference pool follow the caller's expected d
   expect_equal(unique(fp[cell %in% ca & chrom == "chrX", log2_exp]), 0.8 * log2(1 / 1.5))
   expect_equal(unique(fp[cell == n0 & chrom == "chrX", log2_exp]), 0)
   # normal mode keeps the features' depth method: cell-type matched depth puts a male chrX at the ploidy
-  nres = new_scphasedcn("normal", cells = res$cells, regions = res$regions)
+  nres = new_lasco("normal", cells = res$cells, regions = res$regions)
   expect_equal(unique(cell_tracks(feat, nres, cells = n0, orient = "pseudobulk")$fit[chrom == "chrX", log2_exp]), 0)
 })
 
@@ -334,8 +334,8 @@ test_that("cell_tracks and the plots run on call_scn() results, the same after w
   expect_equal(nrow(tr$fit[source == "inherited"]), nrow(inh))
   expect_equal(sum(tr$meta$n_inherited), nrow(inh))
   out = file.path(tempdir(), "plotcells_tum_out")
-  write_scphasedcn(res, out)
-  tr2 = cell_tracks(feat, read_scphasedcn(out))
+  write_lasco(res, out)
+  tr2 = cell_tracks(feat, read_lasco(out))
   expect_equal(tr2, tr)
   cl = tr$meta[!is.na(clone)][order(-n_confirmed)]$cell[1]
   expect_s3_class(ggplot2::ggplot_build(plot_cell_tracks(tr, cl, raster = FALSE)[[1]]), "ggplot_built")
@@ -355,7 +355,7 @@ test_that("cell_tracks and the plots run on call_scn() results, the same after w
 })
 
 test_that("inst/scripts/plot_cells.R --help exits 0 without data", {
-  script = system.file("scripts", "plot_cells.R", package = "scphasedcn")
+  script = system.file("scripts", "plot_cells.R", package = "lasco")
   expect_true(file.exists(script))
   rs = file.path(R.home("bin"), "Rscript")
   out = suppressWarnings(system2(rs, c(script, "--help"), stdout = TRUE, stderr = TRUE))
@@ -365,11 +365,11 @@ test_that("inst/scripts/plot_cells.R --help exits 0 without data", {
 })
 
 test_that("plot_cells.R fails with usage on bad input and plots a written run", {
-  # the script loads the installed package: run it under R CMD check (or SCPHASEDCN_TEST_CLI=true after an install)
-  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("SCPHASEDCN_TEST_CLI", "FALSE"))))
+  # the script loads the installed package: run it under R CMD check (or LASCO_TEST_CLI=true after an install)
+  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("LASCO_TEST_CLI", "FALSE"))))
   skip_if_not_installed("ggplot2")
   skip_if_not_installed("patchwork")
-  script = system.file("scripts", "plot_cells.R", package = "scphasedcn")
+  script = system.file("scripts", "plot_cells.R", package = "lasco")
   rs = file.path(R.home("bin"), "Rscript")
   run = function(...) suppressWarnings(system2(rs, c(script, ...), stdout = TRUE, stderr = TRUE))
   bad = list(list(args = character(), msg = "--run is required"),
@@ -387,7 +387,7 @@ test_that("plot_cells.R fails with usage on bad input and plots a written run", 
   res = pc_result(feat)
   rd = file.path(tempdir(), "plotcells_cli_run")
   unlink(rd, recursive = TRUE)
-  write_scphasedcn(res, rd)
+  write_lasco(res, rd)
   ff = file.path(tempdir(), "plotcells_cli_features.rds")
   saveRDS(feat, ff)
   od = file.path(tempdir(), "plotcells_cli_out")
@@ -460,7 +460,7 @@ test_that("raster = TRUE degrades to unrasterised points with one message when g
   cb = res$assignments[clone == "CB", cell][1]
   tr = cell_tracks(feat, res, cells = cb)
   # the session's probe result is reset for the test and put back afterwards
-  rc = scphasedcn:::.scphasedcn_raster
+  rc = lasco:::.lasco_raster
   old = rc$ok
   on.exit(if (is.null(old)) rm(list = intersect("ok", ls(rc)), envir = rc) else rc$ok = old, add = TRUE)
   rm(list = intersect("ok", ls(rc)), envir = rc)
@@ -494,11 +494,11 @@ test_that("the rasterisation probe draws on a throw-away device and closes it ag
   dev0 = grDevices::dev.cur()
   on.exit(if (dev0 %in% grDevices::dev.list()) grDevices::dev.off(dev0), add = TRUE)
   list0 = grDevices::dev.list()
-  try(scphasedcn:::raster_probe(), silent = TRUE)
+  try(lasco:::raster_probe(), silent = TRUE)
   expect_identical(grDevices::dev.list(), list0)
   expect_identical(grDevices::dev.cur(), dev0)
   # a probe whose device cannot be opened fails without touching the device list
   local_mocked_bindings(pdf_plain = function(...) stop("no device"))
-  expect_error(scphasedcn:::raster_probe(), "no device to draw on")
+  expect_error(lasco:::raster_probe(), "no device to draw on")
   expect_identical(grDevices::dev.list(), list0)
 })

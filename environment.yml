@@ -1,8 +1,8 @@
-# Conda environment with everything scphasedcn needs (R and Python packages + htslib tools).
+# Conda environment with everything lasco needs (R and Python packages + htslib tools).
 #   conda env create -f environment.yml        (or: micromamba create -f environment.yml)
-#   conda activate scphasedcn
+#   conda activate lasco
 #   pip install ./python && R CMD INSTALL .
-name: scphasedcn
+name: lasco
 channels:
   - conda-forge
   - bioconda

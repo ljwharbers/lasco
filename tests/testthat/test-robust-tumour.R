@@ -67,14 +67,14 @@ test_that("caller_tumour stops with a clear message when no cell reaches trunk_p
 # ---- run notes on fits at a bound of their grid ----------------------------------------------------------------------
 
 test_that("rho_ceiling_note and baseline_bound_note name the clones at a bound of their grid, never N0", {
-  rn = scphasedcn:::rho_ceiling_note
+  rn = lasco:::rho_ceiling_note
   par = data.table(clone = c("C1", "C2", "N0"), c = 0.9, a = 0.9, rho = c(0.03, 0.01, 0.03), base = c(2, 5, 2))
   expect_match(rn(par, 0.03), "^clone allelic overdispersion at the top of its grid \\(rho = 0\\.03\\): C1;")
   expect_false(grepl("N0|C2", rn(par, 0.03)))
   expect_length(rn(par, 0.1), 0)
   expect_length(rn(par, NULL), 0)
   expect_length(rn(par[, .(clone, c)], 0.03), 0)
-  bn = scphasedcn:::baseline_bound_note
+  bn = lasco:::baseline_bound_note
   expect_match(bn(par, c(1.5, 5)), "^clone baseline at the edge of the candidate baselines \\(1\\.5 to 5\\): C2 \\(baseline 5\\);")
   expect_match(bn(data.table(clone = c("C1", "C3"), base = c(1.5, 5.25)), c(1.5, 5)), "C1 \\(baseline 1\\.5\\), C3 \\(baseline 5\\.25\\)")
   expect_length(bn(par[clone != "C2"], c(1.5, 5)), 0)
@@ -162,7 +162,7 @@ test_that("simulate_scn with a one-bin genome", {
 # ---- file safety and the confirmation invariant ----------------------------------------------------------------------
 
 test_that("save_rds_atomic writes through a temporary file: an interrupted write leaves no file and no temporary file", {
-  sa = scphasedcn:::save_rds_atomic
+  sa = lasco:::save_rds_atomic
   d = tempfile("ck_"); dir.create(d); on.exit(unlink(d, recursive = TRUE), add = TRUE)
   ck = file.path(d, "ck.rds")
   sa(list(a = 1), ck)

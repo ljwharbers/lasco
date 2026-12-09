@@ -1,5 +1,5 @@
 # test-robust-cli-io.R: the command-line parser (cli_args(), lenient and strict), the package scripts' argument checks,
-# safe replacement of written results (write_scphasedcn(), write_bins_h5ad()), write_fragments() paths, the fragment
+# safe replacement of written results (write_lasco(), write_bins_h5ad()), write_fragments() paths, the fragment
 # table read by header name (read_hap_fragments()), the extraction format stamp (check_extraction(), summary.json),
 # the missing fragment table, the run record (session_info.txt, the command note) and the h5ad reader's CSC / dense X.
 
@@ -126,7 +126,7 @@ test_that("read_bins_h5ad reads X written as a CSC group and as a dense array", 
   }
 })
 
-# ---- write_scphasedcn: safe replacement and the session record ----------------------------------------------------
+# ---- write_lasco: safe replacement and the session record ----------------------------------------------------
 robust_result = function() {
   rg = fake_regions(tiles = c("20Mb" = 2e7))
   ff = fake_features(100, rg, seed = 10)
@@ -134,39 +134,39 @@ robust_result = function() {
   call_scn(tempdir(), "normal", features = fe, embedding = FALSE, verbose = FALSE, caller_args = list(n_draws = 500))
 }
 
-test_that("write_scphasedcn: a failure part-way leaves the previous result in place and no temporary directory", {
+test_that("write_lasco: a failure part-way leaves the previous result in place and no temporary directory", {
   res = robust_result()
   out = file.path(tempdir(), "robust_write_fail")
   unlink(out, recursive = TRUE)
-  files = write_scphasedcn(res, out, write_scores = TRUE)
+  files = write_lasco(res, out, write_scores = TRUE)
   before = list.files(out, all.files = TRUE, no.. = TRUE)
   md5 = tools::md5sum(file.path(out, before))
-  local_mocked_bindings(scphasedcn_summary = function(obj) stop("disk full"))
-  expect_error(write_scphasedcn(res, out), "disk full")
+  local_mocked_bindings(lasco_summary = function(obj) stop("disk full"))
+  expect_error(write_lasco(res, out), "disk full")
   expect_identical(list.files(out, all.files = TRUE, no.. = TRUE), before)
   expect_identical(tools::md5sum(file.path(out, before)), md5)
 })
 
-test_that("write_scphasedcn: paths are those of the output directory; session_info.txt on request", {
+test_that("write_lasco: paths are those of the output directory; session_info.txt on request", {
   res = robust_result()
   out = file.path(tempdir(), "robust_write_paths")
   unlink(out, recursive = TRUE)
-  files = write_scphasedcn(res, out)
+  files = write_lasco(res, out)
   expect_identical(unname(files), file.path(out, names(files)))
   expect_false("session_info.txt" %in% names(files))
   expect_identical(readRDS(file.path(out, "result.rds"))$files[names(files)], files)
   expect_setequal(list.files(out, all.files = TRUE, no.. = TRUE), names(files))
-  expect_true("session_info.txt" %in% scphasedcn_output_files())
-  f2 = write_scphasedcn(res, out, session_info = TRUE)
+  expect_true("session_info.txt" %in% lasco_output_files())
+  f2 = write_lasco(res, out, session_info = TRUE)
   expect_identical(setdiff(names(f2), names(files)), "session_info.txt")
   si = readLines(file.path(out, "session_info.txt"))
-  expect_true(any(grepl("^scphasedcn [0-9]", si)))
+  expect_true(any(grepl("^lasco [0-9]", si)))
   expect_true(any(grepl("^R version", si)))
   expect_true(any(grepl("data.table", si)))
   expect_true(any(grepl("`session_info.txt`", readLines(file.path(out, "NOTES.md")), fixed = TRUE)))
   expect_true("session_info.txt" %in% names(readRDS(file.path(out, "result.rds"))$files))
   # a later run without it removes the stale copy (it is one of the writer's files)
-  write_scphasedcn(res, out)
+  write_lasco(res, out)
   expect_false(file.exists(file.path(out, "session_info.txt")))
 })
 
@@ -257,7 +257,7 @@ test_that("check_extraction: format_version of summary.json, unfinished merges, 
   d = tempfile("extr"); dir.create(d)
   expect_silent(check_extraction(d))                               # no summary.json, no partials: simulated / old
   dir.create(file.path(d, "partials"))
-  expect_warning(check_extraction(d), "no summary.json.*unfinished.*scphasedcn merge")
+  expect_warning(check_extraction(d), "no summary.json.*unfinished.*lasco merge")
   write_json_like(summary_json(NULL), file.path(d, "summary.json"))      # before the stamp: silent
   expect_silent(check_extraction(d))
   y = yaml::read_yaml(file.path(d, "summary.json"), readLines.warn = FALSE)
@@ -266,7 +266,7 @@ test_that("check_extraction: format_version of summary.json, unfinished merges, 
   write_json_like(summary_json(1), file.path(d, "summary.json"))
   expect_silent(check_extraction(d))
   write_json_like(summary_json(2), file.path(d, "summary.json"))
-  expect_error(check_extraction(d), "newer extractor \\(summary.json format_version 2;.*update the scphasedcn R package")
+  expect_error(check_extraction(d), "newer extractor \\(summary.json format_version 2;.*update the lasco R package")
   writeLines("{\"chroms\": [\"chr1\", ", file.path(d, "summary.json"))
   expect_warning(check_extraction(d), "could not read")
 })
@@ -286,18 +286,18 @@ test_that("write_sim_dataset stamps summary.json; read_sample_depth stops on a n
 # ---- the package scripts ------------------------------------------------------------------------------------------
 cli_run = function(script, ..., env = character()) {
   rs = file.path(R.home("bin"), "Rscript")
-  suppressWarnings(system2(rs, c(system.file("scripts", script, package = "scphasedcn"), ...), stdout = TRUE,
+  suppressWarnings(system2(rs, c(system.file("scripts", script, package = "lasco"), ...), stdout = TRUE,
                            stderr = TRUE, env = env))
 }
 
 test_that("call_scn.R and plot_cells.R: --version, and bad arguments fail cleanly before any work", {
-  # the script loads the installed package: run it under R CMD check (or SCPHASEDCN_TEST_CLI=true after an install)
-  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("SCPHASEDCN_TEST_CLI", "FALSE"))))
-  ver = as.character(utils::packageVersion("scphasedcn"))
+  # the script loads the installed package: run it under R CMD check (or LASCO_TEST_CLI=true after an install)
+  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("LASCO_TEST_CLI", "FALSE"))))
+  ver = as.character(utils::packageVersion("lasco"))
   for (sc in c("call_scn.R", "plot_cells.R")) {
     v = cli_run(sc, "--version")
     expect_null(attr(v, "status"), info = sc)
-    expect_true(any(grepl(paste0("scphasedcn ", ver), v, fixed = TRUE)), info = sc)
+    expect_true(any(grepl(paste0("lasco ", ver), v, fixed = TRUE)), info = sc)
   }
   out = file.path(tempdir(), "robust_cli_never")
   unlink(out, recursive = TRUE)
@@ -327,7 +327,7 @@ test_that("call_scn.R and plot_cells.R: --version, and bad arguments fail cleanl
 })
 
 test_that("call_scn.R: the sample's type sets the mode (trimmed, any case); a misspelt type fails naming it", {
-  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("SCPHASEDCN_TEST_CLI", "FALSE"))))
+  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("LASCO_TEST_CLI", "FALSE"))))
   s = sim_tum2
   d = file.path(tempdir(), "robust_cli_tum")
   unlink(d, recursive = TRUE)
@@ -357,7 +357,7 @@ test_that("call_scn.R: the sample's type sets the mode (trimmed, any case); a mi
   expect_null(attr(log, "status"))
   expect_true(any(grepl("mode tumour", log, fixed = TRUE)), info = paste(log, collapse = "\n"))
   expect_true(all(file.exists(file.path(out, c("clones.tsv", "assignments.tsv", "session_info.txt", "NOTES.md")))))
-  res = read_scphasedcn(out)
+  res = read_lasco(out)
   expect_identical(res$mode, "tumour")
   expect_identical(res$params$seed, 3)
   notes = readLines(file.path(out, "NOTES.md"))

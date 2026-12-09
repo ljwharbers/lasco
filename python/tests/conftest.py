@@ -1,4 +1,4 @@
-"""Synthetic SPLONGGET-like BAM for the scphasedcn tests (built with pysam; see docstrings for the expected answers)."""
+"""Synthetic SPLONGGET-like BAM for the lasco tests (built with pysam; see docstrings for the expected answers)."""
 from __future__ import annotations
 
 import hashlib
@@ -261,7 +261,7 @@ def sample_args(genome, bam, vcf, out, binsize=100_000):
 @pytest.fixture(scope="session")
 def extracted(genome, bam, vcf, tmp_path_factory):
     """Run extract (default layers) on chr1, chr2, chrM, chrX and merge; return the output directory."""
-    from scphasedcn.cli import main
+    from lasco.cli import main
     out = tmp_path_factory.mktemp("out")
     common = sample_args(genome, bam, vcf, out)
     for c in ("chr1", "chr2", "chrM", "chrX"):

@@ -18,7 +18,7 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 | DNA BAM | yes | coordinate sorted and indexed, GRCh38 / hg38 with `chr` names, the cell barcode in the `CB` tag; duplicates flagged or removed |
 | cell whitelist | yes | one barcode per line (a trailing `-1` is stripped) |
 | reference FASTA | yes | the FASTA the reads were aligned to (GC content per bin), with its `.fai` |
-| phased heterozygous SNPs | for the allele channel; required in tumour mode | VCF with `GT` phased (`0|1`) and a `PS` phase-set tag, e.g. Clair3 + longphase, selected with `scphasedcn select-hets`; normal-tissue mode: preferably joined into chromosome-wide haplotypes with `scphasedcn hybrid-phase` (section 1) |
+| phased heterozygous SNPs | for the allele channel; required in tumour mode | VCF with `GT` phased (`0|1`) and a `PS` phase-set tag, e.g. Clair3 + longphase, selected with `lasco select-hets`; normal-tissue mode: preferably joined into chromosome-wide haplotypes with `lasco hybrid-phase` (section 1) |
 | sex | yes | `female` or `male` (chrX / chrY copy number) |
 | cell metadata | no | cell types (normal tissue), cells known to be copy-number neutral, groups; see below |
 | known events | no | regions reported as their own calls (e.g. a known trisomy; `name=chr:start-end`, 0-based half-open, an open end = the chromosome end); normal mode calls them per cell, in pools only with `pool_events` (off by default, experimental) |
@@ -57,7 +57,7 @@ longphase phase -s pass_het.vcf.gz -b sample.clean.bam -r GRCh38.fa -o sample.lo
 bgzip sample.longphase.vcf && tabix -p vcf sample.longphase.vcf.gz
 
 # 4. select the sites the extractor uses
-scphasedcn select-hets --vcf sample.longphase.vcf.gz --out het_phased.vcf.gz \
+lasco select-hets --vcf sample.longphase.vcf.gz --out het_phased.vcf.gz \
     --loci 1000G_snvs_hg38.vcf.gz --stats het_phased.select_stats.tsv
 ```
 
@@ -90,7 +90,7 @@ for c in $(echo chr{1..22} chrX); do
 done
 
 # 6. orient the longphase blocks by the population phase: one phase set per chromosome
-scphasedcn hybrid-phase --blocks het_phased.vcf.gz --population 'popphased_{chrom}.vcf.gz' \
+lasco hybrid-phase --blocks het_phased.vcf.gz --population 'popphased_{chrom}.vcf.gz' \
     --out het_hybrid.vcf.gz --block-tsv hybrid_blocks.tsv --chrom-tsv hybrid_chroms.tsv
 ```
 
@@ -143,22 +143,22 @@ Limits:
 - With blocks alone, only events shared by several percent of the cells are visible in the allele channel. The depth
   channel does not depend on phasing.
 
-## 2. Extraction (`scphasedcn`)
+## 2. Extraction (`lasco`)
 
 ```bash
 # normal tissue: the hybrid VCF of step 6; tumour: het_phased.vcf.gz of step 4
-scphasedcn run --bam sample.bam --barcodes barcodes.tsv.gz --fasta GRCh38.fa \
+lasco run --bam sample.bam --barcodes barcodes.tsv.gz --fasta GRCh38.fa \
     --snps het_hybrid.vcf.gz --phased --out results/sample/extract --jobs 8
 ```
 
 `run` extracts every chromosome in parallel (`--jobs`; a deep chromosome takes a few GB of memory) and merges. On a
-cluster, run `scphasedcn extract --chrom <chrom>` as one job per chromosome and `scphasedcn merge` after them, with the
+cluster, run `lasco extract --chrom <chrom>` as one job per chromosome and `lasco merge` after them, with the
 same options (without `--chroms`, `merge` merges the chromosomes `run` would extract, those of the BAM header, and
 fails naming any without a finished partial, e.g. a job that died; `--allow-missing` merges without them). A sample yaml keeps the paths in one place (`--config sample.yaml --sample <key>`, also read by the
 caller's command line):
 
 ```{r template, comment = ""}
-cat(readLines(system.file("extdata", "sample_template.yaml", package = "scphasedcn")), sep = "\n")
+cat(readLines(system.file("extdata", "sample_template.yaml", package = "lasco")), sep = "\n")
 ```
 
 Reference files: the FASTA is required. The blacklist, centromeres and chromosome sizes default to the bundled hg38
@@ -194,7 +194,7 @@ pieces).
 The package's simulator writes the same layout:
 
 ```{r layout}
-library(scphasedcn)
+library(lasco)
 sim = simulate_scn(n_cells = 40, seed = 1)
 d = file.path(tempdir(), "sim_extract")
 invisible(write_sim_dataset(sim, d))
@@ -238,16 +238,16 @@ default).
 
 SPLONGGET also gives long-read cDNA of the same nuclei. Its allele counts are an independent check of the allelic
 clone events of tumour mode (`cdna_support()`, `call_scn.R --cdna`; see the outputs vignette). The extractor command
-`scphasedcn alleles-cdna` (one chromosome) + `scphasedcn merge-cdna` restores this channel, which was removed from the
+`lasco alleles-cdna` (one chromosome) + `lasco merge-cdna` restores this channel, which was removed from the
 extractor before 0.1.0. Run it on the genome-aligned, deduplicated cDNA BAM with the SNP VCF of the DNA extraction and
 the same cell whitelist; the cDNA barcodes are in RNA space, so give the GEX -> ATAC map:
 
 ```bash
 for c in $(echo chr{1..22} chrX); do       # the chromosomes with SNPs in the VCF
-  scphasedcn alleles-cdna --bam cdna.genome.dedup.bam --snps het_phased.vcf.gz --phased \
+  lasco alleles-cdna --bam cdna.genome.dedup.bam --snps het_phased.vcf.gz --phased \
       --barcodes barcodes.tsv.gz --barcode-map barcode_mapping.tsv --umi-tag UB --chrom $c --out results/sample/cdna
 done
-scphasedcn merge-cdna --out results/sample/cdna
+lasco merge-cdna --out results/sample/cdna
 ```
 
 `--umi-tag` has no default (pipelines differ: e.g. `UB` corrected, `UR` raw UMIs). The output directory holds

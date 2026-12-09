@@ -13,9 +13,9 @@
 #      copy-number-flat cells can carry tumour haplotypes, so the normal reference is cleaned with the allele
 #      channel.
 # Inputs: an `scn_features`-like list (see [caller_tumour()] for the components used) or the
-#         individual tables (features, regions, votes, atoms; vignette("scphasedcn-outputs", package = "scphasedcn")).
+#         individual tables (features, regions, votes, atoms; vignette("lasco-outputs", package = "lasco")).
 # Outputs: data.tables (clone feature matrix, clones, profiles, state log-likelihoods, segments,
-#          assignments, calls) and a `scphasedcn` object in mode "tumour".
+#          assignments, calls) and a `lasco` object in mode "tumour".
 # The globalVariables() block below covers the column names used across all four clones_*.R files.
 
 utils::globalVariables(c(
@@ -429,7 +429,7 @@ cell_state_scores = function(inp, regs, rows, k_members, tpar, rho, params, ref_
 }
 utils::globalVariables(c("s_depth", "s_allele", "i.oA", "i.oN", "oclone"))
 
-b_fun = function(f) get(f, envir = asNamespace("scphasedcn"))
+b_fun = function(f) get(f, envir = asNamespace("lasco"))
 
 # run note on clones whose fitted depth contrast `c` sits at the lower bound of its grid (`floor`, fit_clone_states()
 # `contrast`): the depth scale of such a clone is not determined by the data (typically a baseline the fit could not
@@ -746,7 +746,7 @@ utils::globalVariables(c("hyp", "kind", "call_s_comb", "n_called"))
 #'   confirmation null and of the reference cleaning, [clean_reference()])
 #' @param opts tumour-mode options ([clone_defaults()])
 #' @param verbose log progress
-#' @return `scphasedcn` (mode tumour) with clones, assignments, segments, profiles, calls (plus `extra`:
+#' @return `lasco` (mode tumour) with clones, assignments, segments, profiles, calls (plus `extra`:
 #'   intermediate results in `null_fit$clones`). `clones` has one row per clone and one row per doublet clone of the
 #'   final clone ids (`doublet` TRUE: flagged by an EM round since the clone ids were last numbered, and dissolved, so it
 #'   has no segments, profiles or assigned cells); every clone id in it is unique. Every doublet flag of the run, with
@@ -1325,7 +1325,7 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
   events = consolidate_calls(if (is.null(calls)) data.table(cell = character(), region = character(), class = character(),
                                chrom = character(), start = numeric(), end = numeric(), state = character(), score = numeric(),
                                called = logical(), level = character(), reportable = logical()) else calls, all_regions)
-  new_scphasedcn("tumour", cells = inp$cells, regions = all_regions, features = NULL, thresholds = thresholds, calls = calls, events = events,
+  new_lasco("tumour", cells = inp$cells, regions = all_regions, features = NULL, thresholds = thresholds, calls = calls, events = events,
               clones = clone_tab, assignments = asg, segments = sg, profiles = st$profiles,
               null_fit = list(tpar = inp$tpar, rho = inp$rho, ref_thr = cr$thr, rho_confirm = rho_c, tpar_confirm = tpar_c,
                               rho_pool_features = rho_feat, ref_null = ref_null, confirm_null = null_confirm,

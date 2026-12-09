@@ -33,7 +33,7 @@ confirmation null and of the reference cleaning, \code{\link[=clean_reference]{c
 \item{verbose}{log progress}
 }
 \value{
-\code{scphasedcn} (mode tumour) with clones, assignments, segments, profiles, calls (plus \code{extra}:
+\code{lasco} (mode tumour) with clones, assignments, segments, profiles, calls (plus \code{extra}:
 intermediate results in \code{null_fit$clones}). \code{clones} has one row per clone and one row per doublet clone of the
 final clone ids (\code{doublet} TRUE: flagged by an EM round since the clone ids were last numbered, and dissolved, so it
 has no segments, profiles or assigned cells); every clone id in it is unique. Every doublet flag of the run, with

@@ -11,8 +11,8 @@ import pandas as pd
 import pytest
 
 from conftest import CELL_A, CELL_B, qpos_of, sample_args, write_bam, write_vcf
-from scphasedcn.cli import main
-from scphasedcn.writers import load_csr_dict
+from lasco.cli import main
+from lasco.writers import load_csr_dict
 
 GEX_A = "TTTTGGGGCCCCAAAA"   # GEX barcode of CELL_A (barcode map)
 GEX_B = "ACGTACGTACGTACGT"   # GEX barcode of CELL_B
@@ -233,8 +233,8 @@ def test_merge_cdna_unfinished_partial(genome, cdna_bam, cdna_vcf, barcode_map, 
 
 
 def test_chrom_order_key():
-    from scphasedcn.cdna import chrom_order_key
-    from scphasedcn.config import MAIN_CHROMS
+    from lasco.cdna import chrom_order_key
+    from lasco.config import MAIN_CHROMS
     assert sorted(list(reversed(MAIN_CHROMS)) + ["chrUn_x", "chr1_alt"], key=chrom_order_key) == \
         MAIN_CHROMS + ["chr1_alt", "chrUn_x"]
     names = ["10", "MT", "GL000220.1", "2", "Y", "X", "1", "22", "KI270728.1"]
@@ -258,7 +258,7 @@ def test_merge_cdna_default_order_without_chr_prefix(genome, barcode_map, tmp_pa
 
 
 def test_alleles_cdna_rerun_removes_done_before_scan(genome, cdna_bam, cdna_vcf, barcode_map, tmp_path, monkeypatch):
-    import scphasedcn.cdna as cdna
+    import lasco.cdna as cdna
     assert main(cdna_args(genome, cdna_bam, cdna_vcf, barcode_map, tmp_path)) == 0
     done = tmp_path / "partials_cdna" / "chr2" / "DONE"
     assert done.exists()
@@ -273,7 +273,7 @@ def test_alleles_cdna_rerun_removes_done_before_scan(genome, cdna_bam, cdna_vcf,
 def test_alleles_cdna_no_listed_cell(genome, cdna_vcf, barcode_map, tmp_path, capsys):
     """Passing reads with both tags but none of a listed cell: an error from MIN_TAGGED_READS_NO_CELL reads on (no
     DONE), a warning below (DONE written)."""
-    from scphasedcn.cdna import MIN_TAGGED_READS_NO_CELL
+    from lasco.cdna import MIN_TAGGED_READS_NO_CELL
     assert MIN_TAGGED_READS_NO_CELL == 1000
     for n, fails in ((MIN_TAGGED_READS_NO_CELL - 1, False), (MIN_TAGGED_READS_NO_CELL, True)):
         specs = [((f"gx{i}", "chr2", 950, "150M"), dict(cb=GEX_X, tags=[("UB", f"U{i}")])) for i in range(n)]
@@ -303,8 +303,8 @@ def test_merge_cdna_refuses_mixed_inputs(genome, cdna_bam, cdna_vcf, barcode_map
 
 def test_collapse_and_unit_votes():
     """Unit rules on arrays: collapse per cell x UMI x SNP (ties dropped), one vote per cell x UMI x (ps, bin)."""
-    from scphasedcn.alleles import SnpSet
-    from scphasedcn.cdna import collapse_umis, unit_votes
+    from lasco.alleles import SnpSet
+    from lasco.cdna import collapse_umis, unit_votes
     snps = SnpSet("chr2", np.array([10, 20, 150_000, 30], np.int64), ["A"] * 4, ["G"] * 4,
                   np.array([1, 2, 1, 0], np.int8), np.array([5, 5, 5, -1], np.int64), ["."] * 4)
     cell = np.array([0, 0, 0, 0, 0, 1, 1, 1])

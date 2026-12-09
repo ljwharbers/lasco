@@ -74,7 +74,7 @@ sim_cdna_case = function(dir, f_event = 0.8, seed = 1, vote_rate = 0.06, dna_rat
                           ref_pool = clone == "C0")]
   res = structure(list(mode = "tumour", segments = segs, assignments = asg,
                        clones = data.table(clone = c("C0", "C1", "C2"), normal = c(TRUE, FALSE, FALSE), doublet = FALSE)),
-                  class = "scphasedcn")
+                  class = "lasco")
   list(result = res, dir = ddir, cdna = file.path(cdir, "alleles_cdna.h5ad"))
 }
 
@@ -379,25 +379,25 @@ test_that("cdna_support: a result without events has the full events schema", {
   expect_output(print(r0), "0 events")
 })
 
-test_that("write_scphasedcn: a rewrite of the result clears cdna_support.tsv of the earlier one", {
-  expect_true("cdna_support.tsv" %in% scphasedcn_output_files())
+test_that("write_lasco: a rewrite of the result clears cdna_support.tsv of the earlier one", {
+  expect_true("cdna_support.tsv" %in% lasco_output_files())
   rg = fake_regions(tiles = c("20Mb" = 2e7))
   ff = fake_features(100, rg, seed = 10)
   fe = list(long = ff, regions = rg, cells = unique(ff[, .(cell, stratum, n_frag)]))
   res = call_scn(tempdir(), "normal", features = fe, embedding = FALSE, verbose = FALSE, caller_args = list(n_draws = 500))
   out = tempfile("cdna_write"); on.exit(unlink(out, recursive = TRUE))
-  write_scphasedcn(res, out)
+  write_lasco(res, out)
   writeLines("old", file.path(out, "cdna_support.tsv"))
-  files = write_scphasedcn(res, out)
+  files = write_lasco(res, out)
   expect_false(file.exists(file.path(out, "cdna_support.tsv")))
   expect_false("cdna_support.tsv" %in% basename(files))
 })
 
 test_that("call_scn.R --cdna: needs tumour mode and an existing file, and fails before any work", {
-  # the script loads the installed package: run it under R CMD check (or SCPHASEDCN_TEST_CLI=true after an install)
-  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("SCPHASEDCN_TEST_CLI", "FALSE"))))
+  # the script loads the installed package: run it under R CMD check (or LASCO_TEST_CLI=true after an install)
+  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("LASCO_TEST_CLI", "FALSE"))))
   run = function(...) suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
-                                               c(system.file("scripts", "call_scn.R", package = "scphasedcn"), ...),
+                                               c(system.file("scripts", "call_scn.R", package = "lasco"), ...),
                                                stdout = TRUE, stderr = TRUE))
   d = tempfile("cdnacli"); on.exit(unlink(d, recursive = TRUE))
   write_sim_dataset(simulate_scn(n_cells = 12, seed = 1), d)
@@ -413,9 +413,9 @@ test_that("call_scn.R --cdna: needs tumour mode and an existing file, and fails 
 })
 
 test_that("call_scn.R --cdna: tumour mode end to end writes cdna_support.tsv and a NOTES line", {
-  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("SCPHASEDCN_TEST_CLI", "FALSE"))))
+  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("LASCO_TEST_CLI", "FALSE"))))
   run = function(...) suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
-                                               c(system.file("scripts", "call_scn.R", package = "scphasedcn"), ...),
+                                               c(system.file("scripts", "call_scn.R", package = "lasco"), ...),
                                                stdout = TRUE, stderr = TRUE))
   s = sim_tum2
   d = tempfile("cdnacli_tum"); on.exit(unlink(d, recursive = TRUE))

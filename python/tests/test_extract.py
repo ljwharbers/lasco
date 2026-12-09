@@ -113,8 +113,8 @@ def test_summary_and_params(extracted):
 
 
 def test_region_and_assign(genome, bam, tmp_path):
-    from scphasedcn.cli import main
-    from scphasedcn.writers import load_csr_dict
+    from lasco.cli import main
+    from lasco.writers import load_csr_dict
     common = ["--bam", str(bam), "--barcodes", str(genome / "whitelist.tsv"), "--out", str(tmp_path),
               "--chrom-sizes", str(genome / "chrom.sizes"), "--no-gc", "--no-masks"]
     assert main(["extract", "--region", "chr1:150000-250000", "--assign", "midpoint"] + common) == 0
@@ -134,7 +134,7 @@ def test_region_and_assign(genome, bam, tmp_path):
 
 def test_alleles_only_rerun(genome, bam, vcf, tmp_path):
     """The allele layer can be recomputed alone (new VCF later) without touching the depth partials."""
-    from scphasedcn.cli import main
+    from lasco.cli import main
     common = ["--bam", str(bam), "--barcodes", str(genome / "whitelist.tsv"), "--out", str(tmp_path),
               "--chrom-sizes", str(genome / "chrom.sizes"), "--no-gc", "--no-masks"]
     assert main(["extract", "--chrom", "chr2"] + common) == 0
@@ -149,7 +149,7 @@ def test_alleles_only_rerun(genome, bam, vcf, tmp_path):
 
 def test_qcfail_reads_are_skipped(bam):
     """A QC-fail (0x200) primary record is counted in n_qcfail and is not a fragment; other counters unchanged."""
-    from scphasedcn.bam import scan_chrom, LOOP_COUNTERS
+    from lasco.bam import scan_chrom, LOOP_COUNTERS
     fr, ctr = scan_chrom(str(bam), "chr1", [CELL_A, CELL_B])
     assert not ((fr.start == 330000) & (fr.cell == 0)).any()
     a = dict(zip(LOOP_COUNTERS, ctr.per_cell[0].tolist()))
@@ -158,8 +158,8 @@ def test_qcfail_reads_are_skipped(bam):
 
 
 def test_index_check(bam, tmp_path):
-    from scphasedcn.cli import main
-    from scphasedcn.bam import check_index
+    from lasco.cli import main
+    from lasco.bam import check_index
     info = check_index(str(bam))
     assert info["exists"] and not info["stale"]
     out = tmp_path / "idx" / "synthetic.bam.bai"
@@ -173,7 +173,7 @@ def test_index_check_exit_status(bam, tmp_path, capsys):
     """index-check exits 0 on a fresh index, 1 on a stale or missing one (unless --reindex rebuilds it)."""
     import os
     import shutil
-    from scphasedcn.cli import main
+    from lasco.cli import main
     b = tmp_path / "s.bam"
     shutil.copy(bam, b)
     bai = tmp_path / "s.bam.bai"
@@ -204,7 +204,7 @@ def test_outputs_and_layers(extracted, adata):
 
 
 def test_bad_layers_and_peaks_dir(genome, bam, tmp_path):
-    from scphasedcn.cli import main
+    from lasco.cli import main
     common = ["--bam", str(bam), "--barcodes", str(genome / "whitelist.tsv"), "--out", str(tmp_path / "o"),
               "--chrom-sizes", str(genome / "chrom.sizes"), "--no-gc", "--no-masks", "--chrom", "chr1"]
     with pytest.raises(SystemExit, match="unknown layer"):
@@ -221,7 +221,7 @@ def _args(genome, bam, out, *extra):
 
 def test_reads_without_cb_are_counted(genome, bam, tmp_path):
     from conftest import rewrite_bam
-    from scphasedcn.cli import main
+    from lasco.cli import main
 
     def edit(r):
         if r.reference_name == "chr1" and r.reference_start == 10000 and r.get_tag("CB") == CELL_A:
@@ -241,7 +241,7 @@ def test_refskip_and_hard_clips_at_snps(genome, vcf, tmp_path):
     """N (reference skip) and H (hard clip) CIGAR operations: a SNP inside a skip is not covered by the read (not an
     observation, not `other`); hard clips consume no query bases (VCF: 1001 A>G 0|1, 1501 C>T 1|0, 2001 G>A 0/1)."""
     from conftest import name, qpos_of, write_bam
-    from scphasedcn.cli import main
+    from lasco.cli import main
     c1, c2 = "7H100M500N100M3H", "4H50M1000N200M"
     b = write_bam(tmp_path / "skip.bam", [
         ((name(CELL_A, "s1"), "chr2", 950, c1, "+"), {"bases": {qpos_of(c1, 950, 1000): "G"}}),   # SNP1 alt; SNP2 in N
@@ -252,7 +252,7 @@ def test_refskip_and_hard_clips_at_snps(genome, vcf, tmp_path):
     p = tmp_path / "partials" / "chr2"
     s = pd.read_csv(p / "snps.tsv", sep="\t", index_col=0)
     assert s["n_other"].tolist() == [0, 0, 0] and s["n_lowbq"].tolist() == [0, 0, 0]
-    from scphasedcn.writers import load_csr_dict
+    from lasco.writers import load_csr_dict
     al = load_csr_dict(p / "alleles.npz")                             # rows: CELL_A, CELL_B (sorted)
     assert al["DP"].toarray().tolist() == [[1, 0, 0], [0, 0, 1]] and al["AD"].toarray().tolist() == [[1, 0, 0], [0, 0, 1]]
     f = pd.read_csv(p / "fragments.tsv.gz", sep="\t", header=None)
@@ -266,7 +266,7 @@ def test_refskip_and_hard_clips_at_snps(genome, vcf, tmp_path):
 def test_sites_only_vcf(genome, bam, tmp_path):
     """A VCF without sample columns (a het-site list): every site is used, unphased, even with --phased."""
     from conftest import write_vcf
-    from scphasedcn.cli import main
+    from lasco.cli import main
     v = write_vcf(tmp_path / "sites.vcf", [("chr2", 1001, "A", "G", "PASS", []), ("chr2", 1501, "C", "T", "PASS", []),
                                           ("chr2", 2001, "G", "A", "PASS", []), ("chr2", 3001, "G", "A", "LowQual", [])],
                   samples=())
@@ -274,7 +274,7 @@ def test_sites_only_vcf(genome, bam, tmp_path):
     p = tmp_path / "partials" / "chr2"
     s = pd.read_csv(p / "snps.tsv", sep="\t", index_col=0)
     assert s["pos"].tolist() == [1001, 1501, 2001] and (s["hap_of_alt"] == 0).all() and (s["ps"] == -1).all()
-    from scphasedcn.writers import load_csr_dict
+    from lasco.writers import load_csr_dict
     al = load_csr_dict(p / "alleles.npz")
     assert al["DP"].toarray().tolist() == [[1, 1, 1], [1, 1, 0]] and al["hapA"].nnz + al["hapB"].nnz == 0
     f = pd.read_csv(p / "fragments.tsv.gz", sep="\t", header=None)
@@ -285,8 +285,8 @@ def test_sites_only_vcf(genome, bam, tmp_path):
 def test_assign_overlap_with_alleles(genome, bam, vcf, tmp_path):
     """--assign overlap: depth layers count a fragment in every bin it overlaps; the hap layers of the alleles layer
     use the start position (recorded in DONE)."""
-    from scphasedcn.cli import main
-    from scphasedcn.writers import load_csr_dict
+    from lasco.cli import main
+    from lasco.writers import load_csr_dict
     for mode in ("overlap", "start"):
         for ch in ("chr1", "chr2"):
             assert main(["extract", "--chrom", ch, "--assign", mode, "--snps", str(vcf), "--phased"]

@@ -17,7 +17,7 @@ cell_tracks(
 \arguments{
 \item{features}{features object (\code{\link[=cell_features]{cell_features()}}) with \code{win}, \code{votes} and \code{atoms}}
 
-\item{result}{caller result (\code{\link[=call_scn]{call_scn()}} or \code{\link[=read_scphasedcn]{read_scphasedcn()}})}
+\item{result}{caller result (\code{\link[=call_scn]{call_scn()}} or \code{\link[=read_lasco]{read_lasco()}})}
 
 \item{cells}{cells to return (default: the result's cells that are in the features)}
 

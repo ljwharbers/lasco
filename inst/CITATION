@@ -10,13 +10,13 @@ for (f in c("Date", "Date/Publication", "Packaged")) {
 }
 bibentry(
   bibtype = "Manual",
-  title = "scphasedcn: single-cell copy-number calling from long-read single-cell DNA data",
+  title = "{LASCO}: single-cell copy-number calling from long-read single-cell DNA data",
   author = person("Luuk", "Harbers"),
   year = year,
   note = paste("R package version", meta$Version,
                "- please also cite the SPLONGGET paper (citation to be added on publication)"),
-  url = "https://github.com/ljwharbers/scphasedcn",
-  textVersion = paste0("Harbers L (", year, "). scphasedcn: single-cell copy-number calling from long-read single-cell DNA ",
+  url = "https://github.com/ljwharbers/lasco",
+  textVersion = paste0("Harbers L (", year, "). LASCO: single-cell copy-number calling from long-read single-cell DNA ",
                        "data. R package version ", meta$Version,
-                       ". https://github.com/ljwharbers/scphasedcn")
+                       ". https://github.com/ljwharbers/lasco")
 )

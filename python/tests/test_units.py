@@ -5,8 +5,8 @@ import sys
 import numpy as np
 import pytest
 
-from scphasedcn.names import parse_name
-from scphasedcn.bins import Tiling, merge_intervals, in_intervals, overlap_bp
+from lasco.names import parse_name
+from lasco.bins import Tiling, merge_intervals, in_intervals, overlap_bp
 
 
 def test_parse_name():
@@ -22,7 +22,7 @@ def test_parse_name():
 
 def test_parse_name_fallback_stable_across_processes():
     """The read id of a name outside the convention must not depend on PYTHONHASHSEED (salted hash())."""
-    code = "from scphasedcn.names import parse_name; print(parse_name('plainread')[1])"
+    code = "from lasco.names import parse_name; print(parse_name('plainread')[1])"
     out = set()
     for seed in ("1", "2"):
         env = dict(os.environ, PYTHONHASHSEED=seed)
@@ -40,8 +40,8 @@ def test_regular_tiling():
 
 
 def test_bundled_centromeres_cover_chrx():
-    from scphasedcn.bins import read_centromere
-    from scphasedcn.config import RESOURCES
+    from lasco.bins import read_centromere
+    from lasco.config import RESOURCES
     p = str(RESOURCES / "centromeres_hg38.tsv")
     assert read_centromere(p, "chrX") == (58605579, 62412542)   # Battenberg names chrX chr23
     assert read_centromere(p, "chr1") == (122026459, 125184587)
@@ -57,7 +57,7 @@ def test_intervals():
 
 def _acc(hoa, ps, vote_ps):
     """AlleleAccumulator on hand-made SNPs (all with ref A, alt G)."""
-    from scphasedcn.alleles import SnpSet, AlleleAccumulator
+    from lasco.alleles import SnpSet, AlleleAccumulator
     n = len(hoa)
     snps = SnpSet("chr1", np.arange(n, dtype=np.int64) * 100, ["A"] * n, ["G"] * n, np.asarray(hoa, dtype=np.int8),
                   np.asarray(ps, dtype=np.int64), ["."] * n)
@@ -96,7 +96,7 @@ def test_vote_ps_tie_between_phase_sets():
 def test_vote_ps_cli(genome, bam, vcf, tmp_path):
     """--vote-ps is recorded in params.json; on single-phase-set reads both settings write the same fragments."""
     import json
-    from scphasedcn.cli import main
+    from lasco.cli import main
     common = ["--bam", str(bam), "--barcodes", str(genome / "whitelist.tsv"), "--chrom-sizes", str(genome / "chrom.sizes"),
               "--no-gc", "--no-masks", "--chrom", "chr2", "--snps", str(vcf), "--phased"]
     assert main(["extract", "--out", str(tmp_path / "f")] + common) == 0
@@ -105,7 +105,7 @@ def test_vote_ps_cli(genome, bam, vcf, tmp_path):
     assert json.load(open(pf / "params.json"))["vote_ps"] == "first"
     assert json.load(open(pm / "params.json"))["vote_ps"] == "majority"
     assert (pf / "fragments.tsv.gz").read_bytes() == (pm / "fragments.tsv.gz").read_bytes()
-    from scphasedcn.writers import load_csr_dict
+    from lasco.writers import load_csr_dict
     lf, lm = load_csr_dict(pf / "alleles.npz"), load_csr_dict(pm / "alleles.npz")   # npz zips carry timestamps
     assert sorted(lf) == sorted(lm) and all((lf[k] != lm[k]).nnz == 0 for k in lf)
 
@@ -118,8 +118,8 @@ def test_vote_ps_cli_across_a_phase_set_junction(genome, tmp_path):
     import json
     import pandas as pd
     from conftest import CELL_A, name, write_bam, write_vcf
-    from scphasedcn.cli import main
-    from scphasedcn.writers import load_csr_dict
+    from lasco.cli import main
+    from lasco.writers import load_csr_dict
     snps = [(10001, 10000), (10101, 10000), (10201, 10000), (10301, 20000), (10401, 20000)]
     v = write_vcf(tmp_path / "junction.vcf", [("chr2", p, "C", "G", "PASS", [f"1|0:{ps}"]) for p, ps in snps])
     r1 = {p - 1 - 10000: b for (p, _), b in zip(snps, "GGCCC")}
@@ -161,7 +161,7 @@ def _same_csr(a, b):
 
 
 def test_accumulate_matches_the_dense_reference():
-    from scphasedcn.depth import accumulate
+    from lasco.depth import accumulate
     rng = np.random.default_rng(3)
     for n in (0, 1, 50, 500):
         cell = rng.integers(0, 7, n).astype(np.int32)
@@ -173,7 +173,7 @@ def test_accumulate_matches_the_dense_reference():
 
 def test_accumulate_is_sparse():
     """No dense cells x bins array: 10^7 x 10^7 would need 800 TB."""
-    from scphasedcn.depth import accumulate
+    from lasco.depth import accumulate
     m = accumulate(np.array([0, 9_999_999, 0], np.int32), np.array([5, 9_999_998, 5]), 10_000_000, 10_000_000)
     assert m.shape == (10_000_000, 10_000_000) and m.nnz == 2 and m[0, 5] == 2 and m.dtype == np.int64
 
@@ -181,8 +181,8 @@ def test_accumulate_is_sparse():
 def _depth_layers_old(fr, tiling, n_cells, assign="start", use=None):
     """Frozen copy of depth.depth_layers before the layers were built sparse and could be selected (dense
     accumulator); the reference the current depth_layers is compared with."""
-    from scphasedcn.bam import F_BLACKLIST
-    from scphasedcn.depth import assigned_position
+    from lasco.bam import F_BLACKLIST
+    from lasco.depth import assigned_position
     accumulate = _accumulate_dense
     if use is None:
         use = (fr.flags & F_BLACKLIST) == 0
@@ -217,10 +217,10 @@ def _depth_layers_old(fr, tiling, n_cells, assign="start", use=None):
 def test_depth_layers_match_the_dense_reference(genome, bam, vcf):
     """The current depth_layers equals the frozen pre-sparse one, for every assignment and bin size, whole and for a
     subset of layers (also with an explicit `use`)."""
-    import scphasedcn.depth as D
-    from scphasedcn.alleles import AlleleAccumulator, load_snps
-    from scphasedcn.bam import scan_chrom, flag_fragments
-    from scphasedcn.bins import Tiling, read_bed_intervals
+    import lasco.depth as D
+    from lasco.alleles import AlleleAccumulator, load_snps
+    from lasco.bam import scan_chrom, flag_fragments
+    from lasco.bins import Tiling, read_bed_intervals
     from conftest import CELL_A, CELL_B
     cells = [CELL_A, CELL_B]
     for ch, n in (("chr1", 1_000_000), ("chr2", 500_000)):
@@ -243,7 +243,7 @@ def test_depth_layers_match_the_dense_reference(genome, bam, vcf):
 
 
 def test_translate_barcodes(tmp_path):
-    from scphasedcn.config import translate_barcodes
+    from lasco.config import translate_barcodes
     m = tmp_path / "map.tsv"
     m.write_text("index\tatac_barcode\trna_barcode\n1\tAAAA\tCCCC\n2\tGGGG\tTTTT\n")
     assert translate_barcodes(["CCCC", "TTTT", "NNNN"], str(m)) == (["AAAA", "GGGG"], "rna->atac")
@@ -252,7 +252,7 @@ def test_translate_barcodes(tmp_path):
 
 
 def test_sample_config_chroms_default_and_set():
-    from scphasedcn.config import MAIN_CHROMS, sample_from_config
+    from lasco.config import MAIN_CHROMS, sample_from_config
     cfg = {"samples": {"s1": {"bam": "x.bam"}, "s2": {"bam": "x.bam", "chroms": ["chr1", "chr2"]}}}
     s1, s2 = sample_from_config(cfg, "s1"), sample_from_config(cfg, "s2")
     assert s1.chroms == MAIN_CHROMS and s1.chroms is not MAIN_CHROMS and not s1.chroms_set
@@ -260,7 +260,7 @@ def test_sample_config_chroms_default_and_set():
 
 
 def test_translate_barcodes_reports_and_checks_the_match(tmp_path, capsys):
-    from scphasedcn.config import translate_barcodes
+    from lasco.config import translate_barcodes
     m = tmp_path / "map.tsv"
     m.write_text("atac_barcode\trna_barcode\n" + "".join(f"A{i}-1\tR{i}-1\n" for i in range(20)))
     # no whitelist barcode in either column: a wrong map

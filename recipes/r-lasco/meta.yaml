@@ -1,0 +1,84 @@
+# Bioconda recipe template for the next release of r-lasco (the R caller).
+# version and sha256 are set at tag time: version = the release X.Y.Z, sha256 = that of
+# https://github.com/ljwharbers/lasco/archive/refs/tags/vX.Y.Z.tar.gz (see CONTRIBUTING.md, release checklist).
+# The values below are placeholders (the 0.1.1 values, kept for YAML validity; they are not a matching pair for the
+# lasco URL, whose archive folder name differs): replace both at release.
+# host and run: the DESCRIPTION Imports, plus ggplot2, ggrastr and patchwork (DESCRIPTION Suggests) that the
+# installed plot_cells.R needs.
+{% set version = "0.1.1" %}
+
+package:
+  name: r-lasco
+  version: {{ version }}
+
+source:
+  url: https://github.com/ljwharbers/lasco/archive/refs/tags/v{{ version }}.tar.gz
+  sha256: 9161d19cf8d0b057bd91f472cb4cfcd5cf8e3967559d1fdf717eb05e331e1d46
+
+build:
+  noarch: generic
+  number: 0
+  rpaths:
+    - lib/R/lib/
+    - lib/
+  script: >-
+    $R CMD INSTALL --build . &&
+    install -m 0755 inst/scripts/call_scn.R $PREFIX/bin/call_scn.R &&
+    install -m 0755 inst/scripts/plot_cells.R $PREFIX/bin/plot_cells.R
+  run_exports:
+    - {{ pin_subpackage("r-lasco", max_pin="x.x") }}
+
+requirements:
+  host:
+    - r-base >=4.2
+    - r-data.table
+    - r-fnn
+    - r-ggplot2 >=3.4.0
+    - r-ggrastr
+    - r-irlba
+    - r-mass
+    - r-matrix
+    - r-patchwork
+    - r-robustbase
+    - r-yaml
+    - bioconductor-genomicranges
+    - bioconductor-iranges
+    - bioconductor-rhdf5
+    - bioconductor-rsamtools
+  run:
+    - r-base >=4.2
+    - r-data.table
+    - r-fnn
+    - r-ggplot2 >=3.4.0
+    - r-ggrastr
+    - r-irlba
+    - r-mass
+    - r-matrix
+    - r-patchwork
+    - r-robustbase
+    - r-yaml
+    - bioconductor-genomicranges
+    - bioconductor-iranges
+    - bioconductor-rhdf5
+    - bioconductor-rsamtools
+    - htslib
+    - lasco ={{ version }}
+
+test:
+  commands:
+    - $R -e "library('lasco')"
+    - call_scn.R --help
+    - plot_cells.R --help
+
+about:
+  home: https://github.com/ljwharbers/lasco
+  license: MIT
+  license_family: MIT
+  license_file: LICENSE.md
+  summary: Single-cell copy-number calling from SPLONGGET long-read single-cell DNA data (depth + read-phased alleles)
+  dev_url: https://github.com/ljwharbers/lasco
+  doc_url: https://ljwharbers.github.io/lasco/
+
+extra:
+  recipe-maintainers:
+    - ljwharbers

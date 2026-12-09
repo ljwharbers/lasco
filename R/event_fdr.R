@@ -8,7 +8,7 @@
 #      run's per-cell events carry a false-event load that the counts of calls and events do not show. The null cells
 #      are selected for having no calls and the budget is verified on the same cells, so a check on rows that the
 #      selection did not see is needed as well. Output only: no call, threshold or score changes.
-# Inputs: a normal-mode `scphasedcn` with its scores ([caller_normal()], [call_scn()] before the scores are dropped);
+# Inputs: a normal-mode `lasco` with its scores ([caller_normal()], [call_scn()] before the scores are dropped);
 #         a features long table for the selection check.
 # Outputs: calls / events with p, q, null_cell, null_borrowed; the expected-false table (`expected_false.tsv`); the
 #          selection check table (`null_selection_check.tsv`).
@@ -226,7 +226,7 @@ borrowed_stat = function(sc, idx, cls, pol, gate) {
 #' gains keep the score rule; arm / 50 Mb / 20 Mb gains have no chrX row. The null cells are selected on the score
 #' rule ([select_null_cells()]), so a cell with a real gain that the scores do not call stays a null cell, and its
 #' window gains count in this null rate: on data with such cells the rate is an upper bound that includes real gains.
-#' @param obj normal-mode `scphasedcn` with `scores` ([caller_normal()]; [call_scn()] with `keep_scores`)
+#' @param obj normal-mode `lasco` with `scores` ([caller_normal()]; [call_scn()] with `keep_scores`)
 #' @param tail "exponential" (tail model beyond the top `tail_n` null scores) or "none" (the conformal p-value only)
 #' @param tail_n null scores above the tail anchor (per calibration group)
 #' @param resolve_gains,gain_min_dl the gain gate of the run ([caller_normal()] arguments; default the run's
@@ -248,7 +248,8 @@ borrowed_stat = function(sc, idx, cls, pol, gate) {
 event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_gains = NULL, gain_min_dl = NULL,
                      gain_gate = NULL, gain_gate_q = NULL, alpha = 0.05) {
   tail = match.arg(tail)
-  if (!inherits(obj, "scphasedcn") || !identical(obj$mode, "normal")) stop("event_fdr: needs a normal-mode scphasedcn result")
+  obj = relabel_legacy(obj)
+  if (!inherits(obj, "lasco") || !identical(obj$mode, "normal")) stop("event_fdr: needs a normal-mode lasco result")
   if (is.null(obj$scores)) stop("event_fdr: the result has no scores (call_scn(keep_scores = TRUE) or caller_normal())")
   if (is.null(obj$calls)) stop("event_fdr: the result has no calls")
   na = obj$params$normal %||% list()

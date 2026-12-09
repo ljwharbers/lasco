@@ -10,7 +10,7 @@
 
 # sample sex of the caller's entry points: "female" / "male", case-insensitive, or "F" / "M"; NULL stays NULL; any
 # other value stops (a "Male" read as female would make chrX allelic, drop chrY and assume ploidy 2)
-check_sex = function(sex, where = "scphasedcn") {
+check_sex = function(sex, where = "lasco") {
   if (is.null(sex)) return(NULL)
   s = tolower(trimws(as.character(unlist(sex))))
   out = if (length(s) == 1 && !is.na(s)) c(female = "female", f = "female", male = "male", m = "male")[s] else NA
@@ -185,18 +185,18 @@ budget_threshold = function(null_scores, budget_per_1000 = 1) {
 # Every other function that calls set.seed() (assign_folds, make_pools, fit_depth_null, robust_rho, the null-cell
 # selection and pooled thresholds, the mirrored / windowed allele rho) does the same, so that called on its own it
 # does not reset the user's stream, and called inside an entry point it changes nothing.
-.scphasedcn_rng = new.env(parent = emptyenv())
+.lasco_rng = new.env(parent = emptyenv())
 
 rng_save = function() {
-  if (isTRUE(.scphasedcn_rng$active)) return(NULL)
-  .scphasedcn_rng$active = TRUE
+  if (isTRUE(.lasco_rng$active)) return(NULL)
+  .lasco_rng$active = TRUE
   had = exists(".Random.seed", envir = globalenv(), inherits = FALSE)
   list(had = had, seed = if (had) get(".Random.seed", envir = globalenv(), inherits = FALSE) else NULL)
 }
 
 rng_restore = function(state) {
   if (is.null(state)) return(invisible())
-  .scphasedcn_rng$active = FALSE
+  .lasco_rng$active = FALSE
   if (state$had) assign(".Random.seed", state$seed, envir = globalenv())
   else if (exists(".Random.seed", envir = globalenv(), inherits = FALSE)) rm(".Random.seed", envir = globalenv())
   invisible()

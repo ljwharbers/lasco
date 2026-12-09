@@ -1,4 +1,4 @@
-# Sample yaml shared by the extractor (`scphasedcn ... --config <yaml> --sample <key>`) and the caller
+# Sample yaml shared by the extractor (`lasco ... --config <yaml> --sample <key>`) and the caller
 # (`call_scn.R --config <yaml> --sample <key>`). Copy it, fill in your paths, delete what you do not use.
 # Paths are absolute. Every key either program reads is listed (optional ones commented out); unknown keys are
 # ignored. Command-line options override the yaml.
@@ -22,7 +22,7 @@ samples:
     # barcode_map: /path/to/barcode_mapping.tsv    # only if the whitelist is in RNA-barcode space: columns
     #                                              # atac_barcode, rna_barcode (translated to the BAM's ATAC space)
     phased_vcf: /path/to/het_phased.vcf.gz         # phased heterozygous SNPs (GT with |, PS tag), e.g. from
-    #                                              # Clair3 + longphase + `scphasedcn select-hets`
+    #                                              # Clair3 + longphase + `lasco select-hets`
     # het_vcf: /path/to/het_sites.vcf.gz           # used only without phased_vcf: unphased heterozygous SNPs (allele
     #                                              # counts, no haplotype votes, so no allele channel in the caller)
     # vcf_sample: SAMPLE                           # sample column of the VCF to use; required when it has several

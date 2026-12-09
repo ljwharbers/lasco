@@ -241,7 +241,7 @@ test_that("loh_label 'z' downstream: event_fdr, false events, call_scn cells cou
   expect_identical(res$cells$n_events[match(ne$cell, res$cells$cell)], ne$N)
   out = file.path(tempdir(), "loh_label_out")
   unlink(out, recursive = TRUE)
-  write_scphasedcn(res, out)
+  write_lasco(res, out)
   cl = fread(file.path(out, "calls.tsv")); evt = fread(file.path(out, "events.tsv"))
   expect_true(all(c("config", "label_z_dn", "label_z_up") %in% names(cl)))
   expect_true("config" %in% names(evt))

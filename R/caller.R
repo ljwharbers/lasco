@@ -11,10 +11,10 @@
 #      thresholds, calls and pooled scores are tested against an independent reference implementation
 #      (tests/testthat/helper-refscorer.R); the tumour state set adds attenuated 1:0 / 2:0, allele-specific gains
 #      and amplifications.
-# Inputs: features long table (vignette("scphasedcn-outputs", package = "scphasedcn")) or equivalent cell x region
+# Inputs: features long table (vignette("lasco-outputs", package = "lasco")) or equivalent cell x region
 #         tables.
 # Outputs: scored tables, thresholds / calls tables (check_thresholds, check_calls), events,
-#          pools, `scphasedcn` objects (mode normal).
+#          pools, `lasco` objects (mode normal).
 
 utils::globalVariables(c("row_id", "shift", "fold", "is_null", "null_cell", "null_region", "sd_class",
                          "stratum", "n_hap", "z", "sd_null", "origin", "call_s_comb", "n_calls", "ev",
@@ -2747,7 +2747,7 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #' Results of earlier versions: `loh_label = "score"`, `gain_rule = "score"` and features built with
 #' `params$win_f_gain = numeric()` (yaml: `loh_label: "score"` and `gain_rule: "score"` in the `normal:` block,
 #' `win_f_gain: []`) give the calls, events, thresholds, null cells and scores of the version before these defaults.
-#' @param feat features long table (`vignette("scphasedcn-outputs", package = "scphasedcn")`)
+#' @param feat features long table (`vignette("lasco-outputs", package = "lasco")`)
 #' @param params [caller_defaults()]; a partial list is completed with the defaults (keys it lacks take their default)
 #' @param cell_meta optional table `cell` (+ `cell_type`) overriding the features' cell types; cells it gives no type
 #'   (absent, or NA there) keep the features' cell type
@@ -2793,7 +2793,7 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #'   small 2:1 chromosome gains when the population phase is right and admits more score-called gains without
 #'   orientation-free support (the null windowed LLR of such rows exceeds 3 about four times as often as 5); 5 is the
 #'   stricter setting. `gain_window_min` or more, or `Inf`, switches the tier off
-#' @return `scphasedcn` (mode normal) with `scores`, `thresholds` (column `level`:
+#' @return `lasco` (mode normal) with `scores`, `thresholds` (column `level`:
 #'   cell (folds 0 to `n_folds`), pool_type, pool_knn (fold 0 only)), `calls` (cell and pool level; `resolved`
 #'   for gains changed by [resolve_nested()]; with `gain_gate = "z"` also its `gate_z`, `gate_thr`; with
 #'   `loh_label = "z"` (default) also `label_z_dn`, `label_z_up`, `config`, and `resolved` of the relabelled rows; when
@@ -3166,7 +3166,7 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
   }
   cells = d[, .(cell_type = cell_type[1], stratum = stratum[1], fold = fold[1], null_cell = null_cell[1]), by = cell]
   cells[, multiplet := cell %in% multiplets]
-  new_scphasedcn("normal", cells = cells, regions = regions, scores = sc,
+  new_lasco("normal", cells = cells, regions = regions, scores = sc,
               thresholds = rbindlist(c(list(thr), pthr), fill = TRUE), calls = all_calls, events = events,
               pools = rbindlist(lapply(names(pools), function(k) pools[[k]][, kind := k]), fill = TRUE),
               null_fit = c(list(tpar = tpar, rho = rho, null_cells = cells[null_cell == TRUE, cell], selection = sel, state_set = ss$set,

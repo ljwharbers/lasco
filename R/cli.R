@@ -101,7 +101,7 @@ cli_args_strict = function(args, defaults) {
 #' Sample entry of a sample yaml (with its extraction directory)
 #'
 #' The extraction directory is the sample's `extract_dir`, else `<outputs.root>/<sample>/extract` (where
-#' `scphasedcn run` writes it); NULL when the yaml gives neither.
+#' `lasco run` writes it); NULL when the yaml gives neither.
 #' @param cfg sample yaml read with [read_config()]
 #' @param sample sample name
 #' @return list with the sample fields plus `name`, `dir` (extraction output dir, or NULL)

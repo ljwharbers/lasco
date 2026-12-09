@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # smoke_test.sh: end-to-end check of an installation (conda env, container or source install): the extractor's CLI
-# answers, a tiny BAM written here goes through the extractor (the pysam / htslib path of `scphasedcn run`), a
+# answers, a tiny BAM written here goes through the extractor (the pysam / htslib path of `lasco run`), a
 # simulated extraction directory goes through the caller's command line, and the outputs exist.
 # Usage: tools/smoke_test.sh [workdir]                  everything
 #        tools/smoke_test.sh --extract-only [workdir]   the extractor part only (no R needed)
-#   container: apptainer exec scphasedcn.sif bash tools/smoke_test.sh
-# Needs on the PATH: the extractor (default `scphasedcn`; SCPHASEDCN_BIN overrides it, e.g.
-# SCPHASEDCN_BIN="python -m scphasedcn.cli" for a source tree on PYTHONPATH), python with pysam, samtools, bgzip,
-# tabix; and, unless --extract-only, Rscript with the scphasedcn R package.
+#   container: apptainer exec lasco.sif bash tools/smoke_test.sh
+# Needs on the PATH: the extractor (default `lasco`; LASCO_BIN overrides it, e.g.
+# LASCO_BIN="python -m lasco.cli" for a source tree on PYTHONPATH), python with pysam, samtools, bgzip,
+# tabix; and, unless --extract-only, Rscript with the lasco R package.
 set -euo pipefail
 EXTRACT_ONLY=0
 if [ "${1:-}" = "--extract-only" ]; then EXTRACT_ONLY=1; shift; fi
 W=${1:-$(mktemp -d)}
 mkdir -p "$W"
-read -r -a SCP <<< "${SCPHASEDCN_BIN:-scphasedcn}"
+read -r -a SCP <<< "${LASCO_BIN:-lasco}"
 
-# ---- extractor: a tiny sample written from scratch (the layout of python/tests/conftest.py), then `scphasedcn run`.
+# ---- extractor: a tiny sample written from scratch (the layout of python/tests/conftest.py), then `lasco run`.
 # Two contigs (chr1 300 kb, chr2 200 kb; random sequence), two whitelisted cells and one unlisted barcode, reads named
 # <CB>_#<uuid>_+1of1 with the CB tag, and three phased heterozygous SNPs on chr1 covered by reads of both haplotypes.
 smoke_extract() {
@@ -108,9 +108,9 @@ smoke_extract "$W"
 if [ "$EXTRACT_ONLY" = 1 ]; then exit 0; fi
 
 # ---- caller: a simulated extraction directory through call_scn.R
-CALL=$(command -v call_scn.R || Rscript -e 'cat(system.file("scripts", "call_scn.R", package = "scphasedcn"))')
+CALL=$(command -v call_scn.R || Rscript -e 'cat(system.file("scripts", "call_scn.R", package = "lasco"))')
 Rscript - "$W" <<'EOF'
-suppressPackageStartupMessages({ library(scphasedcn); library(data.table) })
+suppressPackageStartupMessages({ library(lasco); library(data.table) })
 w = commandArgs(trailingOnly = TRUE)[1]
 ev = data.table(chrom = "chr1", start = 0, end = 24e6, cnA = 1L, cnB = 0L, type = "private")
 s = simulate_scn(n_cells = 80, sex = "female", cell_types = c(a = 0.5, b = 0.5), events = ev, private_frac = 0.1,

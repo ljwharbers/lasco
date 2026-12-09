@@ -4,8 +4,8 @@ A read-backed phaser (e.g. longphase on the bulk long reads) phases heterozygous
 orientation relative to each other is unknown. A population phaser (e.g. Beagle 5 or SHAPEIT with a reference panel)
 phases the same sample's genotypes along the whole chromosome, with occasional switch errors. `hybrid_phase` puts every
 read-backed block into the population haplotype frame by majority vote and merges the oriented blocks into one
-chromosome-wide phase set per contig, as recommended for the normal-tissue mode of the scphasedcn caller (switch errors
-of the population phase attenuate allelic events on the merged phase set; see the scphasedcn-inputs vignette).
+chromosome-wide phase set per contig, as recommended for the normal-tissue mode of the lasco caller (switch errors
+of the population phase attenuate allelic events on the merged phase set; see the lasco-inputs vignette).
 
 Votes. A site votes when it is a heterozygous biallelic SNV in both inputs with the same REF and ALT, phased in the
 population file and inside a block (phased GT with a PS) in the blocks file; population records flagged imputed (INFO
@@ -382,7 +382,7 @@ def hybrid_phase(blocks: str, population: str, out: str, contigs: list[str] | No
                      f'relative to the output phase: A=agree, D=disagree, .=no vote">')
     if "PS" not in hdr.formats:
         hdr.add_line('##FORMAT=<ID=PS,Number=1,Type=Integer,Description="Phase set">')
-    hdr.add_line(f'##scphasedcn_hybrid_phase="population={os.path.basename(population)} min_votes={min_votes} '
+    hdr.add_line(f'##lasco_hybrid_phase="population={os.path.basename(population)} min_votes={min_votes} '
                  f'imputed_flag={imputed_flag or "none"} fill_unphased={fill_unphased}"')
     tot = Counter(records=0, sites_oriented=0, sites_kept=0, sites_filled=0, other_oriented=0)
 

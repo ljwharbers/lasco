@@ -179,6 +179,9 @@ test_that("event_fdr: a second-tier gain is tested as a score call, a first-tier
   rd = t2_run(gain_rule = "window")
   f = event_fdr(rd)
   expect_identical(f$info$gain_rule$w2, 3)
+  # an object of the earlier class (a result.rds of scphasedcn read with readRDS()) is relabelled, same result
+  old = rd; class(old)[class(old) == "lasco"] = "scphasedcn"
+  expect_identical(event_fdr(old)$calls, f$calls)
   t2 = f$calls[level == "cell" & grepl("(^|; )score gain, window support", resolved) & reportable]
   expect_gt(nrow(t2), 0L)
   expect_false(anyNA(t2$p))

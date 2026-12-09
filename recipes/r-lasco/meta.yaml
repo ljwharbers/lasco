@@ -2,11 +2,11 @@
 {% set version = "0.1.1" %}
 
 package:
-  name: r-scphasedcn
+  name: r-lasco
   version: {{ version }}
 
 source:
-  url: https://github.com/ljwharbers/scphasedcn/archive/refs/tags/v{{ version }}.tar.gz
+  url: https://github.com/ljwharbers/lasco/archive/refs/tags/v{{ version }}.tar.gz
   sha256: 9161d19cf8d0b057bd91f472cb4cfcd5cf8e3967559d1fdf717eb05e331e1d46
 
 build:
@@ -17,7 +17,7 @@ build:
     - lib/
   script: $R CMD INSTALL --build . && install -m 0755 inst/scripts/call_scn.R $PREFIX/bin/call_scn.R
   run_exports:
-    - {{ pin_subpackage("r-scphasedcn", max_pin="x.x") }}
+    - {{ pin_subpackage("r-lasco", max_pin="x.x") }}
 
 requirements:
   host:
@@ -47,21 +47,21 @@ requirements:
     - bioconductor-rhdf5
     - bioconductor-rsamtools
     - htslib
-    - scphasedcn ={{ version }}
+    - lasco ={{ version }}
 
 test:
   commands:
-    - $R -e "library('scphasedcn')"
+    - $R -e "library('lasco')"
     - call_scn.R --help
 
 about:
-  home: https://github.com/ljwharbers/scphasedcn
+  home: https://github.com/ljwharbers/lasco
   license: MIT
   license_family: MIT
   license_file: LICENSE.md
   summary: Single-cell copy-number calling from SPLONGGET long-read single-cell DNA data (depth + read-phased alleles)
-  dev_url: https://github.com/ljwharbers/scphasedcn
-  doc_url: https://ljwharbers.github.io/scphasedcn/
+  dev_url: https://github.com/ljwharbers/lasco
+  doc_url: https://ljwharbers.github.io/lasco/
 
 extra:
   recipe-maintainers:

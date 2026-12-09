@@ -56,7 +56,7 @@ columns and types with no row), \code{null_rates} (per size class: \code{n_event
 }
 \description{
 Tests every clone-level allelic event of a tumour-mode \code{\link[=call_scn]{call_scn()}} result in the cDNA alleles of the same nuclei
-(the cDNA allele layer of \verb{scphasedcn alleles-cdna} + \verb{scphasedcn merge-cdna}, built on the SNP set of the DNA
+(the cDNA allele layer of \verb{lasco alleles-cdna} + \verb{lasco merge-cdna}, built on the SNP set of the DNA
 extraction).
 }
 \details{

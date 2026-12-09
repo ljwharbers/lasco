@@ -7,13 +7,13 @@
 # Why: SPLONGGET gives long-read cDNA of the same nuclei; allele-specific expression tracks the DNA haplotype fraction,
 #      so the cDNA alleles are a second, molecule-independent check of the allelic clone events.
 # Inputs: a tumour-mode call_scn() result, the DNA extraction directory (alleles_dna.h5ad) and the cDNA allele layer
-#         (alleles_cdna.h5ad with cdna_votes.tsv.gz of `scphasedcn alleles-cdna` / `merge-cdna`).
+#         (alleles_cdna.h5ad with cdna_votes.tsv.gz of `lasco alleles-cdna` / `merge-cdna`).
 # Outputs: a `cdna_support` list (events, null rates per size class, null tiles, notes).
 
 #' cDNA allelic support of tumour-mode clone events
 #'
 #' Tests every clone-level allelic event of a tumour-mode [call_scn()] result in the cDNA alleles of the same nuclei
-#' (the cDNA allele layer of `scphasedcn alleles-cdna` + `scphasedcn merge-cdna`, built on the SNP set of the DNA
+#' (the cDNA allele layer of `lasco alleles-cdna` + `lasco merge-cdna`, built on the SNP set of the DNA
 #' extraction).
 #'
 #' **Events.** Every non-neutral clone segment with an allelic expectation (state `nA:nB` with `nA != nB`: losses,
@@ -232,7 +232,7 @@ cdna_check_inputs = function(dir, cdna) {
               lst(dch[k:length(dch)]), lst(cch[k:length(cch)]))
     } else {
       paste("the same chromosomes in the same order but different SNPs: build the cDNA layer with the same `--snps`,",
-            "`--phased` and `--vcf-sample` as the DNA extraction (`scphasedcn alleles-cdna`)")
+            "`--phased` and `--vcf-sample` as the DNA extraction (`lasco alleles-cdna`)")
     }
     stop(sprintf("cdna_support: the SNP tables of %s (%d SNPs) and %s (%d SNPs) differ (chrom, pos, ref, alt, hap_of_alt, ps): %s",
                  dna_file, nrow(dm$var), cdna, nrow(cm$var), why), call. = FALSE)
@@ -247,8 +247,8 @@ cdna_check_inputs = function(dir, cdna) {
 
 # Everything the tests need, read once: cells and groups of the result, units, DNA pseudobulks per group, cDNA per cell.
 cdna_context = function(result, dir, cdna, span = 1e5, orient_exclude_carriers = FALSE, verbose = TRUE) {
-  if (is.character(result)) result = read_scphasedcn(result)
-  if (!inherits(result, "scphasedcn")) stop("cdna_support: `result` must be a call_scn() result (object or output directory)", call. = FALSE)
+  if (is.character(result)) result = read_lasco(result)
+  if (!inherits(result, "lasco")) stop("cdna_support: `result` must be a call_scn() result (object or output directory)", call. = FALSE)
   if (!identical(result$mode, "tumour"))
     stop(sprintf(paste("cdna_support: `result` is a %s-mode result; cDNA support is computed for the clone-level events of",
                        "tumour mode only (per-cell support in normal mode is not validated)"), result$mode %||% "unknown"),
@@ -316,7 +316,7 @@ cdna_context = function(result, dir, cdna, span = 1e5, orient_exclude_carriers =
                          "them equal (re-extract with --binsize %s, or set span)"), votes_file, format(bs), format(span), format(span)), call. = FALSE)
     cdna_say(verbose, "cDNA votes from ", votes_file)
     unreadable = function(why) stop(sprintf(paste("cdna_support: the vote table %s cannot be read (%s); if it is truncated,",
-                                                  "write it again with `scphasedcn merge-cdna`"), votes_file, why), call. = FALSE)
+                                                  "write it again with `lasco merge-cdna`"), votes_file, why), call. = FALSE)
     # decompressed here and not by fread(cmd = ): what fread does when the command fails differs between data.table versions
     # (some read a truncated file up to the break and only warn), and a part of the votes must not pass for all of them
     tf = tempfile("cdna_votes_", fileext = ".tsv")
@@ -366,7 +366,7 @@ cdna_context = function(result, dir, cdna, span = 1e5, orient_exclude_carriers =
   if (sum(CA) + sum(CB) == 0)
     stop(sprintf(paste("cdna_support: the cDNA allele layer %s holds no cDNA count of the %d usable cells of the result (%s):",
                        "no read's barcode matched these cells at extraction; the likely cause is the barcode map",
-                       "(--barcode-map) or the barcode / UMI tag given to `scphasedcn alleles-cdna`"),
+                       "(--barcode-map) or the barcode / UMI tag given to `lasco alleles-cdna`"),
                  cdna, length(ccells), if (cdna_how == "votes") basename(votes_file) else "SNP-level UMI counts of the h5ad"),
          call. = FALSE)
   segs = as.data.table(result$segments)

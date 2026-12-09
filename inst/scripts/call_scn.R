@@ -1,16 +1,16 @@
 #!/usr/bin/env Rscript
 # call_scn.R
-# What: command-line front end of the copy-number caller: scphasedcn::call_scn() on one extraction directory (written by
-#       `scphasedcn run`), then write_scphasedcn() into the output directory.
+# What: command-line front end of the copy-number caller: lasco::call_scn() on one extraction directory (written by
+#       `lasco run`), then write_lasco() into the output directory.
 # Why: one command per sample; the R API stays the single place where the caller is defined.
 # Usage: Rscript call_scn.R --dir <extract dir> --out <dir> --sex female|male [--mode normal|tumour] [options]
-#        or, with a sample yaml (see system.file("extdata", "sample_template.yaml", package = "scphasedcn")):
+#        or, with a sample yaml (see system.file("extdata", "sample_template.yaml", package = "lasco")):
 #        Rscript call_scn.R --config <sample yaml> --sample <key> [--tag <tag>] [options]
 #        Caller parameters: --caller-config (default the package's caller.yaml, incl. its normal: / tumour: blocks);
 #        --seed, --n-draws, --confirm-null, --split-pass and --phase-span override single values of it.
 #        Lists (--cells, --null-cells, --multiplets given inline, --events) use ';' as separator (so that values
 #        survive tools that split at commas, e.g. sbatch --export). RLIB (env) puts a package library first on the library path.
-#        The script's path: system.file("scripts", "call_scn.R", package = "scphasedcn").
+#        The script's path: system.file("scripts", "call_scn.R", package = "lasco").
 # Inputs: the extraction directory (the bins file bins_<tag>.h5ad, by default bins_100kb.h5ad; fragments.tsv.gz + .tbi,
 #         cells_qc.tsv), optional cell metadata, an optional sample yaml and caller yaml.
 # Outputs: <out>/ cells.tsv, calls.tsv, pooled_calls.tsv, events.tsv, thresholds.tsv, null_fit.tsv, regions.tsv,
@@ -27,15 +27,15 @@ defaults = list(sample = "", mode = "", dir = "", sex = "", events = "", config 
                 no_embedding = FALSE, null_check = FALSE, seed = "", n_draws = "", confirm_null = "", split_pass = "", phasing = "auto",
                 phase_span = "", cdna = "")
 usage = paste(
-  "Single-cell copy-number caller (scphasedcn::call_scn) on one sample.",
+  "Single-cell copy-number caller (lasco::call_scn) on one sample.",
   "",
   "Inputs: either --dir + --out (+ --sex), or --config + --sample.",
-  "  --dir <path>            extraction directory written by `scphasedcn run` (bins_<tag>.h5ad, by default bins_100kb.h5ad;",
+  "  --dir <path>            extraction directory written by `lasco run` (bins_<tag>.h5ad, by default bins_100kb.h5ad;",
   "                          fragments.tsv.gz + .tbi, cells_qc.tsv)",
   "  --out <dir>             output directory (with --config / --sample: default <outputs.root>/<sample>/caller/<tag>)",
   "  --sex female|male       sample sex (required unless the sample yaml gives it; also F / M, any case)",
-  "  --config <yaml>         sample yaml (layout: system.file('extdata', 'sample_template.yaml', package = 'scphasedcn');",
-  "                          default: the SCPHASEDCN_SAMPLE_CONFIG environment variable)",
+  "  --config <yaml>         sample yaml (layout: system.file('extdata', 'sample_template.yaml', package = 'lasco');",
+  "                          default: the LASCO_SAMPLE_CONFIG environment variable)",
   "  --sample <key>          sample of the --config yaml (extraction dir, sex, events, type)",
   "  --mode normal|tumour    default: the sample's `type` (tumour / tumor; normal when missing)",
   "  --events <list>         known events, name=region;name=region (e.g. chr5_gain=chr5;20q_gain=chr20:28000000-;",
@@ -59,7 +59,7 @@ usage = paste(
   "  --control-regions <tsv> tumour mode: control regions table",
   "  --phasing <x>           auto | chromosome | block | loo | mirrored: block orientation of the allele features",
   "                          (default auto: chromosome-wide phase sets as they are, else loo; normal mode:",
-  "                          chromosome-scale phasing recommended, see `scphasedcn hybrid-phase`)",
+  "                          chromosome-scale phasing recommended, see `lasco hybrid-phase`)",
   "  --features <rds>        precomputed scn_features (skips the feature step)",
   "  --tag <tag>             output tag (with --config / --sample)",
   "  --cores <n>             data.table threads",
@@ -75,7 +75,7 @@ usage = paste(
   "  --phase-span <bp>|auto|off  tumour mode: cap on the phase-set length (overrides the caller config's phase_span,",
   "                          default auto: 1e5 on the chromosomes with chromosome-scale phasing; a number caps every",
   "                          chromosome; off or Inf = no cap; normal mode ignores it)",
-  "  --cdna <h5ad>           tumour mode: cDNA allele layer of the same nuclei (alleles_cdna.h5ad of `scphasedcn",
+  "  --cdna <h5ad>           tumour mode: cDNA allele layer of the same nuclei (alleles_cdna.h5ad of `lasco",
   "                          merge-cdna`, on the SNP VCF of the extraction): also run cdna_support() and write",
   "                          cdna_support.tsv next to clone_segments.tsv",
   "  --version               print the package version and exit",
@@ -90,10 +90,10 @@ if (any(commandArgs(trailingOnly = TRUE) %in% c("-h", "--help"))) {
 RLIB = Sys.getenv("RLIB")
 if (nzchar(RLIB)) .libPaths(c(RLIB, .libPaths()))
 if ("--version" %in% commandArgs(trailingOnly = TRUE)) {
-  cat(sprintf("scphasedcn %s\n", utils::packageVersion("scphasedcn")))
+  cat(sprintf("lasco %s\n", utils::packageVersion("lasco")))
   quit(save = "no", status = 0)
 }
-suppressPackageStartupMessages({ library(scphasedcn); library(data.table) })
+suppressPackageStartupMessages({ library(lasco); library(data.table) })
 fail = function(...) { message("call_scn.R: ", ...); quit(save = "no", status = 1) }
 # strict parsing: a flag without its value, a non-number for a number, a repeated or unknown flag stop here
 a = tryCatch(cli_args(defaults = defaults, usage = usage, strict = TRUE), error = function(e) fail(conditionMessage(e), "; see --help"))
@@ -109,9 +109,9 @@ t0 = Sys.time()
 setDTthreads(as.integer(a$cores))
 split_list = function(x) if (!nzchar(x)) NULL else if (file.exists(x)) x else trimws(strsplit(x, ";", fixed = TRUE)[[1]])
 
-# sample yaml: --config, else the SCPHASEDCN_SAMPLE_CONFIG environment variable (a default yaml for batch wrappers)
+# sample yaml: --config, else the LASCO_SAMPLE_CONFIG environment variable (a default yaml for batch wrappers)
 cfg = NULL
-cfg_file = if (nzchar(a$config)) a$config else Sys.getenv("SCPHASEDCN_SAMPLE_CONFIG")
+cfg_file = if (nzchar(a$config)) a$config else Sys.getenv("LASCO_SAMPLE_CONFIG")
 if (nzchar(cfg_file)) {
   if (!file.exists(cfg_file)) fail("sample yaml not found: ", cfg_file)
   cfg = read_config(cfg_file)
@@ -132,9 +132,9 @@ if (nzchar(a$cdna) && mode != "tumour") fail("--cdna needs tumour mode (cDNA sup
 if (nzchar(a$cdna) && !file.exists(a$cdna)) fail("--cdna: no cDNA allele layer at ", a$cdna)
 if (!a$phasing %in% c("auto", "chromosome", "block", "loo", "mirrored")) fail("--phasing must be auto, chromosome, block, loo or mirrored")
 sex = if (nzchar(a$sex)) a$sex else s$sex
-if (!is.null(sex)) sex = tryCatch(scphasedcn:::check_sex(sex, "--sex"), error = function(e) fail(conditionMessage(e)))
+if (!is.null(sex)) sex = tryCatch(lasco:::check_sex(sex, "--sex"), error = function(e) fail(conditionMessage(e)))
 # events: name=region or a bare region (named after the region, e.g. chr7 -> event|chr7); 0-based half-open coordinates
-events = if (nzchar(a$events)) scphasedcn:::parse_event_arg(a$events) else if (!is.null(s$events)) unlist(s$events) else NULL
+events = if (nzchar(a$events)) lasco:::parse_event_arg(a$events) else if (!is.null(s$events)) unlist(s$events) else NULL
 cen = if (nzchar(a$centromeres)) a$centromeres else cfg$reference$centromeres
 if (!is.null(cen) && !file.exists(cen)) fail("centromere table not found: ", cen)
 params = caller_params(if (nzchar(a$caller_config)) a$caller_config else NULL,
@@ -171,7 +171,7 @@ mult = split_list(a$multiplets)
 ctrl = if (nzchar(a$control_regions)) fread(a$control_regions) else NULL
 cli_log("call_scn: sample ", s$name, ", mode ", mode, ", dir ", dir, ", out ", out)
 # --cdna: the SNP tables of the DNA and cDNA allele layers must match; checked before the caller runs
-if (nzchar(a$cdna)) invisible(tryCatch(scphasedcn:::cdna_check_inputs(dir, a$cdna), error = function(e) fail(conditionMessage(e))))
+if (nzchar(a$cdna)) invisible(tryCatch(lasco:::cdna_check_inputs(dir, a$cdna), error = function(e) fail(conditionMessage(e))))
 
 # with --features the feature step is skipped: its inputs (sex, centromeres) are not passed
 pre = nzchar(a$features)
@@ -206,11 +206,11 @@ if (!is.null(cds)) {
                                                                nr$n_tiles, ifelse(nr$established, "", ", not established")),
                                                        collapse = "; ") else "none"))
 }
-files = write_scphasedcn(res, out, write_scores = isTRUE(a$write_scores), write_features = isTRUE(a$write_features),
+files = write_lasco(res, out, write_scores = isTRUE(a$write_scores), write_features = isTRUE(a$write_features),
                          session_info = TRUE)
 if (!is.null(cds)) {
-  # after write_scphasedcn() (which clears a cdna_support.tsv of an earlier result): written to a temporary name in the
-  # output directory and moved into place, as write_scphasedcn() does; a result without events gives a header-only table
+  # after write_lasco() (which clears a cdna_support.tsv of an earlier result): written to a temporary name in the
+  # output directory and moved into place, as write_lasco() does; a result without events gives a header-only table
   f_cds = file.path(out, "cdna_support.tsv")
   tmp_cds = file.path(out, sprintf(".cdna_support.tsv.tmp-%d", Sys.getpid()))
   fwrite(cds$events, tmp_cds, sep = "\t")
@@ -221,5 +221,5 @@ if (!is.null(cds)) {
   files[["cdna_support.tsv"]] = f_cds
 }
 if (nzchar(a$cdna) && is.null(cds)) fail("--cdna: cdna_support() failed (the caller's result is written to ", out, "): ", cdna_err)
-print(scphasedcn_summary(res))
+print(lasco_summary(res))
 cli_log("wrote ", length(files), " files to ", out, " (", round(as.numeric(difftime(Sys.time(), t0, units = "mins")), 1), " min)")

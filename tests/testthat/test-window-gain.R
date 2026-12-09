@@ -383,7 +383,7 @@ test_that("downstream of the window rule: event_fdr model p-values, false calls,
   expect_identical(res$cells$n_calls[match(nc$cell, res$cells$cell)], nc$N)
   out = file.path(tempdir(), "window_gain_out")
   unlink(out, recursive = TRUE)
-  write_scphasedcn(res, out)
+  write_lasco(res, out)
   cl = fread(file.path(out, "calls.tsv")); evt = fread(file.path(out, "events.tsv"))
   expect_true(all(c("wg", "wg_f", "gate_z", "gate_thr", "config") %in% names(cl)))
   expect_gte(nrow(cl[grepl("window gain", resolved) & !grepl("no window gain", resolved)]), 20L)

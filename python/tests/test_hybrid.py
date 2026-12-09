@@ -1,4 +1,4 @@
-"""hybrid-phase (scphasedcn.hybrid): orientation of read-backed phase blocks by a population-phased VCF, on small
+"""hybrid-phase (lasco.hybrid): orientation of read-backed phase blocks by a population-phased VCF, on small
 hand-made VCFs with known answers."""
 from __future__ import annotations
 
@@ -7,9 +7,9 @@ import gzip
 import pysam
 import pytest
 
-from scphasedcn.alleles import load_snps
-from scphasedcn.cli import main
-from scphasedcn.hybrid import hybrid_phase
+from lasco.alleles import load_snps
+from lasco.cli import main
+from lasco.hybrid import hybrid_phase
 
 HEAD = ("##fileformat=VCFv4.2\n"
         '##FILTER=<ID=PASS,Description="All filters passed">\n'

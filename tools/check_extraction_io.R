@@ -2,9 +2,9 @@
 # check_extraction_io.R
 # What: reads a real extraction directory written by the Python extractor with the R package's readers and checks shapes,
 #       columns and a few known values.
-# Why: the two halves of scphasedcn meet at the extraction directory (bins h5ad, fragment table + tabix index, cells QC);
+# Why: the two halves of lasco meet at the extraction directory (bins h5ad, fragment table + tabix index, cells QC);
 #      the R tests use simulated data written by R, so only this check reads what the Python side writes.
-# Usage: Rscript tools/check_extraction_io.R <extraction dir>   (or the directory in SCPHASEDCN_EXTRACT_DIR)
+# Usage: Rscript tools/check_extraction_io.R <extraction dir>   (or the directory in LASCO_EXTRACT_DIR)
 #        The directory is the Python test suite's synthetic sample (python/tests/conftest.py, fixture `extracted`),
 #        written by tools/tiny_extraction.py with the same sample at 50 kb bins in <extraction dir>_50kb; the expected
 #        values below are documented there.
@@ -13,13 +13,13 @@
 # Outputs: none (stops at the first failed check; prints "extraction io ok" at the end)
 
 suppressPackageStartupMessages({
-  if (!"scphasedcn" %in% loadedNamespaces()) library(scphasedcn)
+  if (!"lasco" %in% loadedNamespaces()) library(lasco)
   library(data.table)
 })
 args = commandArgs(trailingOnly = TRUE)
-dir = if (length(args)) args[1] else Sys.getenv("SCPHASEDCN_EXTRACT_DIR")
+dir = if (length(args)) args[1] else Sys.getenv("LASCO_EXTRACT_DIR")
 if (!nzchar(dir) || !dir.exists(dir)) stop("usage: Rscript check_extraction_io.R <extraction dir>")
-ns = asNamespace("scphasedcn")
+ns = asNamespace("lasco")
 check = function(ok, what) {
   if (!isTRUE(ok)) stop("check failed: ", what, call. = FALSE)
   cat("ok  ", what, "\n")

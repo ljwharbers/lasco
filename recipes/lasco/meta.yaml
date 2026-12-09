@@ -2,11 +2,11 @@
 {% set version = "0.1.1" %}
 
 package:
-  name: scphasedcn
+  name: lasco
   version: {{ version }}
 
 source:
-  url: https://github.com/ljwharbers/scphasedcn/archive/refs/tags/v{{ version }}.tar.gz
+  url: https://github.com/ljwharbers/lasco/archive/refs/tags/v{{ version }}.tar.gz
   sha256: 9161d19cf8d0b057bd91f472cb4cfcd5cf8e3967559d1fdf717eb05e331e1d46
 
 build:
@@ -14,9 +14,9 @@ build:
   number: 0
   script: {{ PYTHON }} -m pip install ./python --no-deps --no-build-isolation -vv
   entry_points:
-    - scphasedcn = scphasedcn.cli:main
+    - lasco = lasco.cli:main
   run_exports:
-    - {{ pin_subpackage("scphasedcn", max_pin="x.x") }}
+    - {{ pin_subpackage("lasco", max_pin="x.x") }}
 
 requirements:
   host:
@@ -35,19 +35,19 @@ requirements:
 
 test:
   imports:
-    - scphasedcn
+    - lasco
   commands:
-    - scphasedcn --help
-    - scphasedcn run --help
+    - lasco --help
+    - lasco run --help
 
 about:
-  home: https://github.com/ljwharbers/scphasedcn
+  home: https://github.com/ljwharbers/lasco
   license: MIT
   license_family: MIT
   license_file: python/LICENSE
-  summary: Per-cell depth, read-phased alleles and fragment tables from SPLONGGET single-cell long-read DNA BAMs (Python extraction layer of scphasedcn)
-  dev_url: https://github.com/ljwharbers/scphasedcn
-  doc_url: https://ljwharbers.github.io/scphasedcn/
+  summary: Per-cell depth, read-phased alleles and fragment tables from SPLONGGET single-cell long-read DNA BAMs (Python extraction layer of lasco)
+  dev_url: https://github.com/ljwharbers/lasco
+  doc_url: https://ljwharbers.github.io/lasco/
 
 extra:
   recipe-maintainers:

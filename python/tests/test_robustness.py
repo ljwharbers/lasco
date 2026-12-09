@@ -10,7 +10,7 @@ import pysam
 import pytest
 
 from conftest import CELL_A, CELL_B, name, rewrite_bam, write_vcf
-from scphasedcn.cli import main, _run_one as _real_run_one   # before any monkeypatch
+from lasco.cli import main, _run_one as _real_run_one   # before any monkeypatch
 
 
 def _common(genome, bam, out, *extra):
@@ -105,7 +105,7 @@ def test_merge_checks_the_inputs_of_the_partials(genome, bam, vcf, tmp_path):
     for ch in ("chr1", "chr2"):
         assert main(["extract", "--chrom", ch] + c(o)) == 0
     (o / "partials" / "chr1" / "DONE").write_text("")
-    from scphasedcn.merge import merge_sample
+    from lasco.merge import merge_sample
     msgs = []
     merge_sample(str(o), ["chr1", "chr2"], log=msgs.append)
     assert any("no DONE metadata): chr1" in m for m in msgs) and (o / "bins_100kb.h5ad").exists()
@@ -137,7 +137,7 @@ def test_merge_refuses_fragments_and_alleles_from_different_snp_inputs(genome, b
     done = json.load(open(o / "partials" / "chr2" / "DONE"))
     done["layers"]["fragments"]["inputs"] = None
     (o / "partials" / "chr2" / "DONE").write_text(json.dumps(done))
-    from scphasedcn.merge import merge_sample
+    from lasco.merge import merge_sample
     msgs = []
     merge_sample(str(o), ["chr2"], log=msgs.append)
     assert any("fragments layer of chr2 was kept" in m for m in msgs)
@@ -184,7 +184,7 @@ def test_merge_after_moving_the_output_and_extracting_out_of_order(genome, bam, 
 
 # --------------------------------------------------------------------------------------------- interrupted merge
 def test_interrupted_merge_leaves_no_summary_and_no_mixed_fragments(genome, bam, vcf, tmp_path, monkeypatch):
-    import scphasedcn.merge as M
+    import lasco.merge as M
     for ch in ("chr1", "chr2"):
         assert main(["extract", "--chrom", ch, "--snps", str(vcf), "--phased"] + _common(genome, bam, tmp_path)) == 0
     assert main(["merge", "--out", str(tmp_path), "--chroms", "chr1,chr2"]) == 0
@@ -219,7 +219,7 @@ def test_interrupted_merge_leaves_no_summary_and_no_mixed_fragments(genome, bam,
 
 # --------------------------------------------------------------------------------------------- C5 phased without PS
 def test_phased_genotypes_without_ps_get_one_phase_set_per_contig(genome, bam, tmp_path, capsys):
-    from scphasedcn.alleles import CONTIG_PS, load_snps
+    from lasco.alleles import CONTIG_PS, load_snps
     rows = [("chr2", 1001, "A", "G", "PASS", ["0|1"]), ("chr2", 1501, "C", "T", "PASS", ["1|0"]),
             ("chr2", 2001, "G", "A", "PASS", ["0/1"])]
     v = write_vcf(tmp_path / "beagle.vcf", rows, fmt="GT")
@@ -240,7 +240,7 @@ def test_phased_genotypes_without_ps_get_one_phase_set_per_contig(genome, bam, t
 
 # --------------------------------------------------------------------------------------------- C6 GT / samples
 def test_missing_allele_genotypes_are_skipped(tmp_path):
-    from scphasedcn.alleles import load_snps
+    from lasco.alleles import load_snps
     rows = [("chr2", 1001, "A", "G", "PASS", [".|1:1000"]), ("chr2", 1501, "C", "T", "PASS", ["./.:."]),
             ("chr2", 2001, "G", "A", "PASS", ["0|1:1000"])]
     s = load_snps(str(write_vcf(tmp_path / "miss.vcf", rows)), "chr2", phased=True)
@@ -273,12 +273,12 @@ def test_cb_with_dash1_suffix_counts_for_the_listed_cell(genome, bam, bam_dash1,
 
 
 def test_whitelist_matching_no_record_fails(genome, bam, tmp_path, monkeypatch, capsys):
-    import scphasedcn.bam
+    import lasco.bam
     wl = tmp_path / "other.tsv"; wl.write_text("TTTTTTTTTTTTTTTT\nACGTACGTACGTACGT\n")
     args = ["extract", "--chrom", "chr1"] + _common(genome, bam, tmp_path / "o") + ["--barcodes", str(wl)]
     assert main(args) == 0                                      # few unlisted records: a loud warning only
     assert "whitelist does not match" in capsys.readouterr().err
-    monkeypatch.setattr(scphasedcn.bam, "MIN_UNLISTED_MISMATCH", 10)
+    monkeypatch.setattr(lasco.bam, "MIN_UNLISTED_MISMATCH", 10)
     with pytest.raises(SystemExit, match="whitelist does not match"):
         main(args)
     assert not (tmp_path / "o" / "partials" / "chr1" / "DONE").exists()
@@ -463,8 +463,8 @@ def test_select_hets_chrx_only_call_set(tmp_path, capsys):
 
 # --------------------------------------------------------------------------------------------- biallelic SNV test
 def test_spanning_deletion_and_n_alleles_are_not_snvs(tmp_path):
-    from scphasedcn.alleles import load_snps
-    from scphasedcn.hets import is_candidate
+    from lasco.alleles import load_snps
+    from lasco.hets import is_candidate
     sites = [(1001, "A", "G"), (1101, "A", "*"), (1201, "N", "A"), (1301, "c", "t"), (1401, "G", "N")]
     v = write_vcf(tmp_path / "star.vcf", [("chr2", p, r, a, "PASS", ["0|1:1000"]) for p, r, a in sites])
     s = load_snps(str(v), "chr2", phased=True)
@@ -499,7 +499,7 @@ def _die_on_chr2(ns):
 def test_run_reports_a_killed_worker(genome, bam, tmp_path, monkeypatch):
     import concurrent.futures
     import multiprocessing
-    import scphasedcn.cli as cli
+    import lasco.cli as cli
     out = tmp_path / "o"
     assert main(["extract", "--chrom", "chr2"] + _common(genome, bam, out)) == 0      # finished in an earlier run
     real = concurrent.futures.ProcessPoolExecutor
@@ -636,7 +636,7 @@ def test_records_without_cigar_are_skipped_and_counted(genome, bam, tmp_path):
 
 # --------------------------------------------------------------------------------------------- bins tag
 def test_tag_follows_the_bin_size(genome, bam, tmp_path):
-    from scphasedcn.cli import default_tag
+    from lasco.cli import default_tag
     assert [default_tag(n) for n in (100_000, 50_000, 1_000_000, 500_000, 2_500, 12_345, 1_500_000)] == \
         ["100kb", "50kb", "1Mb", "500kb", "2500bp", "12345bp", "1500kb"]
     o = tmp_path / "run"

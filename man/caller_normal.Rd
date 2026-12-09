@@ -34,7 +34,7 @@ caller_normal(
 )
 }
 \arguments{
-\item{feat}{features long table (\code{vignette("scphasedcn-outputs", package = "scphasedcn")})}
+\item{feat}{features long table (\code{vignette("lasco-outputs", package = "lasco")})}
 
 \item{params}{\code{\link[=caller_defaults]{caller_defaults()}}; a partial list is completed with the defaults (keys it lacks take their default)}
 
@@ -107,7 +107,7 @@ orientation-free support (the null windowed LLR of such rows exceeds 3 about fou
 stricter setting. \code{gain_window_min} or more, or \code{Inf}, switches the tier off}
 }
 \value{
-\code{scphasedcn} (mode normal) with \code{scores}, \code{thresholds} (column \code{level}:
+\code{lasco} (mode normal) with \code{scores}, \code{thresholds} (column \code{level}:
 cell (folds 0 to \code{n_folds}), pool_type, pool_knn (fold 0 only)), \code{calls} (cell and pool level; \code{resolved}
 for gains changed by \code{\link[=resolve_nested]{resolve_nested()}}; with \code{gain_gate = "z"} also its \code{gate_z}, \code{gate_thr}; with
 \code{loh_label = "z"} (default) also \code{label_z_dn}, \code{label_z_up}, \code{config}, and \code{resolved} of the relabelled rows; when

@@ -1,9 +1,9 @@
 """cDNA allele layer: UMI-collapsed allele counts at the DNA's heterozygous SNPs from a cDNA (RNA) genome BAM of the
-same nuclei (`scphasedcn alleles-cdna`, one chromosome; `scphasedcn merge-cdna`).
+same nuclei (`lasco alleles-cdna`, one chromosome; `lasco merge-cdna`).
 
 SPLONGGET libraries give long-read cDNA from the same nuclei as the DNA. Read at the DNA's phased heterozygous SNPs,
 the cDNA haplotype fraction carries the allelic imbalance of copy-number events in expressed genes; the R function
-`cdna_support()` uses it to test clone-level events of a tumour-mode result. This channel existed before scphasedcn
+`cdna_support()` uses it to test clone-level events of a tumour-mode result. This channel existed before lasco
 0.1.0 and was removed from the first release; it is restored here with the same counting rules.
 
 Per chromosome (`scan_cdna`): records that are unmapped, secondary, supplementary, duplicate or QC-fail, or have MAPQ
@@ -217,7 +217,7 @@ def merge_cdna(out, chroms: list[str] | None = None, log=None) -> dict:
     log = log or (lambda *a: None)
     out = Path(out); P = out / "partials_cdna"
     if not P.is_dir():
-        raise SystemExit(f"merge-cdna: no {P} (run `scphasedcn alleles-cdna --out {out}` per chromosome first)")
+        raise SystemExit(f"merge-cdna: no {P} (run `lasco alleles-cdna --out {out}` per chromosome first)")
     if chroms is None:
         found = sorted((d.name for d in P.iterdir() if d.is_dir()), key=chrom_order_key)
         unfinished = [c for c in found if not (P / c / "DONE").exists()]

@@ -561,7 +561,7 @@ check_extraction = function(dir) {
     if (dir.exists(file.path(dir, "partials")) && is.null(extraction_warned[[key]])) {
       assign(key, TRUE, envir = extraction_warned)
       warning(sprintf(paste("%s has partials/ but no summary.json: the merge looks unfinished (summary.json is written",
-                            "last); run `scphasedcn merge` on it"), dir), call. = FALSE)
+                            "last); run `lasco merge` on it"), dir), call. = FALSE)
     }
     return(invisible(NA_real_))
   }
@@ -583,7 +583,7 @@ check_extraction = function(dir) {
   }
   if (vn > EXTRACTION_FORMAT_VERSION)
     stop(sprintf(paste("%s was written by a newer extractor (summary.json format_version %s; this R package reads up to",
-                       "%d): update the scphasedcn R package"), dir, format(vn), EXTRACTION_FORMAT_VERSION), call. = FALSE)
+                       "%d): update the lasco R package"), dir, format(vn), EXTRACTION_FORMAT_VERSION), call. = FALSE)
   invisible(vn)
 }
 
@@ -594,12 +594,12 @@ check_extraction = function(dir) {
 #' Uses the yaml package when installed, otherwise a minimal parser for the
 #' subset used in the sample and caller yaml files (nested maps, scalars,
 #' inline `[a, b]` lists and `{k: v}` maps, `#` comments). The sample yaml layout is
-#' `system.file("extdata", "sample_template.yaml", package = "scphasedcn")`.
+#' `system.file("extdata", "sample_template.yaml", package = "lasco")`.
 #' @param file path
 #' @return nested list
 #' @export
 #' @examples
-#' str(read_config(system.file("extdata", "sample_template.yaml", package = "scphasedcn"))$samples)
+#' str(read_config(system.file("extdata", "sample_template.yaml", package = "lasco"))$samples)
 read_config = function(file) {
   if (length(file) != 1 || !nzchar(file) || !file.exists(file)) stop("read_config: no such file: '", file, "'")
   if (requireNamespace("yaml", quietly = TRUE)) return(yaml::read_yaml(file))

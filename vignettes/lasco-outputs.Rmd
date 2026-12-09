@@ -11,8 +11,8 @@ vignette: >
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 ```
 
-`call_scn()` returns a `scphasedcn` object; `write_scphasedcn(res, out)` writes it as flat tables (the command line does
-both). `read_scphasedcn(out)` reads a written run back.
+`call_scn()` returns a `lasco` object; `write_lasco(res, out)` writes it as flat tables (the command line does
+both). `read_lasco(out)` reads a written run back.
 
 ## Files
 
@@ -29,9 +29,9 @@ both). `read_scphasedcn(out)` reads a written run back.
 | `expected_false.tsv` | normal mode: expected false calls and events per class x state (`event_fdr()`; lower bounds) |
 | `null_selection_check.tsv` | normal mode with `call_scn(null_check = TRUE)` / `--null-check`: the selection-free check of the per-cell null (`null_selection_check()`) |
 | `clones.tsv`, `assignments.tsv`, `clone_segments.tsv`, `clone_profiles.tsv.gz`, `reference_pool.txt` | tumour mode: clones, per-cell assignment, clone copy-number segments, clone window profiles, the normal reference cells |
-| `summary.tsv` | headline numbers (`scphasedcn_summary()`) |
+| `summary.tsv` | headline numbers (`lasco_summary()`) |
 | `params.yaml` | every parameter of the run; reads back with `caller_params("params.yaml")` |
-| `session_info.txt` | runs of the command-line script (`write_scphasedcn(session_info = TRUE)`): package version and revision, R version, platform and the versions of the attached and loaded packages (`sessionInfo()`); the script also records its command line in the run notes |
+| `session_info.txt` | runs of the command-line script (`write_lasco(session_info = TRUE)`): package version and revision, R version, platform and the versions of the attached and loaded packages (`sessionInfo()`); the script also records its command line in the run notes |
 | `NOTES.md` | the run notes (inputs, steps, run time, package version) |
 | `result.rds` | the object without the large `scores` / `features` tables |
 | `scores.tsv.gz`, `features.tsv.gz` | optional (`write_scores`, `write_features`; large) |
@@ -367,7 +367,7 @@ doublet-like).
 `cdna_support.tsv` next to `clone_segments.tsv` and adds a run-notes line with the realised null rate) tests each
 allelic clone event in the cDNA alleles of the same nuclei (extractor commands `alleles-cdna` / `merge-cdna`, see the
 inputs vignette). Without the flag nothing changes. `cdna_support.tsv` belongs to the segments it was computed on:
-writing a result into that directory again (`write_scphasedcn()`, or `call_scn.R` without `--cdna`) removes it. A
+writing a result into that directory again (`write_lasco()`, or `call_scn.R` without `--cdna`) removes it. A
 result without events gives a header-only table.
 
 What is tested. Events: the non-neutral clone segments with an allelic expectation (state `a:b` with `a != b`) on the
@@ -411,7 +411,7 @@ counts k times; a note says so).
 ## The object
 
 ```{r object, message = FALSE}
-library(scphasedcn)
+library(lasco)
 library(data.table)
 sim = simulate_scn(n_cells = 60, sex = "female", cell_types = c(a = 0.5, b = 0.5), events = NULL,
                    multiplet_rate = 0, depth = c(meanlog = log(12000), sdlog = 0.3), phase_block_mean = 1e9,
@@ -424,8 +424,8 @@ res = call_scn(d, "normal", sex = "female", centromeres = cen, null_cells = "sel
 names(res)
 res$thresholds[level == "cell" & fold == 0][1:5, .(score, class, stratum, q, thr, n_null)]
 out = file.path(tempdir(), "out_caller")
-invisible(write_scphasedcn(res, out))
-res2 = read_scphasedcn(out)
+invisible(write_lasco(res, out))
+res2 = read_lasco(out)
 identical(res2$calls, res$calls)
 ```
 

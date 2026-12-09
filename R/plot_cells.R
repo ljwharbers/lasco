@@ -3,7 +3,7 @@
 #       (clone segments inherited or confirmed in the cell, or the cell's own events in normal mode), and their plots.
 # Why: the caller's tables say which states a cell carries; the tracks show the data behind them, one cell at a time.
 # Inputs: a features object ([cell_features()]: `win`, `votes`, `atoms`, `cells`) and a caller result
-#         ([call_scn()] / [read_scphasedcn()]).
+#         ([call_scn()] / [read_lasco()]).
 # Outputs: [cell_tracks()] long tables; [plot_cell_tracks()] a patchwork plot; [plot_cells_pdf()] a multi-page PDF.
 # See also: clones_states.R (clone_profiles(), the same depth scale for clone pseudobulks).
 
@@ -84,7 +84,7 @@ genome_layout = function(windows) {
 #' - `meta`: one row per cell (clone, posterior, assigned, n_frag, number of confirmed / inherited segments).
 #' - `genome`: chromosome offsets for a concatenated genome axis.
 #' @param features features object ([cell_features()]) with `win`, `votes` and `atoms`
-#' @param result caller result ([call_scn()] or [read_scphasedcn()])
+#' @param result caller result ([call_scn()] or [read_lasco()])
 #' @param cells cells to return (default: the result's cells that are in the features)
 #' @param agg size of the aggregated windows (bp; depth points and BAF)
 #' @param orient phase-block orientation of the BAF (see Details)
@@ -358,7 +358,7 @@ open_pdf_device = function(file, width, height) {
 # can ggrastr rasterise here? A rasterised layer is drawn once on a throw-away pdf(NULL) device (ggrastr renders with
 # a Cairo-based device, which can be missing or fail to load; that shows only when the plot is drawn). Checked once
 # per session; FALSE without ggrastr
-.scphasedcn_raster = new.env(parent = emptyenv())
+.lasco_raster = new.env(parent = emptyenv())
 raster_probe = function() {
   p = ggplot2::ggplot(data.frame(x = 1:2, y = 1:2), ggplot2::aes(x, y)) + ggrastr::rasterise(ggplot2::geom_point(), dpi = 20)
   prev = grDevices::dev.cur()
@@ -371,12 +371,12 @@ raster_probe = function() {
 }
 raster_ok = function() {
   if (!requireNamespace("ggrastr", quietly = TRUE)) return(FALSE)
-  if (is.null(.scphasedcn_raster$ok)) {
+  if (is.null(.lasco_raster$ok)) {
     why = tryCatch({ raster_probe(); NULL }, warning = function(w) conditionMessage(w), error = function(e) conditionMessage(e))
-    .scphasedcn_raster$ok = is.null(why)
+    .lasco_raster$ok = is.null(why)
     if (!is.null(why)) message("raster = TRUE: ggrastr cannot rasterise here (", why, "); the 1 Mb points are drawn unrasterised")
   }
-  .scphasedcn_raster$ok
+  .lasco_raster$ok
 }
 
 #' Plot the tracks of one cell

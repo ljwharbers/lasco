@@ -14,7 +14,7 @@ import pysam
 import pytest
 
 from conftest import write_vcf
-from scphasedcn.cli import main
+from lasco.cli import main
 
 
 def _common(genome, bam, out, *extra):
@@ -23,7 +23,7 @@ def _common(genome, bam, out, *extra):
 
 
 def _same_npz(a, b):
-    from scphasedcn.writers import load_csr_dict
+    from lasco.writers import load_csr_dict
     x, y = load_csr_dict(a), load_csr_dict(b)
     return sorted(x) == sorted(y) and all(x[k].shape == y[k].shape and (x[k] != y[k]).nnz == 0 for k in x)
 
@@ -35,7 +35,7 @@ def _gunzip(path):
 
 # --------------------------------------------------------------------------------------------- 1 format stamp, params
 def test_format_version_and_sample_level_params(extracted):
-    from scphasedcn.writers import FORMAT_VERSION
+    from lasco.writers import FORMAT_VERSION
     s = json.load(open(extracted / "summary.json"))
     assert FORMAT_VERSION == 1 and s["format_version"] == FORMAT_VERSION
     for f in ("bins_100kb.h5ad", "alleles_dna.h5ad"):
@@ -85,7 +85,7 @@ def test_fragments_get_haplotype_votes_without_the_alleles_layer(genome, bam, vc
 
 # --------------------------------------------------------------------------------------------- 3 mask files
 def test_bed_masks_with_spaces_or_other_contig_names(genome, tmp_path):
-    from scphasedcn.bins import read_bed_intervals
+    from lasco.bins import read_bed_intervals
     tab = read_bed_intervals(str(genome / "blacklist.bed"), "chr1")
     assert tab[0].tolist() == [900000] and tab[1].tolist() == [910000]
     variants = {"spaces.bed": "chr1 900000 910000 High Signal Region\n",
@@ -142,7 +142,7 @@ def test_mask_without_intervals_warns_once(genome, bam, tmp_path, capsys):
 def test_check_index_takes_the_index_htslib_takes(bam, tmp_path):
     """With a .csi and a .bai next to the BAM, htslib uses the .csi: check_index must judge that one (here an
     unusable .csi next to a good .bai: pysam cannot fetch)."""
-    from scphasedcn.bam import check_index
+    from lasco.bam import check_index
     b = tmp_path / "o.bam"
     shutil.copy(bam, b)
     pysam.index(str(b))
@@ -154,7 +154,7 @@ def test_check_index_takes_the_index_htslib_takes(bam, tmp_path):
 
 
 def test_check_index_finds_a_csi_index(bam, genome, tmp_path):
-    from scphasedcn.bam import check_index
+    from lasco.bam import check_index
     b = tmp_path / "c.bam"
     shutil.copy(bam, b)
     pysam.index("-c", str(b))
@@ -311,7 +311,7 @@ def test_remerge_removes_outputs_of_layers_that_are_gone(genome, bam, vcf, tmp_p
 
 # --------------------------------------------------------------------------------------------- 8 clean errors
 def test_bad_binsize_and_region(genome, bam, tmp_path):
-    from scphasedcn.cli import _region
+    from lasco.cli import _region
     for bs in ("0", "-5"):
         for cmd in (["extract", "--chrom", "chr1"], ["run", "--chroms", "chr1", "--jobs", "1"]):
             with pytest.raises(SystemExit, match="--binsize must be a positive"):
@@ -329,7 +329,7 @@ def test_bad_binsize_and_region(genome, bam, tmp_path):
 
 def test_config_errors_and_unknown_keys(genome, bam, tmp_path, capsys):
     import yaml
-    from scphasedcn.config import sample_from_config
+    from lasco.config import sample_from_config
 
     def cfg(obj, name="s.yaml"):
         p = tmp_path / name
@@ -379,7 +379,7 @@ def test_config_errors_and_unknown_keys(genome, bam, tmp_path, capsys):
 
 
 def test_centromere_table_without_the_expected_columns(genome, tmp_path):
-    from scphasedcn.bins import read_centromere
+    from lasco.bins import read_centromere
     bad = tmp_path / "cen.tsv"
     bad.write_text("chrom\tstart\tend\nchr1\t500000\t520000\n")
     with pytest.raises(SystemExit, match=r"cen\.left\.base, cen\.right\.base"):
@@ -388,7 +388,7 @@ def test_centromere_table_without_the_expected_columns(genome, tmp_path):
 
 
 def test_contig_names_helper():
-    from scphasedcn.names import contig_alias, contig_names, bare_contig
+    from lasco.names import contig_alias, contig_names, bare_contig
     assert contig_alias("chr2") == "2" and contig_alias("2") == "chr2"
     assert contig_alias("chrM") == "MT" and contig_alias("MT") == "chrM"
     assert contig_names("chr1") == ["chr1", "1"] and contig_names("1") == ["1", "chr1"]
@@ -421,7 +421,7 @@ def test_hybrid_phase_contig_names_unchanged_for_chrm(tmp_path):
 
 
 def test_merge_keep_partials_is_accepted(genome, bam, tmp_path):
-    from scphasedcn.merge import merge_sample
+    from lasco.merge import merge_sample
     assert main(["extract", "--chrom", "chrM"] + _common(genome, bam, tmp_path)) == 0
     merge_sample(str(tmp_path), ["chrM"], keep_partials=False, log=lambda *a: None)
     assert (tmp_path / "partials" / "chrM" / "DONE").exists() and (tmp_path / "summary.json").exists()

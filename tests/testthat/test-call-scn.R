@@ -73,7 +73,7 @@ blk_auto = function() {
 }
 
 test_that("caller_params reads caller.yaml (= caller_defaults) and applies overrides", {
-  f = system.file("config", "caller.yaml", package = "scphasedcn")
+  f = system.file("config", "caller.yaml", package = "lasco")
   expect_true(file.exists(f))
   pf = caller_params(f)
   expect_identical(pf[names(caller_defaults())], caller_defaults())
@@ -113,7 +113,7 @@ test_that("caller_params reads caller.yaml (= caller_defaults) and applies overr
   expect_equal(p4$normal$n_draws, 500); expect_false(p4$normal$pool_loo); expect_true(p4$normal$pool_standardize)
   writeLines(c("tumour:", "  nope: 1"), tf3)
   expect_warning(caller_params(tf3), "nope")
-  # params.yaml written by write_scphasedcn reads back to the same parameters
+  # params.yaml written by write_lasco reads back to the same parameters
   tf2 = tempfile(fileext = ".yaml")
   writeLines(yaml_lines(caller_defaults()), tf2)
   expect_equal(caller_params(tf2), caller_defaults())
@@ -148,7 +148,7 @@ test_that("multiplet_table normalises vectors, files and multiplet score tables"
 
 test_that("call_scn runs end to end on sim_norm_f (normal mode) in under 2 minutes", {
   res = norm_result()
-  expect_s3_class(res, "scphasedcn")
+  expect_s3_class(res, "lasco")
   expect_equal(res$mode, "normal")
   expect_lt(call_cache$norm_min, 2)
   expect_equal(nrow(res$cells), nrow(res$feature_info$cells))
@@ -188,11 +188,11 @@ test_that("call_scn runs end to end on sim_norm_f (normal mode) in under 2 minut
   expect_null(res$null_check)
 })
 
-test_that("write_scphasedcn writes every file, read_scphasedcn round-trips, scphasedcn_summary has the headline rows", {
+test_that("write_lasco writes every file, read_lasco round-trips, lasco_summary has the headline rows", {
   res = norm_result()
   out = file.path(tempdir(), "callscn_out")
   unlink(out, recursive = TRUE)
-  files = write_scphasedcn(res, out, write_scores = TRUE)
+  files = write_lasco(res, out, write_scores = TRUE)
   want = c("cells.tsv", "calls.tsv", "pooled_calls.tsv", "events.tsv", "thresholds.tsv", "null_fit.tsv", "false_calls.tsv",
            "false_events.tsv", "expected_false.tsv", "regions.tsv", "summary.tsv", "result.rds", "params.yaml", "NOTES.md", "scores.tsv.gz")
   expect_true(all(file.exists(file.path(out, want))))
@@ -213,30 +213,30 @@ test_that("write_scphasedcn writes every file, read_scphasedcn round-trips, scph
   expect_true(res$params$normal$pool_loo)
   expect_setequal(names(res$params$normal), names(normal_arg_defaults()))
   expect_true(any(grepl("## Summary", readLines(file.path(out, "NOTES.md")))))
-  back = read_scphasedcn(out)
-  expect_s3_class(back, "scphasedcn")
+  back = read_lasco(out)
+  expect_s3_class(back, "lasco")
   expect_equal(back$calls, res$calls)
   expect_equal(back$cells, res$cells)
   expect_equal(back$thresholds, res$thresholds)
   expect_equal(back$events, res$events)
   expect_null(back$scores); expect_null(back$features)
-  expect_equal(read_scphasedcn(file.path(out, "result.rds"))$mode, "normal")
-  expect_error(read_scphasedcn(tempfile()), "no result.rds")
-  # a result.rds written under the working name (class "scncall") reads back as scphasedcn
+  expect_equal(read_lasco(file.path(out, "result.rds"))$mode, "normal")
+  expect_error(read_lasco(tempfile()), "no result.rds")
+  # a result.rds written under the working name (class "scncall") reads back as lasco
   old = readRDS(file.path(out, "result.rds")); class(old) = "scncall"
   f_old = tempfile(fileext = ".rds"); saveRDS(old, f_old)
-  back_old = read_scphasedcn(f_old)
-  expect_s3_class(back_old, "scphasedcn")
+  back_old = read_lasco(f_old)
+  expect_s3_class(back_old, "lasco")
   expect_equal(back_old$calls, res$calls)
-  expect_output(print(old), "<scphasedcn> mode: normal")
+  expect_output(print(old), "<lasco> mode: normal")
   out_old = file.path(tempdir(), "callscn_out_legacy")
   unlink(out_old, recursive = TRUE)
-  write_scphasedcn(old, out_old)
-  expect_s3_class(readRDS(file.path(out_old, "result.rds")), "scphasedcn")
+  write_lasco(old, out_old)
+  expect_s3_class(readRDS(file.path(out_old, "result.rds")), "lasco")
   saveRDS(list(a = 1), f_old)
-  expect_error(read_scphasedcn(f_old), "not a scphasedcn object")
+  expect_error(read_lasco(f_old), "not a lasco object")
 
-  sm = scphasedcn_summary(res)
+  sm = lasco_summary(res)
   expect_equal(names(sm), c("section", "item", "value", "n", "note"))
   expect_true(all(c("cells", "calls", "false_calls", "false_events", "events") %in% sm$section))
   expect_equal(sm[item == "cells", value], nrow(res$cells))
@@ -413,9 +413,9 @@ test_that("call_scn(null_check = TRUE) adds the selection check and changes no c
   expect_equal(rb$cells[, names(direct$cells), with = FALSE], direct$cells)
   out = file.path(tempdir(), "callscn_nullcheck")
   unlink(out, recursive = TRUE)
-  write_scphasedcn(rb, out)
+  write_lasco(rb, out)
   expect_equal(nrow(fread(file.path(out, "null_selection_check.tsv"))), nrow(nc))
-  sm = scphasedcn_summary(rb)
+  sm = lasco_summary(rb)
   expect_true(all(paste0(nc[stratum == "all", class], "|per_1000") %in% sm[section == "null_check", item]))
 })
 
@@ -438,8 +438,8 @@ test_that("normal mode warns on block-only phasing (loo orientation), not on chr
   w = x$w
   hit = grepl("normal mode on block phasing", w)
   expect_equal(sum(hit), 1L)
-  expect_match(w[hit], "scphasedcn-inputs", fixed = TRUE)
-  expect_match(w[hit], "scphasedcn hybrid-phase", fixed = TRUE)
+  expect_match(w[hit], "lasco-inputs", fixed = TRUE)
+  expect_match(w[hit], "lasco hybrid-phase", fixed = TRUE)
   expect_equal(unname(r$feature_info$phasing), c("block", "loo"))
   pc = r$feature_info$phasing_chrom
   expect_s3_class(pc, "data.table")
@@ -451,9 +451,9 @@ test_that("normal mode warns on block-only phasing (loo orientation), not on chr
   expect_equal(sum(grepl("normal mode on block phasing", r$notes)), 1L)
   out = file.path(tempdir(), "callscn_blk")
   unlink(out, recursive = TRUE)
-  write_scphasedcn(r, out)
+  write_lasco(r, out)
   expect_true(any(grepl("normal mode on block phasing", readLines(file.path(out, "NOTES.md")))))
-  expect_equal(read_scphasedcn(out)$feature_info$phasing_chrom, pc)
+  expect_equal(read_lasco(out)$feature_info$phasing_chrom, pc)
   # the note follows the features' phasing record: precomputed block features warn too, tumour mode never
   expect_null(phasing_run_note(c(detected = "block", orientation = "loo"), "tumour"))
   expect_null(phasing_run_note(c(detected = "chromosome", orientation = "chromosome"), "normal"))
@@ -484,7 +484,7 @@ test_that("chromosomes left in blocks under chromosome-scale phasing reach the r
   expect_match(phasing_mixed_note(pcb, "block", "loo"), "chr1 phased chromosome-wide", fixed = TRUE)
   out = file.path(tempdir(), "callscn_mixed")
   unlink(out, recursive = TRUE)
-  write_scphasedcn(r, out)
+  write_lasco(r, out)
   expect_equal(sum(grepl(msg, readLines(file.path(out, "NOTES.md")), fixed = TRUE)), 1L)
 })
 
@@ -504,7 +504,7 @@ test_that("chromosome orientation on block phasing and mirrored orientation in n
   expect_false(any(grepl(mirr, x$w, fixed = TRUE)))
   out = file.path(tempdir(), "callscn_forced")
   unlink(out, recursive = TRUE)
-  write_scphasedcn(x$r, out)
+  write_lasco(x$r, out)
   expect_equal(sum(grepl(forced, readLines(file.path(out, "NOTES.md")), fixed = TRUE)), 1L)
   # `mirrored`: one warning, one run note
   y = run("mirrored")
@@ -556,7 +556,7 @@ test_that("tumour mode dispatches to the tumour mode", {
   expect_length(grep("without flagged null cells", x$w, fixed = TRUE), 1L)
   expect_false(any(grepl("chromosome-scale phasing", x$w, fixed = TRUE)))
   expect_false(any(grepl("chromosome-scale phasing", res$notes, fixed = TRUE)))
-  expect_s3_class(res, "scphasedcn")
+  expect_s3_class(res, "lasco")
   expect_equal(res$mode, "tumour")
   expect_true(all(c("clone", "posterior") %in% names(res$cells)))
   expect_identical(res$cells[match(mult$cell, cell), multiplet], c(FALSE, FALSE, TRUE, TRUE))
@@ -566,7 +566,7 @@ test_that("tumour mode dispatches to the tumour mode", {
   expect_identical(res$params$tumour, clone_defaults())
   expect_null(res$params$normal)
   out = file.path(tempdir(), "callscn_tum")
-  write_scphasedcn(res, out)
+  write_lasco(res, out)
   expect_true(all(file.exists(file.path(out, c("clones.tsv", "assignments.tsv", "clone_segments.tsv", "clone_profiles.tsv.gz",
                                                "reference_pool.txt", "cells.tsv", "calls.tsv", "result.rds")))))
   expect_equal(caller_params(file.path(out, "params.yaml")), res$params)
@@ -694,7 +694,7 @@ test_that("tumour mode on chromosome-scale phasing warns once and notes it", {
   expect_match(x$w[hit], "cannot be re-oriented per clone", fixed = TRUE)
   out = file.path(tempdir(), "callscn_tum_chrom")
   unlink(out, recursive = TRUE)
-  write_scphasedcn(x$r, out)
+  write_lasco(x$r, out)
   expect_equal(sum(grepl(msg, readLines(file.path(out, "NOTES.md")), fixed = TRUE)), 1L)
   expect_type(phasing_run_note(c(detected = "chromosome", orientation = "chromosome"), "tumour"), "character")
   expect_null(phasing_run_note(c(detected = "chromosome", orientation = "chromosome"), "tumour", phasing_chrom = data.table(chrom = character(), regime = character())))
@@ -719,7 +719,7 @@ test_that("a run without allele votes: the phasing checks stay quiet (normal: de
   # phasing = "chromosome" requested: the check of block-phased chromosomes sees an empty per-chromosome table
   x = call_w(unphased_dir("sim_norm_f"), "normal", sex = "female", centromeres = cs_centromeres(s$scn$bins),
              phasing = "chromosome", verbose = FALSE)
-  expect_s3_class(x$r, "scphasedcn")
+  expect_s3_class(x$r, "lasco")
   expect_equal(nrow(x$r$feature_info$phasing_chrom), 0L)
   expect_equal(unname(x$r$feature_info$phasing[["orientation"]]), "chromosome")
   expect_length(grep("no allele votes", x$w), 1L)
@@ -727,7 +727,7 @@ test_that("a run without allele votes: the phasing checks stay quiet (normal: de
   expect_false(any(grepl("block phasing|chromosome-scale phasing|phased in blocks|chromosome-wide", x$r$notes)))
   out = file.path(tempdir(), "callscn_norm_unphased")
   unlink(out, recursive = TRUE)
-  expect_no_error(write_scphasedcn(x$r, out))
+  expect_no_error(write_lasco(x$r, out))
   # the other requested regimes on the same (empty) phasing record give no phasing note either
   pc = x$r$feature_info$phasing_chrom
   for (ori in c("loo", "chromosome")) {
@@ -745,7 +745,7 @@ test_that("a run without allele votes: the phasing checks stay quiet (normal: de
 })
 
 test_that("inst/scripts/call_scn.R --help exits 0 without data", {
-  script = system.file("scripts", "call_scn.R", package = "scphasedcn")
+  script = system.file("scripts", "call_scn.R", package = "lasco")
   expect_true(file.exists(script))
   rs = file.path(R.home("bin"), "Rscript")
   out = suppressWarnings(system2(rs, c(script, "--help"), stdout = TRUE, stderr = TRUE))
@@ -757,9 +757,9 @@ test_that("inst/scripts/call_scn.R --help exits 0 without data", {
 })
 
 test_that("call_scn.R runs on --dir / --out alone, without a sample yaml", {
-  # the script loads the installed package: run it under R CMD check (or SCPHASEDCN_TEST_CLI=true after an install)
-  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("SCPHASEDCN_TEST_CLI", "FALSE"))))
-  script = system.file("scripts", "call_scn.R", package = "scphasedcn")
+  # the script loads the installed package: run it under R CMD check (or LASCO_TEST_CLI=true after an install)
+  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("LASCO_TEST_CLI", "FALSE"))))
+  script = system.file("scripts", "call_scn.R", package = "lasco")
   rs = file.path(R.home("bin"), "Rscript")
   d = sim_dir("sim_norm_f")
   cen = file.path(tempdir(), "cli_centromeres.tsv")
@@ -772,17 +772,17 @@ test_that("call_scn.R runs on --dir / --out alone, without a sample yaml", {
   expect_true(all(file.exists(file.path(out, c("cells.tsv", "calls.tsv", "params.yaml", "NOTES.md")))))
   # the same calls as the R API
   api = file.path(tempdir(), "callscn_cli_api")
-  write_scphasedcn(norm_result(), api)
+  write_lasco(norm_result(), api)
   for (f in c("calls.tsv", "cells.tsv", "thresholds.tsv"))
     expect_identical(readLines(file.path(out, f)), readLines(file.path(api, f)), info = f)
   # no --out and no sample yaml: a clear error
   log2 = suppressWarnings(system2(rs, c(script, "--dir", d, "--sex", "female"), stdout = TRUE, stderr = TRUE))
   expect_false(is.null(attr(log2, "status")))
   expect_true(any(grepl("give --out", log2)))
-  # without --config the sample yaml comes from SCPHASEDCN_SAMPLE_CONFIG
+  # without --config the sample yaml comes from LASCO_SAMPLE_CONFIG
   missing_yaml = file.path(tempdir(), "no_such_sample.yaml")
   log3 = suppressWarnings(system2(rs, c(script, "--sample", "s1"), stdout = TRUE, stderr = TRUE,
-                                  env = paste0("SCPHASEDCN_SAMPLE_CONFIG=", missing_yaml)))
+                                  env = paste0("LASCO_SAMPLE_CONFIG=", missing_yaml)))
   expect_false(is.null(attr(log3, "status")))
   expect_true(any(grepl("sample yaml not found: .*no_such_sample.yaml", log3)))
 })
@@ -853,8 +853,8 @@ test_that("cell_features: the sample's sex from a cells table must be one sex", 
 })
 
 test_that("call_scn.R --cell-meta without qc_pass applies the cell QC (as the R API does)", {
-  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("SCPHASEDCN_TEST_CLI", "FALSE"))))
-  script = system.file("scripts", "call_scn.R", package = "scphasedcn")
+  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("LASCO_TEST_CLI", "FALSE"))))
+  script = system.file("scripts", "call_scn.R", package = "lasco")
   rs = file.path(R.home("bin"), "Rscript")
   d = sim_dir("sim_norm_f")
   all_cells = fread(file.path(d, "cells_qc.tsv"))$cell
@@ -880,7 +880,7 @@ test_that("params.yaml round-trips empty vectors and strings with backslashes / 
   p$tumour$checkpoint = "ck\\run\t1.rds"
   p$normal = normal_arg_defaults()
   tf = tempfile(fileext = ".yaml")
-  writeLines(c("# scphasedcn caller parameters", yaml_lines(p)), tf)
+  writeLines(c("# lasco caller parameters", yaml_lines(p)), tf)
   r = caller_params(tf)
   expect_identical(r$tumour$allelic_exclude, character())             # not the default chrX, chrY
   expect_identical(r$tabix, p$tabix)
@@ -921,7 +921,7 @@ test_that("barcodes of every input lose a trailing -1; matched counts in the not
   expect_identical(cli_cells({ f = tempfile(); writeLines(c("cell_0002-1", "cell_0003"), f); f }, ids[1:4]), ids[2:3])
 })
 
-test_that("write_scphasedcn clears the files of a previous result and nothing else", {
+test_that("write_lasco clears the files of a previous result and nothing else", {
   rg = fake_regions(tiles = c("20Mb" = 2e7))
   ff = fake_features(100, rg, seed = 10)
   fe = list(long = ff, regions = rg, cells = unique(ff[, .(cell, stratum, n_frag)]))
@@ -933,16 +933,16 @@ test_that("write_scphasedcn clears the files of a previous result and nothing el
   for (f in c(stale, "my_notes.txt")) writeLines("old", file.path(out, f))
   dir.create(file.path(out, "plots"))
   expect_null(res$null_check)
-  files = write_scphasedcn(res, out)
+  files = write_lasco(res, out)
   expect_false(any(file.exists(file.path(out, stale))))
   expect_true("expected_false.tsv" %in% basename(files))
   expect_true(file.exists(file.path(out, "my_notes.txt")))                 # not ours: kept
   expect_true(dir.exists(file.path(out, "plots")))
   expect_setequal(list.files(out), c(basename(files), "my_notes.txt", "plots"))
-  expect_true(all(basename(files) %in% scphasedcn_output_files()))
+  expect_true(all(basename(files) %in% lasco_output_files()))
 })
 
-test_that("write_scphasedcn: rewriting a read-back result into its own directory keeps its scores and features", {
+test_that("write_lasco: rewriting a read-back result into its own directory keeps its scores and features", {
   # result.rds is stored without scores / features, so they cannot be written again from a read-back object
   rg = fake_regions(tiles = c("20Mb" = 2e7))
   ff = fake_features(100, rg, seed = 10)
@@ -950,21 +950,21 @@ test_that("write_scphasedcn: rewriting a read-back result into its own directory
   res = call_scn(tempdir(), "normal", features = fe, embedding = FALSE, verbose = FALSE, caller_args = list(n_draws = 500))
   out = file.path(tempdir(), "write_roundtrip")
   unlink(out, recursive = TRUE)
-  write_scphasedcn(res, out, write_scores = TRUE, write_features = TRUE)
+  write_lasco(res, out, write_scores = TRUE, write_features = TRUE)
   big = file.path(out, c("scores.tsv.gz", "features.tsv.gz"))
   expect_true(all(file.exists(big)))
   md5 = unname(tools::md5sum(big))
-  back = read_scphasedcn(out)
+  back = read_lasco(out)
   expect_null(back$scores)
   expect_null(back$features)
-  write_scphasedcn(back, out, write_scores = TRUE, write_features = TRUE)
+  write_lasco(back, out, write_scores = TRUE, write_features = TRUE)
   expect_true(all(file.exists(big)))
   expect_identical(unname(tools::md5sum(big)), md5)
   # an object that carries them: written again when asked, cleared as stale when not
-  write_scphasedcn(res, out, write_scores = TRUE)
+  write_lasco(res, out, write_scores = TRUE)
   expect_true(file.exists(big[1]))
   expect_false(file.exists(big[2]))
-  write_scphasedcn(res, out)
+  write_lasco(res, out)
   expect_false(file.exists(big[1]))
 })
 
@@ -980,14 +980,14 @@ test_that("precomputed features: unused feature-step inputs warn", {
                          embedding = FALSE, verbose = FALSE, caller_args = list(n_draws = 500)))
 })
 
-test_that("the header of call_scn.R lists every file write_scphasedcn() can write", {
-  hdr = readLines(system.file("scripts", "call_scn.R", package = "scphasedcn"), warn = FALSE)
+test_that("the header of call_scn.R lists every file write_lasco() can write", {
+  hdr = readLines(system.file("scripts", "call_scn.R", package = "lasco"), warn = FALSE)
   i = grep("^# Outputs:", hdr)
   expect_length(i, 1)
   j = i
   while (j < length(hdr) && grepl("^#\\s{2,}\\S", hdr[j + 1])) j = j + 1
   txt = paste(hdr[i:j], collapse = " ")
-  listed = vapply(scphasedcn_output_files(), function(f)
+  listed = vapply(lasco_output_files(), function(f)
     grepl(paste0("(^|[\\s/(])", gsub(".", "\\.", f, fixed = TRUE), "([\\s,).]|$)"), txt, perl = TRUE), logical(1))
   expect_identical(names(listed)[!listed], character())
 })
@@ -1234,8 +1234,8 @@ test_that("haploid_model: the default run does not reach the one-copy code (male
   # a written one-copy run reads back with its one-copy columns and parameters
   r1 = male_result(TRUE)
   out = file.path(tempdir(), "callscn_male_hap")
-  write_scphasedcn(r1, out)
-  rb = read_scphasedcn(out)
+  write_lasco(r1, out)
+  rb = read_lasco(out)
   expect_true(all(c("sexgrp", "null_source") %in% names(rb$thresholds)))
   expect_setequal(unique(rb$thresholds[level == "cell", sexgrp]), c("A", "X", "Y"))
   expect_true("ploidy" %in% names(rb$regions))

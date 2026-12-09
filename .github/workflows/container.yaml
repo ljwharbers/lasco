@@ -1,11 +1,11 @@
 name: container
 
-# Builds the scphasedcn image (R + Python + htslib) once, smoke-tests it and pushes that tested image to the GitHub
+# Builds the lasco image (R + Python + htslib) once, smoke-tests it and pushes that tested image to the GitHub
 # container registry on tags (and on manual runs). Pull requests that change the image's recipe or the packages'
 # dependencies build and smoke-test it without logging in or pushing. Every run uploads the resolved package versions
 # of the tested image (conda explicit list, pip freeze, R packages) as the artifact `image-lock`; a tag build also
 # attaches it to the GitHub release of the tag when that release exists.
-# Apptainer users: apptainer pull docker://ghcr.io/<owner>/scphasedcn:<tag>
+# Apptainer users: apptainer pull docker://ghcr.io/<owner>/lasco:<tag>
 on:
   push:
     tags: ["v*"]
@@ -26,7 +26,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  LOCK_FILE: scphasedcn-image-lock.txt
+  LOCK_FILE: lasco-image-lock.txt
 
 jobs:
   image:
@@ -48,7 +48,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository_owner }}/scphasedcn
+          images: ghcr.io/${{ github.repository_owner }}/lasco
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -59,23 +59,23 @@ jobs:
           context: .
           file: containers/Dockerfile
           load: true
-          tags: scphasedcn:test
+          tags: lasco:test
           labels: ${{ steps.meta.outputs.labels }}
       - name: smoke test (a tiny BAM through the extractor, simulated data through the caller's command line)
-        run: docker run --rm -v "$PWD/tools:/tools:ro" scphasedcn:test bash /tools/smoke_test.sh /tmp/smoke
+        run: docker run --rm -v "$PWD/tools:/tools:ro" lasco:test bash /tools/smoke_test.sh /tmp/smoke
       - name: resolved package versions of the tested image
         shell: bash
         run: |
           set -euo pipefail
           f="$RUNNER_TEMP/$LOCK_FILE"
           {
-            echo "# scphasedcn image, ref ${GITHUB_REF}, commit ${GITHUB_SHA}"
-            echo "# conda packages (micromamba env export --explicit; recreate with micromamba create -n scphasedcn -f <this section>)"
-            docker run --rm scphasedcn:test micromamba env export -n base --explicit
+            echo "# lasco image, ref ${GITHUB_REF}, commit ${GITHUB_SHA}"
+            echo "# conda packages (micromamba env export --explicit; recreate with micromamba create -n lasco -f <this section>)"
+            docker run --rm lasco:test micromamba env export -n base --explicit
             echo "# pip freeze"
-            docker run --rm scphasedcn:test python -m pip freeze
+            docker run --rm lasco:test python -m pip freeze
             echo "# R packages (Package, Version, LibPath)"
-            docker run --rm scphasedcn:test Rscript -e \
+            docker run --rm lasco:test Rscript -e \
               'ip = installed.packages()[, c("Package", "Version", "LibPath")]; write.table(ip, sep = "\t", quote = FALSE, row.names = FALSE)'
           } > "$f"
           wc -l "$f"
@@ -94,7 +94,7 @@ jobs:
           n=0
           while IFS= read -r t; do
             if [ -n "$t" ]; then
-              docker tag scphasedcn:test "$t"
+              docker tag lasco:test "$t"
               docker push "$t"
               n=$((n + 1))
             fi

@@ -1,8 +1,8 @@
-# scphasedcn (Python extractor)
+# lasco (Python extractor)
 
-Extraction layer of the [scphasedcn](https://github.com/ljwharbers/scphasedcn) single-cell copy-number caller (the R package of the same name). One pass
+Extraction layer of the [lasco](https://github.com/ljwharbers/lasco) single-cell copy-number caller (the R package of the same name). One pass
 per chromosome over a SPLONGGET DNA BAM (10x Multiome barcodes in the `CB` tag, Oxford Nanopore reads) writes the
-directory the scphasedcn R package reads:
+directory the lasco R package reads:
 
 - `bins_<tag>.h5ad` (`bins_100kb.h5ad` at the default 100 kb bins; the name follows `--binsize`): fragment counts
   per cell x bin, with GC, blacklist / tandem-repeat fractions and centromere flags per bin;
@@ -24,22 +24,22 @@ Coordinates: bins (`var` `start` / `end` of the bins file) and fragments (`start
 `alleles_dna.h5ad`, and in the SNP names `chrom:posREF>ALT` there) are 1-based, as in the VCF.
 
 ```bash
-pip install ./python            # or: the scphasedcn container / conda environment
-scphasedcn run --bam sample.bam --barcodes barcodes.tsv.gz --fasta GRCh38.fa \
+pip install ./python            # or: the lasco container / conda environment
+lasco run --bam sample.bam --barcodes barcodes.tsv.gz --fasta GRCh38.fa \
     --snps het_phased.vcf.gz --phased --out results/sample/extract --jobs 8
 ```
 
-`scphasedcn run` extracts every chromosome in parallel and merges; `scphasedcn extract --chrom <c>` and
-`scphasedcn merge` are the same steps for one cluster job per chromosome. `scphasedcn select-hets` selects the
+`lasco run` extracts every chromosome in parallel and merges; `lasco extract --chrom <c>` and
+`lasco merge` are the same steps for one cluster job per chromosome. `lasco select-hets` selects the
 heterozygous SNVs of a phased VCF (Clair3 + longphase) for `--snps` (optionally only sites of a population `--loci`
-file, whose contig names may differ by the `chr` prefix; selecting no site is an error, selecting no autosomal site a loud warning). `scphasedcn hybrid-phase` orients those
+file, whose contig names may differ by the `chr` prefix; selecting no site is an error, selecting no autosomal site a loud warning). `lasco hybrid-phase` orients those
 read-backed phase blocks with a population-phased VCF of the same sample and writes one phase set per chromosome
-(recommended for the normal-tissue mode of the caller; see below). `scphasedcn index-check` checks the BAM index
+(recommended for the normal-tissue mode of the caller; see below). `lasco index-check` checks the BAM index
 (exit status 1 when it is missing or older than the BAM) and can write a fresh one to a separate path (`--reindex`,
 then `--index` in `extract` / `run`). `extract` and `run` make the same check before they read the BAM and stop on a
 missing or older index (`.bai` or `.csi`); `--allow-stale-index` accepts an older index that is known to match, with a
 warning.
-See `scphasedcn <command> --help` and the scphasedcn documentation for the input requirements and the phasing recipe.
+See `lasco <command> --help` and the lasco documentation for the input requirements and the phasing recipe.
 
 Options worth knowing:
 
@@ -74,17 +74,17 @@ Options worth knowing:
   `missing` in `summary.json`. A partial directory without `DONE` is always reported. It also fails when the partials were extracted from different inputs (cells, bin size, BAM, SNP file, `--vote-ps`, masks: recorded in each
   partial's `DONE`). `--region` writes `partials/region_<chrom>_<start>-<end>`, which `merge` does not merge.
 
-`scphasedcn alleles-cdna` + `scphasedcn merge-cdna` (optional): the cDNA allele layer of the same nuclei, from a
+`lasco alleles-cdna` + `lasco merge-cdna` (optional): the cDNA allele layer of the same nuclei, from a
 SPLONGGET cDNA BAM (genome-aligned, deduplicated, cell barcode in `CB`, UMI in a tag). This restores a channel of the
 pre-release extractor that was removed before 0.1.0; it is read only by the R function `cdna_support()`
 (tumour mode) and never changes the DNA outputs of the directory.
 
 ```bash
 for c in $(echo chr{1..22} chrX); do       # the chromosomes with SNPs in the VCF; one cluster job each
-  scphasedcn alleles-cdna --bam cdna.genome.dedup.bam --snps het_phased.vcf.gz --phased \
+  lasco alleles-cdna --bam cdna.genome.dedup.bam --snps het_phased.vcf.gz --phased \
       --barcodes barcodes.tsv.gz --barcode-map barcode_mapping.tsv --umi-tag UB --chrom $c --out results/sample/cdna
 done
-scphasedcn merge-cdna --out results/sample/cdna
+lasco merge-cdna --out results/sample/cdna
 ```
 
 - The layer must match the DNA layer: every chromosome that has SNPs in the VCF, merged in the order of the DNA
@@ -121,10 +121,10 @@ Fragments whose start lies in the blacklist are flagged (`flags` bit 8) and left
 "clean" fragments, `n_clean`), but their SNP observations stay in the allele counts and their `hap` / `ps` in the
 fragments table; the R caller's `votes_clean` parameter drops them from the molecule votes.
 
-`scphasedcn hybrid-phase`:
+`lasco hybrid-phase`:
 
 ```bash
-scphasedcn hybrid-phase --blocks hets.vcf.gz --population popphased_{chrom}.vcf.gz --out hybrid.vcf.gz \
+lasco hybrid-phase --blocks hets.vcf.gz --population popphased_{chrom}.vcf.gz --out hybrid.vcf.gz \
     --block-tsv hybrid_blocks.tsv --chrom-tsv hybrid_chroms.tsv
 ```
 
@@ -141,7 +141,7 @@ scphasedcn hybrid-phase --blocks hets.vcf.gz --population popphased_{chrom}.vcf.
 
 ## Options by command
 
-`scphasedcn --version` prints the version; `scphasedcn <command> --help` gives the same list. A dash means no default.
+`lasco --version` prints the version; `lasco <command> --help` gives the same list. A dash means no default.
 
 `extract` (one chromosome) and `run` (every chromosome, then `merge`) share these options:
 
@@ -258,7 +258,7 @@ A merge writes the outputs of the layers its partials have and removes those of 
 | `--threads` | 8 | threads of the index build |
 
 Genome: GRCh38 / hg38 with `chr` names (bundled chromosome sizes, ENCODE blacklist v2 and centromeres; see
-`src/scphasedcn/resources/README.md`). Before the BAM pass, each chromosome must be a reference of the BAM and, when a
+`src/lasco/resources/README.md`). Before the BAM pass, each chromosome must be a reference of the BAM and, when a
 FASTA is given, of the FASTA, with the same length in the chromosome sizes, the BAM header and the FASTA; otherwise the
 extraction stops and names the file that disagrees (for another assembly give its `--chrom-sizes`). Exception: a
 FASTA without chrM, or with another chrM length, is a warning, and chrM's bins have no GC content (the caller uses

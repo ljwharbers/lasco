@@ -1,6 +1,6 @@
 """One pass over a chromosome of a SPLONGGET DNA BAM: record filter, fragment arrays, per-cell record counters.
 
-Filter (see vignette("scphasedcn-inputs", package = "scphasedcn")): primary, not duplicate, not QC-fail (0x200; counted in
+Filter (see vignette("lasco-inputs", package = "lasco")): primary, not duplicate, not QC-fail (0x200; counted in
 `n_qcfail`), with a CIGAR (a primary record without one has no reference span: skipped before the per-record counters,
 like an unmapped record, and counted in `n_no_cigar`, a key of params.json and summary.json), MAPQ >= min_mapq, CB in the whitelist (a CB that is not listed but whose form without a trailing "-1" is
 listed counts for that cell); "-" (unassigned) is counted and dropped; secondaries are counted and skipped;

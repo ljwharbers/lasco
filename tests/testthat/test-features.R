@@ -348,7 +348,7 @@ test_that("cell_features on an imperfect hybrid: switch errors stay in the merge
   # sim_norm_f is a perfect hybrid (one anchored phase set per chromosome). A switch error of the population phase
   # flips a stretch of the merged phase set: here chr1 6-12 Mb, a quarter of the p arm (0-24 Mb) that carries the
   # private 1:0 loss. Detection and orientation do not see it; the votes are summed as they are, so the carriers'
-  # oriented fraction moves towards 0.5 (what vignette("scphasedcn-inputs") describes under Limits).
+  # oriented fraction moves towards 0.5 (what vignette("lasco-inputs") describes under Limits).
   s = sim_norm_f
   ev = data.table(region = "loh2", chrom = "chr2", start = 20e6, end = 40e6)
   args = list(method = "celltype", sex = "female", events = ev, classes = c("arm", "chrom", "10Mb"))
@@ -457,15 +457,15 @@ test_that("orient_blocks reproduces the reference leave-one-out orientation exac
   cl = rep(c("A", "B"), each = 20)
   v = fake_votes(40, atoms, clones = cl, events = data.table(clone = "B", chrom = "chr22", start = 0, end = NA, cnA = 1L, cnB = 0L),
                  mol_per_atom = 0.3)
-  map = scphasedcn:::atom_region_map(atoms, regions)
+  map = lasco:::atom_region_map(atoms, regions)
   for (g in list(NULL, cl)) {
-    gg = scphasedcn:::check_groups(g, v)
-    ref = rbindlist(lapply(sort(unique(map$layer)), function(l) ref_orient_layer(scphasedcn:::layer_blocks(v, map, l), gg, TRUE)))
+    gg = lasco:::check_groups(g, v)
+    ref = rbindlist(lapply(sort(unique(map$layer)), function(l) ref_orient_layer(lasco:::layer_blocks(v, map, l), gg, TRUE)))
     ref = ref[, .(cell, region = regions$region[ri], nA, nB, n_blocks)]
     o = orient_blocks(v, regions, atoms, groups = g)
     expect_identical(o, ref)
   }
-  expect_false(exists("read_phase_prior", envir = asNamespace("scphasedcn"), inherits = FALSE))
+  expect_false(exists("read_phase_prior", envir = asNamespace("lasco"), inherits = FALSE))
 })
 
 test_that("sex is validated at the entry points: female / male in any case or F / M, anything else stops", {

@@ -1,4 +1,4 @@
-# scphasedcn (development version)
+# lasco (development version)
 
 * **cDNA allelic support of tumour-mode clone events (opt-in).** New `cdna_support()` and `call_scn.R --cdna`
   (writes `cdna_support.tsv`; without the flag nothing changes) test each allelic clone event (at least 10 Mb) in the
@@ -7,7 +7,7 @@
   where the tested cells (carriers and comparison) are allele-balanced, leave-one-chromosome-out, with outcomes
   supported / not supported / no power (the expected shift is the carriers' cross-fitted DNA fraction) and the
   realised false-support rate per tile class. A rewrite of the result into the same directory removes
-  `cdna_support.tsv`. The extractor commands `scphasedcn alleles-cdna` and `merge-cdna` restore the cDNA allele layer
+  `cdna_support.tsv`. The extractor commands `lasco alleles-cdna` and `merge-cdna` restore the cDNA allele layer
   (`alleles_cdna.h5ad`, `cdna_votes.tsv.gz`: one vote per cell x UMI x unit) that was removed before 0.1.0;
   `--umi-tag` is required. DNA outputs are unchanged.
 
@@ -296,7 +296,7 @@
     candidate. `assign_cells()` checks that `par` covers every clone, `discover_within()` accepts a cell without a
     fragment count, and `simulate_scn()` works on a one-bin genome.
 * Files and command line:
-  * `write_scphasedcn()`, `write_bins_h5ad()` and `write_alleles_h5ad()` write to a temporary location and replace
+  * `write_lasco()`, `write_bins_h5ad()` and `write_alleles_h5ad()` write to a temporary location and replace
     the previous output only when everything is written; a failure part-way left a mixed result directory with the
     previous result gone. The tumour-mode checkpoint is written the same way. `write_fragments()` stops on a path
     that does not end in `.gz` (it deleted the table it had just written).
@@ -311,7 +311,7 @@
     without its value used to become `TRUE`: `--seed` alone ran with seed 1) and accept `--version`.
   * `call_scn.R`: a sample `type` other than normal / tumour / tumor stops with a message (it silently ran normal
     mode). The command line is recorded in `NOTES.md`, and `session_info.txt` (R and package versions) is written
-    (`write_scphasedcn(session_info = TRUE)`).
+    (`write_lasco(session_info = TRUE)`).
 * Simulator:
   * `simulate_scn()`: `seed` now controls the simulated data when the genome is the default or an inline
     `sim_genome()`; before, every seed gave the same data. Seed 1 with the default genome gives the same data as
@@ -373,7 +373,7 @@
 * Packaging and documentation:
   * The container image installs `plot_cells.R` on the PATH, the image pushed for a release is the one that passed
     the smoke test, and each build records the resolved conda, pip and R package versions
-    (`scphasedcn-image-lock.txt`, attached to the GitHub release). The smoke test runs the extractor on a small BAM,
+    (`lasco-image-lock.txt`, attached to the GitHub release). The smoke test runs the extractor on a small BAM,
     phased VCF and reference that it writes itself (`tools/smoke_test.sh --extract-only` for that part alone).
   * `environment.yml` requires R >= 4.2, as DESCRIPTION does; `tools/check_env.sh` keeps it in step with the R and
     Python dependencies. Continuous integration lints the extractor with ruff and runs a weekly wide matrix (macOS,

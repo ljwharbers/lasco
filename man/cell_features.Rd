@@ -60,7 +60,7 @@ the package, \code{\link[=hg38_centromeres]{hg38_centromeres()}})}
 
 \item{phasing}{"auto", "chromosome", "block" (= "loo"), "loo" or "mirrored". \code{auto} = \code{chromosome} when
 \code{\link[=detect_phasing]{detect_phasing()}} finds chromosome-wide phase sets, else \code{loo}. Chromosome-wide phasing is recommended for
-normal tissue (\verb{scphasedcn hybrid-phase}; \code{vignette("scphasedcn-inputs")} for its limits): \code{loo} orients each
+normal tissue (\verb{lasco hybrid-phase}; \code{vignette("lasco-inputs")} for its limits): \code{loo} orients each
 block by the other cells, cannot show allelic events carried by few cells and aligns allelic bias shared by all
 cells}
 
@@ -96,7 +96,7 @@ also have \code{qc_pass} TRUE; \code{cells} restricts the run to a set of cells 
 and chrX; with \code{params$haploid_model} and a male sample also the chrY bins that pass the filter), normalises depth (\code{\link[=normalise_depth]{normalise_depth()}}: \code{celltype} for normal tissue, \code{model} for tumours), builds the
 regions (\code{\link[=region_set]{region_set()}}), the depth features (\code{\link[=depth_features]{depth_features()}}), the molecule votes
 (\code{\link[=read_votes]{read_votes()}}) and the oriented allele features (\code{\link[=allelic_features]{allelic_features()}}), and joins them into the
-long features table (\code{vignette("scphasedcn-outputs", package = "scphasedcn")}).
+long features table (\code{vignette("lasco-outputs", package = "lasco")}).
 }
 \details{
 One-copy model (\code{params$haploid_model = TRUE}, male, normalisation \code{loo} or \code{celltype}): the chrY bins of \code{use}

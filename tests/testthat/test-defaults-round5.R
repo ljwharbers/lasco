@@ -157,7 +157,7 @@ test_that("call_scn: requested and resolved gain rule in the result and params.y
   expect_true(any(grepl("^per-cell gain rule \"window\"", res$notes)))
   out = file.path(tempdir(), "defaults_round5_out")
   unlink(out, recursive = TRUE)
-  write_scphasedcn(res, out)
+  write_lasco(res, out)
   y = readLines(file.path(out, "params.yaml"))
   expect_identical(grep("^  gain_rule:", y, value = TRUE),
                    "  gain_rule: \"auto\"  # resolved: \"window\" (the features carry the gain window columns wag_f667, wag_f750, wag_f800)")

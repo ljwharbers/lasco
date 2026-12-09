@@ -76,13 +76,13 @@ test_that("orient_layer: a hand-computed leave-one-out orientation (3 cells, 2 b
   # Oriented sums: cell 1 (5 + 2) / (1 + 0) = 7 / 1, cell 2 (4 + 3) / (0 + 1) = 7 / 1, cell 3 (0 + 2) / (3 + 2) = 2 / 5.
   b = data.table(cell = c(1L, 2L, 3L, 1L, 2L, 3L), ri = 1L, ps = c(1, 1, 1, 2, 2, 2),
                  nA = c(5, 4, 0, 0, 1, 2), nB = c(1, 0, 3, 2, 3, 2))
-  o = scphasedcn:::orient_layer(copy(b), NULL, TRUE)[order(cell)]
+  o = lasco:::orient_layer(copy(b), NULL, TRUE)[order(cell)]
   expect_equal(o$cell, 1:3)
   expect_equal(o$nA, c(7, 7, 2))
   expect_equal(o$nB, c(1, 1, 5))
   expect_equal(o$n_blocks, c(2L, 2L, 2L))
   # a block whose leave-one-out pseudobulk is tied is dropped: cell 1 alone on block 3 (pseudobulk 0 / 0)
-  o3 = scphasedcn:::orient_layer(rbind(copy(b), data.table(cell = 1L, ri = 1L, ps = 3, nA = 4, nB = 0)), NULL, TRUE)[order(cell)]
+  o3 = lasco:::orient_layer(rbind(copy(b), data.table(cell = 1L, ri = 1L, ps = 3, nA = 4, nB = 0)), NULL, TRUE)[order(cell)]
   expect_equal(o3$nA, c(7, 7, 2))
   expect_equal(o3$n_blocks, c(2L, 2L, 2L))
 })

@@ -69,7 +69,7 @@ ps_plain = function(x) {
   x
 }
 # the run notes without the lines of the run time, host and package path
-ps_notes = function(r) grep("^(call_scn |scphasedcn [0-9])", r$notes, value = TRUE, invert = TRUE)
+ps_notes = function(r) grep("^(call_scn |lasco [0-9])", r$notes, value = TRUE, invert = TRUE)
 # votes and atoms on two chromosomes with known phase sets: chr1 0-1 Mb in 100 kb atoms, chr2 0-500 kb; phase set 1 on
 # both chromosomes, phase set 7 on chr1 next to 1 in the same atoms
 ps_toy = function() {
@@ -258,9 +258,9 @@ test_that("tumour mode with phase_span equals tumour mode on features of votes c
   expect_identical(setdiff(ps_notes(a$r), sn), ps_notes(b$r))
   # written and read back: params.yaml keeps the span
   out = file.path(tempdir(), "capsim_out")
-  write_scphasedcn(a$r, out)
+  write_lasco(a$r, out)
   expect_identical(caller_params(file.path(out, "params.yaml"))$phase_span, ps_span)
-  expect_identical(read_scphasedcn(out)$feature_info$phase_span$span, ps_span)
+  expect_identical(read_lasco(out)$feature_info$phase_span$span, ps_span)
 })
 
 test_that("tumour mode with phase_span recovers a clonal CN-LOH that chromosome-wide phase sets with switch errors hide", {
@@ -320,7 +320,7 @@ test_that("normal mode ignores phase_span with one run note", {
 test_that("phase_span: caller_defaults / caller.yaml, validation, yaml and override coercion", {
   expect_true("phase_span" %in% names(caller_defaults()))
   expect_identical(caller_defaults()$phase_span, "auto")
-  pf = caller_params(system.file("config", "caller.yaml", package = "scphasedcn"))
+  pf = caller_params(system.file("config", "caller.yaml", package = "lasco"))
   expect_true("phase_span" %in% names(pf))
   expect_identical(pf$phase_span, "auto")
   # a number from the yaml (plain or as a string) and from overrides; null keeps the default
@@ -351,12 +351,12 @@ test_that("phase_span: caller_defaults / caller.yaml, validation, yaml and overr
 })
 
 test_that("call_scn.R lists --phase-span and checks its value", {
-  script = system.file("scripts", "call_scn.R", package = "scphasedcn")
+  script = system.file("scripts", "call_scn.R", package = "lasco")
   rs = file.path(R.home("bin"), "Rscript")
   out = suppressWarnings(system2(rs, c(script, "--help"), stdout = TRUE, stderr = TRUE))
   expect_true(any(grepl("--phase-span <bp>", out, fixed = TRUE)))
-  # the value check runs after the package is loaded: under R CMD check (or SCPHASEDCN_TEST_CLI=true after an install)
-  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("SCPHASEDCN_TEST_CLI", "FALSE"))))
+  # the value check runs after the package is loaded: under R CMD check (or LASCO_TEST_CLI=true after an install)
+  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("LASCO_TEST_CLI", "FALSE"))))
   log = suppressWarnings(system2(rs, c(script, "--dir", tempdir(), "--out", tempdir(), "--phase-span", "abc"),
                                  stdout = TRUE, stderr = TRUE))
   expect_false(is.null(attr(log, "status")))
@@ -428,9 +428,9 @@ test_that("phase_span auto on chromosome-scale phasing: the run with phase_span 
   # written and read back: params.yaml keeps "auto", feature_info the chromosomes; cell_tracks() follows the cap
   out = file.path(tempdir(), "capsim_auto_out")
   unlink(out, recursive = TRUE)
-  write_scphasedcn(a$r, out)
+  write_lasco(a$r, out)
   expect_identical(caller_params(file.path(out, "params.yaml"))$phase_span, "auto")
-  expect_identical(read_scphasedcn(out)$feature_info$phase_span$chroms, pa$chroms)
+  expect_identical(read_lasco(out)$feature_info$phase_span$chroms, pa$chroms)
   cc = a$r$cells$cell[1:12]
   ta = cell_tracks(f, a$r, cells = cc)
   expect_identical(attr(ta, "phase_span"), 1e5)
@@ -545,11 +545,11 @@ test_that("phase_span: auto / off from yaml, overrides and command-line strings;
 })
 
 test_that("call_scn.R takes --phase-span auto / off", {
-  script = system.file("scripts", "call_scn.R", package = "scphasedcn")
+  script = system.file("scripts", "call_scn.R", package = "lasco")
   rs = file.path(R.home("bin"), "Rscript")
   out = suppressWarnings(system2(rs, c(script, "--help"), stdout = TRUE, stderr = TRUE))
   expect_true(any(grepl("--phase-span <bp>|auto|off", out, fixed = TRUE)))
-  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("SCPHASEDCN_TEST_CLI", "FALSE"))))
+  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("LASCO_TEST_CLI", "FALSE"))))
   log = suppressWarnings(system2(rs, c(script, "--dir", tempdir(), "--out", tempdir(), "--phase-span", "maybe"),
                                  stdout = TRUE, stderr = TRUE))
   expect_false(is.null(attr(log, "status")))

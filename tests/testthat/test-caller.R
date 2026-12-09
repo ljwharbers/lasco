@@ -346,7 +346,7 @@ test_that("score_cells(sided = \"one\"): only haplotype A counts, per-row column
   expect_error(score_cells(d, rho = 0.01, depth_model = "gauss", sided = "x"), "should be one of")
 })
 
-test_that("caller_normal runs end to end and returns a valid scphasedcn", {
+test_that("caller_normal runs end to end and returns a valid lasco", {
   rg = fake_regions(tiles = c("5Mb" = 5e6, "10Mb" = 1e7, "20Mb" = 2e7))
   ev = data.table(cell = c(1:10, 11:20), region = rep(c("chr1p", "chr8"), each = 10), state = rep(c("loss", "gain"), each = 10))
   ff = fake_features(300, rg, events = ev, seed = 3)
@@ -355,7 +355,7 @@ test_that("caller_normal runs end to end and returns a valid scphasedcn", {
   set.seed(2)
   emb = matrix(rnorm(300 * 5), 300, 5, dimnames = list(unique(ff$cell), NULL))
   res = caller_normal(ff, regions = rg, embedding = emb, multiplets = "cell_0300", n_draws = 1500)
-  expect_s3_class(res, "scphasedcn")
+  expect_s3_class(res, "lasco")
   expect_equal(res$mode, "normal")
   expect_silent(check_calls(res$calls))
   expect_silent(check_thresholds(res$thresholds))
@@ -731,8 +731,8 @@ test_that("pool_scale tail_q: a heavier-tailed region gets tail > 1, homogeneous
   expect_true(all(pool_scale(ps, st, tail_q = 0.99, tail_k = Inf)$tail == 1))
   # pool_combine: standardised by mad x tail; a region without null pools takes the class medians and tail 1
   P = data.table(pool = 1:3, region = c("10Mb|chr1:0", "10Mb|chr2:0", "10Mb|chr99:0"), class = "10Mb", cl_loss = 10, cl_gain = 0, cl_cnloh = 0)
-  c0 = scphasedcn:::pool_combine(copy(P), c("loss", "gain", "cnloh"), FALSE, s0)
-  c1 = scphasedcn:::pool_combine(copy(P), c("loss", "gain", "cnloh"), FALSE, s1)
+  c0 = lasco:::pool_combine(copy(P), c("loss", "gain", "cnloh"), FALSE, s0)
+  c1 = lasco:::pool_combine(copy(P), c("loss", "gain", "cnloh"), FALSE, s1)
   k = match(P$region[1:2], s1$region)
   expect_equal(c1$s_comb[1:2], (10 - s1$med[k]) / (s1$mad[k] * s1$tail[k]))
   expect_equal(c1$s_comb[3], (10 - median(s1$med)) / median(s1$mad))
@@ -1425,7 +1425,7 @@ test_that("normal_att takes its grid from f_att_normal (tumour keeps f_att); nor
   p0 = caller_defaults(); p0$f_att_normal = NULL                  # parameter lists without the key: f_att, as before
   expect_equal(caller_states("normal_att", p0)[state == "loss", f], caller_defaults()$f_att)
   # loss and CN-LOH share one allelic row set: one allelic class
-  expect_equal(unname(scphasedcn:::allelic_classes(att[state != "neutral"])$label), c("loss_or_cnloh", "gain"))
+  expect_equal(unname(lasco:::allelic_classes(att[state != "neutral"])$label), c("loss_or_cnloh", "gain"))
   for (bad in list(0.4, c(0.7, 1), "0.7", NA_real_, numeric()))
     expect_error(caller_states("normal_att", modifyList(caller_defaults(), list(f_att_normal = bad))), "f_att_normal")
   # normal_state_set
@@ -1558,10 +1558,10 @@ test_that("normal_att is used by the null-cell selection, the pools and the name
     seen[[nm]] <<- c(seen[[nm]], list(eval(a$states, parent.frame())))
     f(...)
   }
-  ns = asNamespace("scphasedcn")
+  ns = asNamespace("lasco")
   fns = c("select_null_cells", "score_cells", "pooled_thresholds", "call_pools")
   orig = mget(fns, envir = ns)
-  do.call(local_mocked_bindings, c(lapply(setNames(fns, fns), function(nm) rec(nm, orig[[nm]])), list(.package = "scphasedcn", .env = environment())))
+  do.call(local_mocked_bindings, c(lapply(setNames(fns, fns), function(nm) rec(nm, orig[[nm]])), list(.package = "lasco", .env = environment())))
   invisible(caller_normal(ff, regions = rg, embedding = emb, n_draws = 500, params = pa))
   want = caller_states("normal_att", pa)
   expect_setequal(names(seen), fns)
@@ -1651,10 +1651,10 @@ test_that("null_selection_check selects and scores under the run's state set (st
     seen[[nm]] <<- c(seen[[nm]], list(eval(a$states, parent.frame())))
     f(...)
   }
-  ns = asNamespace("scphasedcn")
+  ns = asNamespace("lasco")
   fns = c("select_null_cells", "score_cells")
   orig = mget(fns, envir = ns)
-  do.call(local_mocked_bindings, c(lapply(setNames(fns, fns), function(nm) rec(nm, orig[[nm]])), list(.package = "scphasedcn", .env = environment())))
+  do.call(local_mocked_bindings, c(lapply(setNames(fns, fns), function(nm) rec(nm, orig[[nm]])), list(.package = "lasco", .env = environment())))
   chk = function(p, phasing = NULL) {
     seen <<- list()
     invisible(null_selection_check(ff, params = p, regions = aw$rg, select_args = list(n_sim = 2e4), phasing = phasing))

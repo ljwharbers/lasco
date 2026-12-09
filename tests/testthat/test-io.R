@@ -12,7 +12,7 @@ test_that("bins h5ad round trip is exact and tolerates missing layers", {
   expect_equal(scn2$bins$start, sim_small$scn$bins$start)
   expect_true(is.logical(scn2$bins$is_centromere))
   # the caller's sample reader: same counts and cells, the fragments path and the cells_qc.tsv columns
-  scn3 = scphasedcn:::read_sample_depth(dir, layers = "span")
+  scn3 = lasco:::read_sample_depth(dir, layers = "span")
   expect_equal(as.matrix(scn3$counts), as.matrix(sim_small$scn$counts), ignore_attr = TRUE)
   expect_identical(scn3$cells$cell, sim_small$scn$cells$cell)
   expect_setequal(names(scn3$layers), "span")
@@ -98,7 +98,7 @@ test_that("h5_read_df: anndata boolean columns come back logical, nullable array
   rhdf5::H5Gclose(g)
   rhdf5::H5Fclose(fid)
   expect_s3_class(rhdf5::h5read(f, "obs/flat"), "factor")      # what rhdf5 gives for the enum
-  df = scphasedcn:::h5_read_df(f, "obs")
+  df = lasco:::h5_read_df(f, "obs")
   expect_identical(df$flat, c(TRUE, FALSE, TRUE))
   expect_identical(df$nbool, c(TRUE, NA, FALSE))
   expect_null(dim(df$nint))
@@ -113,7 +113,7 @@ test_that("the fallback yaml parser handles the config subset", {
   txt = c("# comment", "reference:", "  fasta: /a/b.fa", "outputs:", "  root: /x", "samples:", "  S1:",
           "    sex: male", "    chroms: [chr1, chrX]", "    events: {g20: \"chr20:28000000-\", c5: chr5}", "    n: 3")
   f = tempfile(fileext = ".yaml"); writeLines(txt, f)
-  cfg = scphasedcn:::parse_simple_yaml(readLines(f))
+  cfg = lasco:::parse_simple_yaml(readLines(f))
   expect_equal(cfg$reference$fasta, "/a/b.fa")
   expect_equal(cfg$samples$S1$sex, "male")
   expect_equal(unlist(cfg$samples$S1$chroms), c("chr1", "chrX"))
@@ -145,7 +145,7 @@ test_that("h5_read_df: a missing category (code -1) is NA in place; the values a
   rhdf5::h5writeAttribute("cell", g, "_index")
   rhdf5::H5Gclose(g)
   rhdf5::H5Fclose(fid)
-  df = scphasedcn:::h5_read_df(f, "obs")
+  df = lasco:::h5_read_df(f, "obs")
   expect_identical(df$ct, c("a", NA, "b", "a"))
   expect_identical(df$cell, c("c1", "c2", "c3", "c4"))
 })
@@ -161,9 +161,9 @@ test_that("cli_sample: without extract_dir and outputs.root the sample has no di
 })
 
 test_that("call_scn.R --config --sample without an extraction directory gives the usage message", {
-  # the script loads the installed package: run it under R CMD check (or SCPHASEDCN_TEST_CLI=true after an install)
-  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("SCPHASEDCN_TEST_CLI", "FALSE"))))
-  script = system.file("scripts", "call_scn.R", package = "scphasedcn")
+  # the script loads the installed package: run it under R CMD check (or LASCO_TEST_CLI=true after an install)
+  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("LASCO_TEST_CLI", "FALSE"))))
+  script = system.file("scripts", "call_scn.R", package = "lasco")
   y = tempfile(fileext = ".yaml")
   writeLines(c("samples:", "  s1:", "    sex: female"), y)
   log = suppressWarnings(system2(file.path(R.home("bin"), "Rscript"), c(script, "--config", y, "--sample", "s1"),
@@ -230,8 +230,8 @@ test_that("the sample reader reads an extraction directory whose bins file is bi
 })
 
 test_that("call_scn.R --dir without a bins file names what it looked for", {
-  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("SCPHASEDCN_TEST_CLI", "FALSE"))))
-  script = system.file("scripts", "call_scn.R", package = "scphasedcn")
+  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("LASCO_TEST_CLI", "FALSE"))))
+  script = system.file("scripts", "call_scn.R", package = "lasco")
   d = file.path(tempdir(), "binsfile_cli_empty")
   dir.create(d, showWarnings = FALSE)
   log = suppressWarnings(system2(file.path(R.home("bin"), "Rscript"), c(script, "--dir", d, "--out", file.path(d, "out"),
@@ -262,6 +262,6 @@ test_that("write_bins_h5ad: a missing string reads back as NA (anndata categoric
   snps = copy(scn$alleles$snps)[, ref := ifelse(seq_len(.N) == 2, NA_character_, ref)]
   fa = tempfile(fileext = ".h5ad")
   write_alleles_h5ad(list(AD = scn$alleles$AD, DP = scn$alleles$DP, snps = snps), scn$cells, fa)
-  expect_identical(scphasedcn:::h5_read_df(fa, "var")$ref, snps$ref)
+  expect_identical(lasco:::h5_read_df(fa, "var")$ref, snps$ref)
   rhdf5::h5closeAll()
 })

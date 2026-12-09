@@ -8,7 +8,7 @@
 #       and phase set, phase-block orientation (chromosome-wide anchored phase, leave-one-out
 #       pseudobulk / clone orientation, or mirrored), and the long features table.
 # Why: one function, cell_features(), builds every feature table that the scorer and the
-#      tumour mode consume (schemas in vignette("scphasedcn-outputs", package = "scphasedcn")).
+#      tumour mode consume (schemas in vignette("lasco-outputs", package = "lasco")).
 # Inputs: an extraction directory (the bins file bins_<tag>.h5ad, by default bins_100kb.h5ad (bins_file()),
 #         fragments.tsv.gz, cells_qc.tsv; read_sample_depth()), a centromere table, cell metadata.
 # Outputs: an `scn_features` list: long (features), regions, cells, votes, atoms, win, params, notes.
@@ -180,7 +180,7 @@ region_bin_matrix = function(bins, regions, use = NULL) {
 #' Arms ([arm_table()]), whole chromosomes (first to last bin), tiles of `params$tile_sizes`
 #' (one per [window_ids()] window, named by [tile_name()], `end = min(start + size, chromosome end)`)
 #' and named events, on the chromosomes that have usable bins (chrY only for males). Regions without a
-#' usable bin are dropped. Columns follow `vignette("scphasedcn-outputs", package = "scphasedcn")`: `n_bins` / `n_use` count all / usable
+#' usable bin are dropped. Columns follow `vignette("lasco-outputs", package = "lasco")`: `n_bins` / `n_use` count all / usable
 #' bins under the containment rule; tiles are `eligible` when `n_bins >= 0.9 * size / bin width` and
 #' `n_use >= 0.7 * n_bins` (the eligibility rule of the spike-in calibration), other regions when they
 #' have a usable bin; `null_region` = arm, chrom and tile regions on autosomes not in `null_exclude`
@@ -1020,7 +1020,7 @@ apply_cell_meta = function(meta, cell_meta) {
 #' and chrX; with `params$haploid_model` and a male sample also the chrY bins that pass the filter), normalises depth ([normalise_depth()]: `celltype` for normal tissue, `model` for tumours), builds the
 #' regions ([region_set()]), the depth features ([depth_features()]), the molecule votes
 #' ([read_votes()]) and the oriented allele features ([allelic_features()]), and joins them into the
-#' long features table (`vignette("scphasedcn-outputs", package = "scphasedcn")`).
+#' long features table (`vignette("lasco-outputs", package = "lasco")`).
 #'
 #' One-copy model (`params$haploid_model = TRUE`, male, normalisation `loo` or `celltype`): the chrY bins of `use`
 #' (default: those passing [bin_filter()]; the ENCODE blacklist removes the chrY centromere and Yq12 heterochromatin /
@@ -1048,7 +1048,7 @@ apply_cell_meta = function(meta, cell_meta) {
 #' @param null_exclude chromosomes / regions without null rows (known events)
 #' @param phasing "auto", "chromosome", "block" (= "loo"), "loo" or "mirrored". `auto` = `chromosome` when
 #'   [detect_phasing()] finds chromosome-wide phase sets, else `loo`. Chromosome-wide phasing is recommended for
-#'   normal tissue (`scphasedcn hybrid-phase`; `vignette("scphasedcn-inputs")` for its limits): `loo` orients each
+#'   normal tissue (`lasco hybrid-phase`; `vignette("lasco-inputs")` for its limits): `loo` orients each
 #'   block by the other cells, cannot show allelic events carried by few cells and aligns allelic bias shared by all
 #'   cells
 #' @param groups NULL, the name of a `cell_meta` column, a vector named by cell, or one label per kept

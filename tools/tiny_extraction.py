@@ -4,8 +4,8 @@ fixture `extracted`: two cells, chr1 / chr2 / chrM / chrX, phased SNPs on chr2) 
 (the R readers, tools/check_extraction_io.R) can read real extractor output.
 
 The fixture code runs through pytest (one test of test_extract.py, which uses the fixture); its output directory is
-copied to OUT. A second extraction of the same sample at a 50 kb bin size (`scphasedcn run --binsize 50000`, so its
-bins file is bins_50kb.h5ad) is written to OUT_50kb, next to OUT. scphasedcn must be importable (installed, or
+copied to OUT. A second extraction of the same sample at a 50 kb bin size (`lasco run --binsize 50000`, so its
+bins file is bins_50kb.h5ad) is written to OUT_50kb, next to OUT. lasco must be importable (installed, or
 PYTHONPATH=python/src).
 Usage: python tools/tiny_extraction.py OUT
 """
@@ -38,7 +38,7 @@ class Grab:
             self.path = Path(fa["extracted"])
             shutil.copytree(self.path, self.out, dirs_exist_ok=False)
             from conftest import sample_args
-            from scphasedcn.cli import main
+            from lasco.cli import main
             self.rc2 = main(["run", "--chroms", "chr1,chr2,chrM,chrX", "--jobs", "1"]
                             + sample_args(fa["genome"], fa["bam"], fa["vcf"], self.out2, binsize=BINSIZE2))
 

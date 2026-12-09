@@ -1,4 +1,4 @@
-Package: scphasedcn
+Package: lasco
 Type: Package
 Title: Single-Cell Copy-Number Calling from Long-Read Single-Cell DNA Data
 Version: 0.1.1.9000
@@ -13,11 +13,11 @@ Description: Calls copy-number alterations in single cells from SPLONGGET
     self-selected null cells and reports per-cell and pooled calls; a tumour
     mode discovers clones, fits clone copy-number states and reassigns cells
     by likelihood. Inputs are the per-cell bin matrices and fragment tables
-    written by the companion Python extractor (also named 'scphasedcn'); outputs are flat
+    written by the companion Python extractor (also named 'lasco'); outputs are flat
     tables, a result object and an export for MEDICC2 trees.
 License: MIT + file LICENSE
-URL: https://github.com/ljwharbers/scphasedcn, https://ljwharbers.github.io/scphasedcn/
-BugReports: https://github.com/ljwharbers/scphasedcn/issues
+URL: https://github.com/ljwharbers/lasco, https://ljwharbers.github.io/lasco/
+BugReports: https://github.com/ljwharbers/lasco/issues
 Encoding: UTF-8
 Depends: R (>= 4.2)
 Imports:

@@ -3,9 +3,9 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "scphasedcn"
+name = "lasco"
 dynamic = ["version"]
-description = "Extraction layer of scphasedcn: per-cell depth, read-phased alleles and fragment tables from SPLONGGET single-cell long-read DNA BAMs"
+description = "Extraction layer of lasco: per-cell depth, read-phased alleles and fragment tables from SPLONGGET single-cell long-read DNA BAMs"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -21,24 +21,24 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/ljwharbers/scphasedcn"
-Issues = "https://github.com/ljwharbers/scphasedcn/issues"
+Homepage = "https://github.com/ljwharbers/lasco"
+Issues = "https://github.com/ljwharbers/lasco/issues"
 
 [project.optional-dependencies]
 test = ["pytest>=7"]
 
 [project.scripts]
-scphasedcn = "scphasedcn.cli:main"
-scphasedcn-extract = "scphasedcn.cli:main"
+lasco = "lasco.cli:main"
+lasco-extract = "lasco.cli:main"
 
 [tool.setuptools.dynamic]
-version = { attr = "scphasedcn.__version__" }
+version = { attr = "lasco.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-scphasedcn = ["resources/*"]
+lasco = ["resources/*"]
 
 [tool.ruff]
 # the code is written to about 120 columns (E501 is not selected: a few longer lines stay)

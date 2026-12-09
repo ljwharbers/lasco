@@ -5,7 +5,7 @@
 #      report unused imports in one place.
 # Inputs: none. Outputs: none (documentation only).
 
-#' lasco: single-cell copy-number calling from long-read single-cell DNA data
+#' LASCO: single-cell copy-number calling from long-read single-cell DNA data
 #'
 #' The caller [call_scn()] runs on an extraction directory written by the
 #' companion Python extractor (`lasco run`): per-cell region features

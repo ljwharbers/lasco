@@ -1,8 +1,8 @@
-# lasco (Python extractor)
+# lasco: the Python extractor of LASCO
 
-Extraction layer of the [lasco](https://github.com/ljwharbers/lasco) single-cell copy-number caller (the R package of the same name). One pass
+Extraction layer of the [LASCO](https://github.com/ljwharbers/lasco) single-cell copy-number caller (the R package `lasco`). One pass
 per chromosome over a SPLONGGET DNA BAM (10x Multiome barcodes in the `CB` tag, Oxford Nanopore reads) writes the
-directory the lasco R package reads:
+directory the `lasco` R package reads:
 
 - `bins_<tag>.h5ad` (`bins_100kb.h5ad` at the default 100 kb bins; the name follows `--binsize`): fragment counts
   per cell x bin, with GC, blacklist / tandem-repeat fractions and centromere flags per bin;
@@ -24,7 +24,7 @@ Coordinates: bins (`var` `start` / `end` of the bins file) and fragments (`start
 `alleles_dna.h5ad`, and in the SNP names `chrom:posREF>ALT` there) are 1-based, as in the VCF.
 
 ```bash
-pip install ./python            # or: the lasco container / conda environment
+pip install ./python            # or: the LASCO container / conda environment
 lasco run --bam sample.bam --barcodes barcodes.tsv.gz --fasta GRCh38.fa \
     --snps het_phased.vcf.gz --phased --out results/sample/extract --jobs 8
 ```
@@ -39,7 +39,7 @@ read-backed phase blocks with a population-phased VCF of the same sample and wri
 then `--index` in `extract` / `run`). `extract` and `run` make the same check before they read the BAM and stop on a
 missing or older index (`.bai` or `.csi`); `--allow-stale-index` accepts an older index that is known to match, with a
 warning.
-See `lasco <command> --help` and the lasco documentation for the input requirements and the phasing recipe.
+See `lasco <command> --help` and the LASCO documentation for the input requirements and the phasing recipe.
 
 Options worth knowing:
 

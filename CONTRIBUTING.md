@@ -1,4 +1,4 @@
-# Contributing to lasco
+# Contributing to LASCO
 
 The repository holds two packages that are released together under one version: the R package (the caller, at the
 root) and the Python extractor (`python/`). Bug reports and pull requests are welcome on

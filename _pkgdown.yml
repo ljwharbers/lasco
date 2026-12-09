@@ -1,4 +1,5 @@
 url: https://ljwharbers.github.io/lasco/
+title: LASCO
 template:
   bootstrap: 5
 navbar:
@@ -6,7 +7,7 @@ navbar:
     left: [intro, reference, articles, news]
     right: [search, github]
 articles:
-  - title: Using lasco
+  - title: Using LASCO
     navbar: ~
     contents:
       - lasco-inputs

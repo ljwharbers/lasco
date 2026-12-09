@@ -1,7 +1,7 @@
-# lasco
+# LASCO
 
 Single-cell copy-number calling for **SPLONGGET**: single-cell long-read DNA sequencing in which every read carries a
-10x Multiome cell barcode and is sequenced on Oxford Nanopore. lasco combines read depth with read-phased alleles
+10x Multiome cell barcode and is sequenced on Oxford Nanopore. LASCO combines read depth with read-phased alleles
 (each molecule covering a phased heterozygous SNP votes for a haplotype), per cell and region:
 
 - **normal tissue**: rare, cell-private gains, losses and copy-neutral LOH, with thresholds calibrated on null cells
@@ -9,7 +9,7 @@ Single-cell copy-number calling for **SPLONGGET**: single-cell long-read DNA seq
 - **tumours**: clone discovery, allele-specific clone copy-number profiles, likelihood assignment of every cell,
   per-cell inherited / confirmed calls, and input for MEDICC2 trees.
 
-The repository holds two packages, both named lasco, that are used together:
+The repository holds two packages, both named `lasco`, that are used together:
 
 | package | language | does |
 |---|---|---|
@@ -21,12 +21,13 @@ The repository holds two packages, both named lasco, that are used together:
 Container (Docker / Apptainer / Singularity; R, Python, both packages and htslib):
 
 ```bash
-apptainer pull docker://ghcr.io/ljwharbers/lasco:0.1.1
-apptainer exec lasco_0.1.1.sif lasco --help
+apptainer pull docker://ghcr.io/ljwharbers/lasco:<version>
+apptainer exec lasco_<version>.sif lasco --help
 ```
 
-This README and the documentation site describe the development version on `main`, which may have options that are
-newer than the latest release (here 0.1.1); the
+Images under the name `lasco` are published from the first release after the rename (releases up to 0.1.1 were
+made under the previous package name; see NEWS). This README and the documentation site describe the development
+version on `main`, which may have options that are newer than the latest release (here 0.1.1); the
 [NEWS](https://github.com/ljwharbers/lasco/blob/main/NEWS.md) file lists what changed since each release.
 
 Conda (from a checkout):

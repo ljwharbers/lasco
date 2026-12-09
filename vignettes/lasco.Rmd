@@ -1,8 +1,8 @@
 ---
-title: "Getting started with lasco"
+title: "Getting started with LASCO"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{Getting started with lasco}
+  %\VignetteIndexEntry{Getting started with LASCO}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -12,7 +12,7 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 data.table::setDTthreads(2)
 ```
 
-lasco calls copy-number alterations in single cells from SPLONGGET data: single-cell long-read DNA sequencing in
+LASCO calls copy-number alterations in single cells from SPLONGGET data: single-cell long-read DNA sequencing in
 which every read carries a 10x Multiome cell barcode and is sequenced on Oxford Nanopore. Per cell and region it
 combines two channels:
 

@@ -1170,14 +1170,18 @@ lasco_output_files = function() {
     "params.yaml", "session_info.txt", "result.rds", "NOTES.md", "cdna_support.tsv")
 }
 
-# results written before the rename (working name scncall, 0.1.0-pre builds) carry the class "scncall":
-# relabel it so that they read, write and print as lasco objects
+# results written under an earlier package name carry its class: "scphasedcn" (releases 0.1.0 and 0.1.1) or
+# "scncall" (the working name of the builds before 0.1.0). The rename has no aliases, so nothing dispatches on those
+# classes any more: relabel them to "lasco" so that old result.rds files read, write and print as lasco objects
+legacy_classes = c("scphasedcn", "scncall")
 relabel_legacy = function(x) {
-  if (!inherits(x, "lasco") && inherits(x, "scncall")) class(x)[class(x) == "scncall"] = "lasco"
+  if (!inherits(x, "lasco") && inherits(x, legacy_classes)) class(x)[class(x) %in% legacy_classes] = "lasco"
   x
 }
 
 #' Read a caller result written by [write_lasco()]
+#'
+#' A `result.rds` written by scphasedcn <= 0.1.1 (the earlier name of the package) reads back as a `lasco` object.
 #' @param out output directory (or the path of its `result.rds`)
 #' @return `lasco`
 #' @export

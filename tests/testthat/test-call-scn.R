@@ -222,17 +222,23 @@ test_that("write_lasco writes every file, read_lasco round-trips, lasco_summary 
   expect_null(back$scores); expect_null(back$features)
   expect_equal(read_lasco(file.path(out, "result.rds"))$mode, "normal")
   expect_error(read_lasco(tempfile()), "no result.rds")
-  # a result.rds written under the working name (class "scncall") reads back as lasco
-  old = readRDS(file.path(out, "result.rds")); class(old) = "scncall"
-  f_old = tempfile(fileext = ".rds"); saveRDS(old, f_old)
-  back_old = read_lasco(f_old)
-  expect_s3_class(back_old, "lasco")
-  expect_equal(back_old$calls, res$calls)
-  expect_output(print(old), "<lasco> mode: normal")
-  out_old = file.path(tempdir(), "callscn_out_legacy")
-  unlink(out_old, recursive = TRUE)
-  write_lasco(old, out_old)
-  expect_s3_class(readRDS(file.path(out_old, "result.rds")), "lasco")
+  # a result.rds written under an earlier package name (class "scphasedcn": releases 0.1.0 and 0.1.1; "scncall": the
+  # builds before 0.1.0) reads back as lasco, prints and writes
+  f_old = tempfile(fileext = ".rds")
+  for (cls in c("scphasedcn", "scncall")) {
+    old = readRDS(file.path(out, "result.rds")); class(old) = cls
+    saveRDS(old, f_old)
+    back_old = read_lasco(f_old)
+    expect_s3_class(back_old, "lasco")
+    expect_false(inherits(back_old, cls))
+    expect_equal(back_old$calls, res$calls)
+    expect_output(print(back_old), "<lasco> mode: normal")
+    out_old = file.path(tempdir(), paste0("callscn_out_legacy_", cls))
+    unlink(out_old, recursive = TRUE)
+    write_lasco(old, out_old)                         # write_lasco() relabels an old object too
+    expect_s3_class(readRDS(file.path(out_old, "result.rds")), "lasco")
+    expect_equal(read_lasco(out_old)$calls, res$calls)
+  }
   saveRDS(list(a = 1), f_old)
   expect_error(read_lasco(f_old), "not a lasco object")
 

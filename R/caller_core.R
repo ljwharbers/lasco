@@ -700,13 +700,6 @@ print.lasco = function(x, ...) {
   invisible(x)
 }
 
-# objects of the working-name class "scncall" (0.1.0-pre builds, e.g. a result.rds loaded with readRDS()) print the same
-#' @export
-print.scncall = function(x, ...) {
-  print.lasco(x, ...)
-  invisible(x)
-}
-
 # ---- naming --------------------------------------------------------------------------------------------
 
 #' Tile region name

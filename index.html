@@ -21,7 +21,7 @@
 
     <a class="navbar-brand me-2" href="index.html">LASCO</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.1.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -94,9 +94,9 @@
 <h2 id="install">Install<a class="anchor" aria-label="anchor" href="#install"></a>
 </h2>
 <p>Container (Docker / Apptainer / Singularity; R, Python, both packages and htslib):</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="ex">apptainer</span> pull docker://ghcr.io/ljwharbers/lasco:<span class="op">&lt;</span>version<span class="op">&gt;</span></span>
-<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="ex">apptainer</span> exec lasco_<span class="op">&lt;</span>version<span class="op">&gt;</span>.sif lasco <span class="at">--help</span></span></code></pre></div>
-<p>Images under the name <code>lasco</code> are published from the first release after the rename (releases up to 0.1.1 were made under the previous package name, e.g. <code>ghcr.io/ljwharbers/scphasedcn:0.1.1</code>; see NEWS). This README and the documentation site describe the development version on <code>main</code>, which may have options that are newer than the latest release (here 0.1.1); the <a href="https://github.com/ljwharbers/lasco/blob/main/NEWS.md" class="external-link">NEWS</a> file lists what changed since each release.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="ex">apptainer</span> pull docker://ghcr.io/ljwharbers/lasco:0.2.0</span>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="ex">apptainer</span> exec lasco_0.2.0.sif lasco <span class="at">--help</span></span></code></pre></div>
+<p>Releases up to 0.1.1 were made under the previous package name (e.g. <code>ghcr.io/ljwharbers/scphasedcn:0.1.1</code>; see NEWS). This README and the documentation site describe the development version on <code>main</code>, which may have options that are newer than the latest release (here 0.2.0); the <a href="https://github.com/ljwharbers/lasco/blob/main/NEWS.md" class="external-link">NEWS</a> file lists what changed since each release.</p>
 <p>Conda (from a checkout):</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="fu">git</span> clone https://github.com/ljwharbers/lasco <span class="kw">&amp;&amp;</span> <span class="bu">cd</span> lasco</span>
 <span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a><span class="ex">conda</span> env create <span class="at">-f</span> environment.yml <span class="kw">&amp;&amp;</span> <span class="ex">conda</span> activate lasco      <span class="co"># or micromamba</span></span>

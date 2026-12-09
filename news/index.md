@@ -1,6 +1,6 @@
 # Changelog
 
-## lasco (development version)
+## lasco 0.2.0
 
 - **Renamed to LASCO.** The package, formerly scphasedcn, is now `lasco`
   (R and Python); “LASCO” is its display name. This is a hard rename:

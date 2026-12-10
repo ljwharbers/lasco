@@ -3114,7 +3114,7 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
   # same regime as the window gain rule: window columns of the allelic rows and the chromosome-scale orientation
   pool_win_note = NULL
   orient_p = features_orientation_record(phasing, d)
-  if (has_win && win_score != "none" && (is.na(orient_p) || orient_p == "chromosome")) {
+  if (nrow(sp) && has_win && win_score != "none" && (is.na(orient_p) || orient_p == "chromosome")) {
     sp = pool_window_rows(sp, states)
     pw = attr(sp, "rows")
     if (length(pw)) pool_win_note = sprintf(paste("pooled calls on chromosome-scale phase sets: the allele term of the loss / CN-LOH rows",

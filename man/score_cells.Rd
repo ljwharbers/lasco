@@ -53,7 +53,8 @@ every allelic row, including the per-row columns of \code{keep_rows}}
 the row's f, where \code{W(f)} exceeds \code{params$win_min} (below it the row keeps the oriented term, so that null-level
 window values do not enter the scores and thresholds); \code{"only"} = \code{W(f)} alone. Rows whose window column is NA, and rows of fractions without a column,
 keep the oriented term. The per-row columns of \code{keep_rows} (\verb{ar_<row_id>}, used by the pooled scores) stay
-oriented. Ignored with \code{sided = "one"}}
+oriented (\code{\link[=caller_normal]{caller_normal()}} puts the windowed term into those of the loss and CN-LOH rows before pooling,
+\code{\link[=pool_window_rows]{pool_window_rows()}}). Ignored with \code{sided = "one"}}
 }
 \value{
 copy of \code{d} with \verb{dl_<state>}, \verb{al_<state>}, \verb{cl_<state>} per

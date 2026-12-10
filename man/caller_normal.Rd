@@ -145,6 +145,11 @@ survive dropping its most influential cell (\code{pool_loo}: pools are called on
 \code{s_rob}, thresholded on null pools of the same statistic); chrX pools are
 not reportable in females (\code{\link[=call_policy]{call_policy()}} \code{sex}).
 
+Pools on chromosome-scale phase sets (the features carry the windowed allele term, phasing orientation
+\code{chromosome}): the allele term of the pooled loss and CN-LOH rows is the members' windowed, orientation-free LLR
+(\code{\link[=pool_window_rows]{pool_window_rows()}}; test pools, leave-one-out scores and null pools alike); the gain rows keep the oriented
+term. Block-phased runs keep the oriented term. Per-cell scores, thresholds and calls do not depend on it.
+
 Opt-in calibrations: \code{params$calib = "votes"} keys the per-cell thresholds on class x stratum x vote stratum
 (\code{hstratum}, bins of n_hap of the null rows, \code{\link[=vote_bins]{vote_bins()}}); \code{params$calib_rho = "chrom"} scores the allele
 channel with a per-chromosome rho shrunk to the global (\code{\link[=rho_by_chrom]{rho_by_chrom()}}). \code{params$pool_tail_q > 0} (the

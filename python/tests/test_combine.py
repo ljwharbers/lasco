@@ -45,7 +45,7 @@ def test_cell_ids_unique_and_counts_preserved(extracted, combined):
     c = ad.read_h5ad(combined / "bins_100kb.h5ad")
     cells = list(o.obs_names)
     assert list(c.obs_names) == [f"{x}-R1" for x in cells] + [f"{x}-N" for x in cells]
-    assert c.obs_names.is_unique and c.obs_names.dtype == object
+    assert c.obs_names.is_unique and all(isinstance(x, str) for x in c.obs_names)
     # bins are the same bins (not summed): var identical, cells stacked
     pd.testing.assert_frame_equal(c.var, o.var, check_dtype=False)
     for lab in ("R1", "N"):

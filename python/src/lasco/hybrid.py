@@ -6,8 +6,9 @@ phases the same sample's genotypes along the whole chromosome, with switch error
 read-backed block into the population haplotype frame by majority vote and merges the oriented blocks into one
 phase set per contig, as recommended for the normal-tissue mode of the lasco caller. The merged phase set spans the
 contig but is not correct along it: switch errors of the population phase attenuate allelic events on it, so its
-switch error rate is what matters, and a read-aware population phase (e.g. SHAPEIT4 run with the read-backed phase
-sets, `--use-PS`) gives fewer than one without the reads (e.g. Beagle 5); see the lasco-inputs vignette.
+switch error rate is what matters: a read-aware population phase (e.g. SHAPEIT4 run with read-backed phase sets,
+`--use-PS`) gives fewer than one without the reads (e.g. Beagle 5), and the junctions between blocks add switch errors
+of their own; see the measured routes in the lasco-inputs vignette.
 
 Votes. A site votes when it is a heterozygous biallelic SNV in both inputs with the same REF and ALT, phased in the
 population file and inside a block (phased GT with a PS) in the blocks file; population records flagged imputed (INFO

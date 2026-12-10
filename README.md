@@ -51,15 +51,15 @@ the PATH speeds up reading the fragment table.
 ```bash
 # 1. phased heterozygous SNPs (Clair3 + longphase on the pooled BAM; see vignette("lasco-inputs"))
 lasco select-hets --vcf sample.longphase.vcf.gz --loci 1kGP_autosomes.sites.vcf.gz --out het_phased.vcf.gz
-#    normal tissue (recommended): join the blocks into one phase set per chromosome with a read-aware population
-#    phase of the sample (SHAPEIT4 with the read phase sets, --use-PS; one file per chromosome), then extract with
-#    het_hybrid.vcf.gz. What matters is the switch error rate of the result (see the vignette); no route is correct
-#    along a whole chromosome.
-lasco hybrid-phase --blocks het_phased.vcf.gz --population 'popphased_{chrom}.bcf' --out het_hybrid.vcf.gz
+#    normal tissue: one phase set per chromosome with the lowest switch error rate you can get; the vignette's
+#    recommended route (WhatsHap, SHAPEIT4 with the read phase sets, WhatsHap) gives het_chromscale.vcf.gz.
+#    Alternatively orient the blocks against a population phase of the sample (one file per chromosome):
+lasco hybrid-phase --blocks het_phased.vcf.gz --population 'shapeit4_{chrom}.phased.vcf.gz' --out het_hybrid.vcf.gz
+#    No route is correct along a whole chromosome (see the vignette for the measured switch error rates).
 
 # 2. extraction (all chromosomes in parallel, then merge; tumour mode: --snps het_phased.vcf.gz)
 lasco run --bam sample.bam --barcodes barcodes.tsv.gz --fasta GRCh38.fa \
-    --snps het_hybrid.vcf.gz --phased --out results/sample/extract --jobs 8
+    --snps het_chromscale.vcf.gz --phased --out results/sample/extract --jobs 8
 
 #    a sample of several libraries: extract each, then join them (cells <barcode>-<label>; cell_meta.tsv with the
 #    normal library's cells flat, for --cell-meta)

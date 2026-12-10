@@ -14,11 +14,11 @@
 * **Documentation: phasing.** The phasing section of `vignette("lasco-inputs")` now states what matters for a
   chromosome-scale phase, its switch error rate, with the routes measured on the COLO829BL cell line against a phased
   assembly: WhatsHap, SHAPEIT4 with the read phase sets and WhatsHap again 0.121 %; longphase blocks joined by a
-  SHAPEIT4 population phase 0.130 %; longphase blocks oriented against Beagle 5 with `hybrid-phase` (the route
-  documented so far) 0.399 %. In normal mode on the same cells the 0.121 % input recovered 205 of 210 one-homolog cell
+  SHAPEIT4 population phase by another tool 0.130 %; longphase blocks oriented with `hybrid-phase` against the
+  SHAPEIT4 output of the first route 0.241 %, against Beagle 5 (the route documented so far) 0.399 %. In normal mode on the same cells the 0.121 % input recovered 205 of 210 one-homolog cell
   regions and the 0.399 % input 28; tumour mode is protected by the `phase_span` cap. For normal-mode work the
-  documentation now recommends a read-aware population phase (SHAPEIT4 with `--use-PS`, then `hybrid-phase`, or the
-  WhatsHap / SHAPEIT4 / WhatsHap sequence) and keeps the Beagle route as the simpler one. Every route has a block-wise
+  documentation now recommends the WhatsHap / SHAPEIT4 / WhatsHap sequence, documents `hybrid-phase` against its
+  SHAPEIT4 output as the way to keep longphase blocks, and keeps the Beagle route as the simplest. Every route has a block-wise
   Hamming distance above 40 %: "chromosome-scale" names the regime (one phase set per chromosome), not accuracy along
   the chromosome, and the documentation no longer implies otherwise.
 * Documentation of inputs a first-time user could not find: the reference panel, genetic maps and a recipe for the

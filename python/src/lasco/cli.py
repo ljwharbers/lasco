@@ -695,8 +695,8 @@ def build_parser():
                                             "per contig (normal-tissue mode; see lasco.hybrid)")
     s.add_argument("--blocks", required=True, help="read-backed phased VCF (GT | + PS), e.g. longphase or the select-hets "
                                                    "output")
-    s.add_argument("--population", required=True, help="population-phased VCF / BCF of the same sample (recommended: "
-                                                       "SHAPEIT4 run with the read-backed phase sets, --use-PS; or e.g. "
+    s.add_argument("--population", required=True, help="population-phased VCF / BCF of the same sample (e.g. "
+                                                       "SHAPEIT4 run with read-backed phase sets, --use-PS, or "
                                                        "Beagle 5), or a pattern with {chrom} for one file per contig")
     s.add_argument("--out", required=True, help="output .vcf.gz (a .tbi is written next to it)")
     s.add_argument("--contigs", help="comma list of contigs to orient (default all; others are written unchanged)")

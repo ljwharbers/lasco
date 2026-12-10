@@ -33,12 +33,15 @@ one raw read; other read names are accepted (each record is then its own read).
 
 Whitelists in RNA-barcode space (10x Multiome GEX barcodes) are translated to the ATAC-space barcodes of the BAM with
 `--barcode-map` (a TSV with columns `atac_barcode` and `rna_barcode`); the cDNA layer (section 5) needs the same map.
-For the 10x Multiome kit the map is the pair of the kit's two barcode whitelists, which Cell Ranger ARC ships as
-`737K-arc-v1.txt.gz` in its ATAC and in its gene-expression barcode folders: line *n* of one is the partner of line
-*n* of the other.
+For the 10x Multiome kit the map is the pair of the kit's two barcode whitelists, which Cell Ranger ARC ships as two
+files named `737K-arc-v1.txt.gz`, the ATAC list in `lib/python/atac/barcodes/` and the gene-expression list in
+`lib/python/cellranger/barcodes/` of the installation: both have 736,320 barcodes, and line *n* of one is the partner
+of line *n* of the other.
 
 ```bash
-{ printf 'atac_barcode\trna_barcode\n'; paste <(zcat atac/737K-arc-v1.txt.gz) <(zcat gex/737K-arc-v1.txt.gz); } \
+A=cellranger-arc/lib/python   # the Cell Ranger ARC installation
+{ printf 'atac_barcode\trna_barcode\n'
+  paste <(zcat $A/atac/barcodes/737K-arc-v1.txt.gz) <(zcat $A/cellranger/barcodes/737K-arc-v1.txt.gz); } \
     > barcode_map.tsv
 ```
 
@@ -77,7 +80,8 @@ without the intersect by default (`--no-loci-contigs`).
 
 **Reference panel, genetic maps and the `--loci` file.** The commands here use the 1000 Genomes high-coverage phased
 panel on GRCh38 (3,202 samples; files `1kGP_high_coverage_Illumina.chr{1..22}.filtered.SNV_INDEL_SV_phased_panel.vcf.gz`
-in the `20220422_3202_phased_SNV_INDEL_SV` folder of the 1000 Genomes `1000G_2504_high_coverage` data collection) and
+in the folder `working/20220422_3202_phased_SNV_INDEL_SV` of the 1000 Genomes `1000G_2504_high_coverage` data
+collection) and
 the GRCh38 genetic maps in PLINK format distributed with Beagle (`plink.GRCh38.map.zip`, one `plink.chr{n}.GRCh38.map`
 per chromosome). The `--loci` file is the sites of the same panel:
 
@@ -115,15 +119,16 @@ the autosomes) against a phased diploid assembly of the same line (`whatshap com
 | route | switch error rate | block-wise Hamming distance |
 |---|---|---|
 | longphase blocks alone (within the blocks) | 0.09 % | (blocks only) |
-| WhatsHap, then SHAPEIT4 with the read phase sets, then WhatsHap again (alternative below) | 0.121 % | 43.6 % |
+| WhatsHap, then SHAPEIT4 with the read phase sets, then WhatsHap again (recommended, below) | 0.121 % | 43.6 % |
 | longphase blocks joined by a SHAPEIT4 population phase (joined by another tool than `hybrid-phase`) | 0.130 % | 43.1 % |
-| longphase blocks oriented against a Beagle 5 population phase with `hybrid-phase` (simpler route below) | 0.399 % | 46.3 % |
+| longphase blocks oriented with `hybrid-phase` against the SHAPEIT4 output of the recommended route | 0.241 % | 43.8 % |
+| longphase blocks oriented with `hybrid-phase` against a Beagle 5 population phase (simpler route below) | 0.399 % | 46.3 % |
 
-At this SNP density 0.12 % is about one switch every 1.4 Mb and 0.40 % one every 0.4 Mb. The extra errors of the
-Beagle route come from orienting the blocks against Beagle (about one wrong junction per nine blocks). No route is
-correct at chromosome scale: the block-wise Hamming distance (the share of SNPs on the wrong haplotype after the best
-orientation of each block) is above 40 % in every one, so beyond a few switches a chromosome's phase is no better than
-chance.
+At this SNP density 0.12 % is about one switch every 1.4 Mb and 0.40 % one every 0.4 Mb. The two `hybrid-phase` rows
+add switches at the junctions between the blocks: about one wrongly oriented junction per 18 oriented blocks against
+the SHAPEIT4 phase and one per nine against Beagle. No route is correct at chromosome scale: the block-wise Hamming
+distance (the share of SNPs on the wrong haplotype after the best orientation of each block) is above 40 % in every
+one, so beyond a few switches a chromosome's phase is no better than chance.
 
 What the switch error rate means for each mode:
 
@@ -133,71 +138,77 @@ What the switch error rate means for each mode:
   input (the regions were found in a run on the lower-error phase, which favours it). For normal-mode work, the
   switch error rate of the phase decides whether such events are found.
 - **Tumour mode** is protected: with the default `phase_span = "auto"` it cuts the phase sets of chromosome-scale
-  phasing into 100 kb pieces before it orients them per clone. On a joint run of COLO829 and COLO829BL cells the two
-  inputs above gave nearly the same result (4,647 and 4,580 of 5,004 tumour cells assigned).
+  phasing into 100 kb pieces before it orients them per clone. On a joint run of COLO829 and COLO829BL cells the
+  0.121 % and the 0.399 % inputs gave nearly the same result (4,647 and 4,580 of 5,004 tumour cells assigned).
 
-**Recommendation for normal mode: a read-aware population phase.** Use SHAPEIT4 run with the read-backed phase sets
-(`--use-PS`) and orient the longphase blocks by it with `hybrid-phase` (recipe below), or the WhatsHap, SHAPEIT4,
-WhatsHap sequence (alternative below). `hybrid-phase` reads a SHAPEIT4 output (VCF or BCF) as its population phase as
-it is; the recipe's exact combination through `hybrid-phase` has not been measured (the 0.130 % row joined the same
-kind of inputs with another tool). The Beagle route stays documented as the simpler one; on the cell line above,
-normal mode found 28 of the 210 one-homolog regions with it.
+**Recommendation for normal mode: WhatsHap, SHAPEIT4, WhatsHap** (recipe below), the route with the lowest measured
+switch error rate. Where longphase blocks are already made, `hybrid-phase` can orient them against the SHAPEIT4
+output of the same recipe (its intermediate step; 0.241 %, fewer switch errors than with Beagle but twice those of the
+full recipe). `hybrid-phase` also accepts as its population phase a SHAPEIT4 run on the longphase VCF itself (with
+`--use-PS` on the longphase phase sets); that combination has not been measured. The Beagle route stays documented
+as the simplest; on the cell line above, normal mode found 28 of the 210 one-homolog regions with it.
 
-### Normal tissue: longphase blocks, SHAPEIT4 and `hybrid-phase` (recommended)
+### Normal tissue: WhatsHap, SHAPEIT4, WhatsHap (recommended)
 
 With blocks alone, `call_scn()` orients each block of a cell by the pseudobulk of the other cells (`loo`). The
 orientation of a block is then set by the majority of the cells, so an event carried by few cells is averaged away
 (its oriented allele fraction stays near 0.5), and allelic bias shared by all cells (germline copy-number variants,
 mapping bias, X inactivation) is aligned the same way in every cell, which produces false per-cell events. In one
 normal-tissue sample, per-cell events on the autosomes fell from 258 to 129 when the same sample was phased into one
-phase set per chromosome. Join the blocks with a read-aware population phase of the same sample:
+phase set per chromosome.
+
+The 0.121 % row of the table was made with WhatsHap 2.3 and SHAPEIT4 (4.2.2 according to the run's log) along these
+lines, per autosome, with the panel and maps above. The commands are reconstructed from the run's log, which started
+from Clair3's PASS heterozygous SNVs filtered further to QUAL >= 20, DP >= 15 and an allele fraction of 0.25-0.75:
 
 ```bash
 for n in $(seq 1 22); do
-  # SHAPEIT4 inputs: the panel as BCF, the PLINK map in SHAPEIT4's format (columns pos, chr, cM; the chromosome
-  # column is not used for matching), the sample's longphase VCF with AN / AC
+  # SHAPEIT4 inputs: the panel as BCF and the PLINK map in SHAPEIT4's format (columns pos, chr, cM)
   bcftools view panel_chr${n}.vcf.gz -Ob -o panel_chr${n}.bcf && bcftools index panel_chr${n}.bcf
   awk 'BEGIN{OFS="\t"; print "pos","chr","cM"} {print $4,$1,$3}' plink.chr${n}.GRCh38.map | gzip > chr${n}.b38.gmap.gz
-  bcftools view -r chr${n} sample.longphase.vcf.gz -Ou | bcftools +fill-tags -Ob -o reads_chr${n}.bcf - -- -t AN,AC
-  bcftools index reads_chr${n}.bcf
-  # 5. population phasing that keeps the read-backed phase sets (--use-PS: their assumed error rate)
-  shapeit4 --input reads_chr${n}.bcf --reference panel_chr${n}.bcf --map chr${n}.b38.gmap.gz --region chr${n} \
-      --sequencing --use-PS 0.001 --thread 8 --output popphased_chr${n}.bcf
+  # 5a. read-backed phase sets
+  bcftools view -r chr${n} pass_het.vcf.gz -Ob -o input_chr${n}.bcf && bcftools index input_chr${n}.bcf
+  whatshap phase --reference GRCh38.fa --ignore-read-groups -o reads_chr${n}.vcf.gz input_chr${n}.bcf sample.clean.bam
+  # 5b. population phasing that keeps the read-backed phase sets (--use-PS: their assumed error rate)
+  bcftools +fill-tags reads_chr${n}.vcf.gz -Ob -o reads_chr${n}.tagged.bcf -- -t AN,AC
+  bcftools index reads_chr${n}.tagged.bcf
+  shapeit4 --input reads_chr${n}.tagged.bcf --reference panel_chr${n}.bcf --map chr${n}.b38.gmap.gz \
+      --region chr${n} --sequencing --use-PS 0.001 --thread 8 --output shapeit4_chr${n}.phased.bcf
+  bcftools view shapeit4_chr${n}.phased.bcf -Oz -o shapeit4_chr${n}.phased.vcf.gz
+  tabix -p vcf shapeit4_chr${n}.phased.vcf.gz
+  # 5c. reads again, with the SHAPEIT4 haplotypes as a second phasing input (re-attaches SNVs the panel lacks)
+  whatshap phase --reference GRCh38.fa --ignore-read-groups -o hybrid_chr${n}.phased.vcf.gz \
+      input_chr${n}.bcf sample.clean.bam shapeit4_chr${n}.phased.vcf.gz
 done
+bcftools concat -Oz -o sample.chromscale.vcf.gz hybrid_chr{1..22}.phased.vcf.gz
+tabix -p vcf sample.chromscale.vcf.gz
 
-# 6. orient the longphase blocks by the population phase: one phase set per chromosome
-lasco hybrid-phase --blocks het_phased.vcf.gz --population 'popphased_{chrom}.bcf' \
+# 6. select the sites the extractor uses, as in step 4
+lasco select-hets --vcf sample.chromscale.vcf.gz --out het_chromscale.vcf.gz \
+    --loci 1kGP_autosomes.sites.vcf.gz --stats het_chromscale.select_stats.tsv
+```
+
+and extract with it (`--snps het_chromscale.vcf.gz --phased`, section 2). The output already has one phase set per
+chromosome; no `hybrid-phase` step. `call_scn()` then sums the votes per region (`chromosome` orientation). It warns
+in normal mode when the allele features were oriented `loo` on block phasing, and `cell_features()` notes chromosomes
+whose phasing differs from the rest (e.g. chrX left in blocks; the unoriented blocks of such a chromosome are summed as
+they are, so its allele channel carries little or no signal).
+
+**longphase blocks and `hybrid-phase`** (0.241 % in the table). To keep the longphase blocks of steps 1-4, orient
+them against the SHAPEIT4 output of step 5b:
+
+```bash
+lasco hybrid-phase --blocks het_phased.vcf.gz --population 'shapeit4_{chrom}.phased.vcf.gz' \
     --out het_hybrid.vcf.gz --block-tsv hybrid_blocks.tsv --chrom-tsv hybrid_chroms.tsv
 ```
 
-and extract with the hybrid VCF (`--snps het_hybrid.vcf.gz --phased`, section 2). `hybrid-phase` lets every
-heterozygous SNV that both files phase (same REF / ALT; imputed markers excluded) vote on its block's orientation,
-flips the blocks whose majority disagrees with the population phase and gives all oriented blocks one phase set per
-chromosome; blocks without votes or with a tie keep their own phase set. `call_scn()` then sums the votes per region
-(`chromosome` orientation). It warns in normal mode when the allele features were oriented `loo` on block phasing,
-and `cell_features()` notes chromosomes whose phasing differs from the rest (e.g. chrX left in blocks; the unoriented
-blocks of such a chromosome are summed as they are, so its allele channel carries little or no signal). The
-`--chrom-tsv` report gives, per chromosome, how often the population phase disagrees with the reads inside blocks
-(`switch_rate`, `minority_frac`: a rough check of the population phase's switch error rate) and `merged_ps`, the
-phase-set label (a position) given to the oriented blocks.
-
-**Alternative: WhatsHap, SHAPEIT4, WhatsHap.** The 0.121 % row of the table was made with WhatsHap 2.3 and SHAPEIT4
-4.2.2 along these lines (per autosome, with the panel and map of the recipe above; reconstructed from the run's log,
-which started from Clair3's PASS heterozygous SNVs filtered further to QUAL >= 20, DP >= 15 and an allele fraction of
-0.25-0.75). Its output already has one phase set per chromosome: concatenate the chromosomes, select the sites with
-`select-hets` (step 4, `--vcf` = the concatenated output) and extract with them; no `hybrid-phase` step.
-
-```bash
-bcftools view -r chr${n} pass_het.vcf.gz -Ob -o input_chr${n}.bcf && bcftools index input_chr${n}.bcf
-whatshap phase --reference GRCh38.fa --ignore-read-groups -o reads_chr${n}.vcf.gz input_chr${n}.bcf sample.clean.bam
-bcftools +fill-tags reads_chr${n}.vcf.gz -Ob -o reads_chr${n}.tagged.bcf -- -t AN,AC && bcftools index reads_chr${n}.tagged.bcf
-shapeit4 --input reads_chr${n}.tagged.bcf --reference panel_chr${n}.bcf --map chr${n}.b38.gmap.gz \
-    --region chr${n} --sequencing --use-PS 0.001 --thread 8 --output shapeit4_chr${n}.phased.bcf
-bcftools view shapeit4_chr${n}.phased.bcf -Oz -o shapeit4_chr${n}.phased.vcf.gz && tabix -p vcf shapeit4_chr${n}.phased.vcf.gz
-# reads again, with the SHAPEIT4 haplotypes as a second phasing input (re-attaches SNVs the panel lacks)
-whatshap phase --reference GRCh38.fa --ignore-read-groups -o hybrid_chr${n}.phased.vcf.gz \
-    input_chr${n}.bcf sample.clean.bam shapeit4_chr${n}.phased.vcf.gz
-```
+and extract with `--snps het_hybrid.vcf.gz --phased`. `hybrid-phase` lets every heterozygous SNV that both files
+phase (same REF / ALT; imputed markers excluded) vote on its block's orientation, flips the blocks whose majority
+disagrees with the population phase and gives all oriented blocks one phase set per chromosome; blocks without votes
+or with a tie keep their own phase set. It reads any phased VCF or BCF, one file or one per chromosome (`{chrom}` in
+the pattern). The `--chrom-tsv` report gives, per chromosome, how often the population phase disagrees with the reads
+inside blocks (`switch_rate`, `minority_frac`: a rough check of the population phase's switch error rate) and
+`merged_ps`, the phase-set label (a position) given to the oriented blocks.
 
 **The simpler route: Beagle 5 and `hybrid-phase`** (switch error rate 0.399 % in the table). Beagle phases the
 sample's genotypes without its read phase sets; it reads bgzipped VCF (not BCF), and with `impute=false` it drops the
@@ -255,9 +266,10 @@ Limits:
 ## 2. Extraction (`lasco`)
 
 ```bash
-# normal tissue: the hybrid VCF of step 6; tumour: het_phased.vcf.gz of step 4 (or the hybrid VCF)
+# normal tissue: het_chromscale.vcf.gz of step 6 (or het_hybrid.vcf.gz); tumour: het_phased.vcf.gz of step 4
+# (or either chromosome-scale VCF)
 lasco run --bam sample.bam --barcodes barcodes.tsv.gz --fasta GRCh38.fa \
-    --snps het_hybrid.vcf.gz --phased --out results/sample/extract --jobs 8
+    --snps het_chromscale.vcf.gz --phased --out results/sample/extract --jobs 8
 ```
 
 `run` extracts every chromosome in parallel (`--jobs`; a deep chromosome takes a few GB of memory) and merges. On a

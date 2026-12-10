@@ -34,7 +34,7 @@ lasco run --bam sample.bam --barcodes barcodes.tsv.gz --fasta GRCh38.fa \
 heterozygous SNVs of a phased VCF (Clair3 + longphase) for `--snps` (optionally only sites of a population `--loci`
 file, whose contig names may differ by the `chr` prefix; selecting no site is an error, selecting no autosomal site a loud warning). `lasco hybrid-phase` orients those
 read-backed phase blocks with a population-phased VCF of the same sample and writes one phase set per chromosome
-(recommended for the normal-tissue mode of the caller, with a read-aware population phase: see below and the
+(one way to give the normal-tissue mode of the caller the one phase set per chromosome it needs: see below and the
 phasing section of the LASCO documentation; what matters is the switch error rate, and no route is correct along a
 whole chromosome). `lasco combine` joins the extraction directories of several libraries of one sample into one
 (see below). `lasco index-check` checks the BAM index
@@ -134,9 +134,10 @@ lasco hybrid-phase --blocks hets.vcf.gz --population popphased_{chrom}.vcf.gz --
 - `--blocks`: the read-backed phased VCF (GT `|` + PS, e.g. longphase or the `select-hets` output).
 - `--population`: the same sample's genotypes phased with a reference panel, one VCF / BCF or a pattern with
   `{chrom}` for one file per chromosome. Contig names may differ by the `chr` prefix; plain, gzip, bgzip or BCF, with
-  or without an index. A read-aware population phase (SHAPEIT4 run on the read-backed VCF with `--use-PS`) is read as
-  it is and is the recommended input; a phase without the reads (e.g. Beagle 5) orients the blocks with more switch
-  errors (see the phasing section of the LASCO documentation).
+  or without an index. A SHAPEIT4 output is read as it is. Measured on one cell line, the
+  blocks oriented against a SHAPEIT4 phase made with WhatsHap read phase sets (`--use-PS`) had fewer switch errors
+  than against Beagle 5, and more than the WhatsHap / SHAPEIT4 / WhatsHap sequence without `hybrid-phase` (see the
+  phasing section of the LASCO documentation).
 - A site votes when it is a heterozygous biallelic SNV with the same REF / ALT in both files; population markers with
   the INFO flag `--imputed-flag` (default `IMP`) never vote. Each block takes the majority orientation and joins the
   chromosome's phase set; blocks with a tie or fewer than `--min-votes` votes keep their own PS. `--fill-unphased`

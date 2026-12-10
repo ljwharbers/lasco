@@ -3,26 +3,33 @@
 # rule, and block-phased runs left unchanged.
 
 pw_cache = new.env()
+PW_DRAWS = 200
+# drop the cached objects and data sets of one phasing (TRUE: blocks), to keep the test process small
+pw_free = function(blocks) {
+  rm(list = grep(paste0("^(sim|fe|run)", blocks), ls(pw_cache), value = TRUE), envir = pw_cache)
+  unlink(file.path(tempdir(), paste0("poolwin_", blocks)), recursive = TRUE)
+  invisible(gc())
+}
 
-# 200 cells, one phase set per chromosome with switch errors at 1e-3 per SNP (one SNP per 2 kb: about one switch per
-# 2 Mb, so the oriented haplotype fraction of a one-homolog region is flattened towards 0.5), anchored. Events on 20
-# nuclei each (no multiplets, so nucleus i = cell i): whole-chromosome CN-LOH of chr3 (cells 1-20) and a loss of chr8
-# (cells 21-40). `blocks = TRUE`: the same cells and events with unoriented 200 kb blocks (block-phased).
+# Kept small (CI runs every test file in one R process): 100 cells on a 90 Mb genome, one phase set per chromosome
+# with switch errors at 1e-3 per SNP (one SNP per 2 kb: about one switch per 2 Mb, so the oriented haplotype fraction
+# of a one-homolog region is flattened towards 0.5), anchored. Events on 10 nuclei each (no multiplets, so nucleus
+# i = cell i): whole-chromosome CN-LOH of chr3 (cells 1-10) and a loss of chr8 (cells 11-20). `blocks = TRUE`: the
+# same cells and events with unoriented 200 kb blocks (block-phased).
 pw_sim = function(blocks = FALSE) {
   key = paste0("sim", blocks)
   if (is.null(pw_cache[[key]])) {
     ev = data.table(chrom = c("chr3", "chr8"), start = 0, end = NA_real_, cnA = c(2L, 1L), cnB = 0L,
-                    type = c(paste0("nucleus:", paste(1:20, collapse = ",")), paste0("nucleus:", paste(21:40, collapse = ","))))
-    pw_cache[[key]] = simulate_scn(n_cells = 200, genome = sim_genome(c(chr1 = 60e6, chr2 = 40e6, chr3 = 40e6, chr8 = 30e6,
-                                                                       chr21 = 20e6, chr22 = 20e6, chrX = 40e6)),
-                                   sex = "female", cell_types = c(epi = 0.5, fib = 0.5), depth = c(meanlog = log(20000), sdlog = 0.35),
+                    type = c(paste0("nucleus:", paste(1:10, collapse = ",")), paste0("nucleus:", paste(11:20, collapse = ","))))
+    pw_cache[[key]] = simulate_scn(n_cells = 100, genome = sim_genome(c(chr1 = 30e6, chr3 = 20e6, chr8 = 20e6, chrX = 20e6)),
+                                   sex = "female", cell_types = c(epi = 0.5, fib = 0.5), depth = c(meanlog = log(7000), sdlog = 0.35),
                                    events = ev, multiplet_rate = 0, phase_block_mean = if (blocks) 2e5 else 1e9,
                                    switch_rate = if (blocks) 1e-4 else 1e-3, block_flip_prob = if (blocks) 0.5 else 0, seed = 1)
   }
   pw_cache[[key]]
 }
-pw_cnloh = function(sim) sim$scn$cells$cell[1:20]
-pw_loss = function(sim) sim$scn$cells$cell[21:40]
+pw_cnloh = function(sim) sim$scn$cells$cell[1:10]
+pw_loss = function(sim) sim$scn$cells$cell[11:20]
 pw_features = function(blocks = FALSE, win_allelic = "auto") {
   key = paste0("fe", blocks, win_allelic)
   if (is.null(pw_cache[[key]])) {
@@ -40,7 +47,7 @@ pw_run = function(blocks = FALSE, win_allelic = "auto") {
   key = paste0("run", blocks, win_allelic)
   if (is.null(pw_cache[[key]])) {
     fe = pw_features(blocks, win_allelic)
-    pw_cache[[key]] = suppressWarnings(caller_normal(fe$long, regions = fe$regions, n_draws = 500, sex = "female", phasing = fe$phasing))
+    pw_cache[[key]] = suppressWarnings(caller_normal(fe$long, regions = fe$regions, n_draws = PW_DRAWS, sex = "female", phasing = fe$phasing))
   }
   pw_cache[[key]]
 }
@@ -105,18 +112,19 @@ test_that("caller_normal on chromosome-scale phase sets: windowed pooled LOH row
   sp = pool_window_rows(r$scores[class %in% c("chrom", "arm", "50Mb", "20Mb", "10Mb", "5Mb", "event")], st)
   ct = setNames(r$cells$cell_type, r$cells$cell)
   fun = function(cells, seed) make_pools(cells, ct[cells], 20, seed)
-  th = pooled_thresholds(sp[is_null == TRUE], fun, n_draws = 500, by = "class", q = r$params$null_q, cv = FALSE, states = st,
+  th = pooled_thresholds(sp[is_null == TRUE], fun, n_draws = PW_DRAWS, by = "class", q = r$params$null_q, cv = FALSE, states = st,
                          params = r$params, loo = TRUE, standardize = TRUE)
   ref = r$thresholds[level == "pool_type"]
   expect_equal(th[order(score, class), thr], ref[order(score, class), thr])
   expect_equal(attr(th, "pool_scale")[order(region), med], r$null_fit$pool_scale[kind == "type"][order(region), med])
   # the carriers' pools under the run's thresholds and scale: called with a one-homolog state
   sim = pw_sim()
-  pl = data.table(pool = c(rep("cnloh", 20), rep("loss", 20)), cell = c(pw_cnloh(sim), pw_loss(sim)))
+  pl = data.table(pool = c(rep("cnloh", 10), rep("loss", 10)), cell = c(pw_cnloh(sim), pw_loss(sim)))
   cp = call_pools(sp, pl, ref, call_policy("normal", "female", "window"), st, r$regions, score = "s_rob",
                   scale = r$null_fit$pool_scale[kind == "type"][, kind := NULL][])
   expect_true(cp[cell == "loss" & region == "chr8", called & state == "loss"])
   expect_true(cp[cell == "cnloh" & region == "chr3", called & state == "cnloh"])
+  pw_free(FALSE)
 })
 
 test_that("block-phased runs keep the oriented pooled term, also with the windowed term forced on", {
@@ -128,4 +136,5 @@ test_that("block-phased runs keep the oriented pooled term, also with the window
     pc = r$calls[level == "pool" & !startsWith(cell, "knn|")]
     expect_identical(pw_key(pc), pw_key(pw_recall(r, window = FALSE)))
   }
+  pw_free(TRUE)
 })

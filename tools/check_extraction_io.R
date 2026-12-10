@@ -6,10 +6,11 @@
 #      the R tests use simulated data written by R, so only this check reads what the Python side writes.
 # Usage: Rscript tools/check_extraction_io.R <extraction dir>   (or the directory in LASCO_EXTRACT_DIR)
 #        The directory is the Python test suite's synthetic sample (python/tests/conftest.py, fixture `extracted`),
-#        written by tools/tiny_extraction.py with the same sample at 50 kb bins in <extraction dir>_50kb; the expected
-#        values below are documented there.
+#        written by tools/tiny_extraction.py with the same sample at 50 kb bins in <extraction dir>_50kb and `lasco
+#        combine` of the sample with a copy of itself (labels A and B, B normal) in <extraction dir>_combined; the
+#        expected values below are documented there.
 # Inputs: <dir>/bins_100kb.h5ad (found with bins_file()), fragments.tsv.gz (+ .tbi), cells_qc.tsv, summary.json;
-#         <dir>_50kb/bins_50kb.h5ad
+#         <dir>_50kb/bins_50kb.h5ad; <dir>_combined/ (bins, fragments, cells_qc.tsv, cell_meta.tsv, summary.json)
 # Outputs: none (stops at the first failed check; prints "extraction io ok" at the end)
 
 suppressPackageStartupMessages({
@@ -114,4 +115,35 @@ check(sum(sd50$counts) == sum(scn$counts) && identical(sd50$fragments, file.path
 b50 = which(sd50$bins$chrom == "chr1" & sd50$bins$start %in% c(0, 50000))
 check(identical(as.numeric(sd50$counts[b50, CELL_A]), c(8, 4)),
       "50 kb: cell A's 12 fragments of chr1:0-100000 split 8 + 4 at 50 kb")
+# ---- a combined directory (lasco combine): the sample and a copy of itself as libraries A and B -------------------
+dirc = paste0(sub("/+$", "", dir), "_combined")
+if (!dir.exists(dirc)) stop("no ", dirc, " (tools/tiny_extraction.py writes it next to the extraction directory)")
+lab = function(x, l) paste0(x, "-", l)
+cc = c(lab(cells, "A"), lab(cells, "B"))
+fvc = withCallingHandlers(ns$check_extraction(dirc), warning = function(w) stop("check_extraction warned: ", conditionMessage(w)))
+check(identical(fvc, fv), "combined: check_extraction, the format_version of the libraries")
+sdc = ns$read_sample_depth(dirc)
+check(identical(sdc$cells$cell, cc) && identical(colnames(sdc$counts), cc), "combined: cells <barcode>-<label>, A then B")
+check(identical(unname(as.matrix(sdc$counts[, lab(cells, "B")])), unname(as.matrix(scn$counts))) &&
+      sum(sdc$counts) == 2 * sum(scn$counts), "combined: each library's counts unchanged (bins not summed)")
+check(identical(sdc$bins$bin_id, scn$bins$bin_id), "combined: the libraries' bins")
+qcc = read_cells_qc(file.path(dirc, "cells_qc.tsv"))
+check("library" %in% names(qcc) && identical(qcc[match(cc, cell), library], rep(c("A", "B"), each = 2)),
+      "combined: cells_qc.tsv library column")
+check(identical(qcc[cell == lab(CELL_A, "B"), n_pass], qc[cell == CELL_A, n_pass]), "combined: per-cell QC unchanged")
+cmc = fread(file.path(dirc, "cell_meta.tsv"))
+check(identical(names(cmc), c("cell", "library", "flat")) && identical(cmc[match(cc, cell), flat], rep(c(FALSE, TRUE), each = 2)),
+      "combined: cell_meta.tsv flat TRUE for the normal library B")
+mc = make_cell_meta(cells_qc = dirc)
+check(setequal(mc$cell, cc), "combined: make_cell_meta on the directory")
+ffc = file.path(dirc, "fragments.tsv.gz")
+frc = read_fragments(ffc)
+check(sum(frc$cell == lab(CELL_A, "B")) == 20 && nrow(frc) == 2 * nrow(fr), "combined: read_fragments, each library's fragments")
+vc = read_votes(ffc, cc, atoms, chroms = "chr2", tabix = NULL)
+check_votes(vc)
+wantc = data.table(cell = match(c(lab(CELL_A, "A"), lab(CELL_B, "A"), lab(CELL_A, "B"), lab(CELL_B, "B")), cc),
+                   nA = c(1L, 0L, 1L, 0L), nB = c(0L, 1L, 0L, 1L))
+check(identical(vc[order(cell), .(cell, nA, nB)], wantc[order(cell)]), "combined: read_votes, each library's votes")
+if (nzchar(tbx)) check(identical(read_votes(ffc, cc, atoms, chroms = "chr2", tabix = tbx), vc),
+                       "combined: read_votes (tabix command line) equals the R fallback")
 cat("extraction io ok\n")

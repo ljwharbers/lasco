@@ -1,4 +1,4 @@
-# lasco (development version)
+# lasco 0.2.1
 
 * **Several libraries of one sample: `lasco combine`** (new extractor command; the caller is unchanged). A sample
   sequenced as several libraries (replicates, or a tumour and its matched normal called together in tumour mode) is

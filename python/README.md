@@ -153,18 +153,22 @@ lasco combine extract/rep1 extract/rep2 extract/normal --labels R1,R2,N --normal
 ```
 
 - Inputs: finished extraction directories (with `summary.json`), one per library, extracted with the same options,
-  reference files and phased VCF. Refused before anything is written: different bins, bins file names, layers,
-  `--assign` / `--min-mapq` / `--min-bq` / `--phased` / `--vote-ps`, or SNP tables (records, phases, phase sets),
-  an input that is itself combined, or an `--out` that holds an extraction.
+  reference files and phased VCF. Refused: different bins, bins file names, layers, `--assign` / `--min-mapq` /
+  `--min-bq` / `--phased` / `--vote-ps`, or SNP tables (records, phases, phase sets), an input that is itself
+  combined, an `--out` that holds an extraction, or cDNA layers that do not fit (SNP table or cells not those of the
+  DNA; different `--binsize` / `--min-mapq` / `--min-bq` / `--phased`). The outputs are written to a staging
+  directory inside `--out` and moved into place at the end, so a refused or failed combine leaves `--out` as it was;
+  outputs of an earlier unfinished combine there are replaced or removed.
 - Cells become `<barcode>-<label>` (labels in the order of the inputs, default `L1`, `L2`, ...; letters, digits, `_`
-  or `.`; not `1`, which the R caller would strip as a 10x `-1` suffix). The bins, `alleles_dna.h5ad` and the
+  or `.`; not `1`, which the R caller would strip as a 10x `-1` suffix, nor `NA`). The bins, `alleles_dna.h5ad` and the
   per-cell QC are stacked (the bins are those of the inputs, not summed; the per-SNP counters `n_other` and
   `n_lowbq` are summed); the fragment tables are merged by start per chromosome, streamed, `--jobs` chromosomes in
   parallel; `cells_qc.tsv` gets a `library` column. `peak_bp` is written as 0 when the inputs' `--peaks` differ.
 - `cell_meta.tsv`: `cell`, `library`, and with `--normal` a `flat` column (TRUE for those libraries' cells) for the
   caller's `--cell-meta`.
 - cDNA layers: combined when every input holds one (`--no-cdna` skips them); layers in other directories:
-  `lasco combine-cdna <cdna dir> ... --out <combined dir>`, one per library in the order of the combined directory.
+  `lasco combine-cdna <cdna dir> ... --out <combined dir>`, one per library in the order of the combined directory
+  (checked through the cells only: a warning when two libraries have the same barcodes).
 - `summary.json` (written last) lists the inputs, their labels, cell counts and own summaries.
 
 ## Options by command

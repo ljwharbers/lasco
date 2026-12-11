@@ -4,22 +4,24 @@
   sequenced as several libraries (replicates, or a tumour and its matched normal called together in tumour mode) is
   extracted one library at a time; `lasco combine <dir> <dir> ... --labels R1,R2,N --out <dir>` joins the extraction
   directories into one that `call_scn()` reads like any other. Cells are renamed `<barcode>-<label>` (default labels
-  `L1`, `L2`, ...; `1` is refused because the caller drops a trailing `-1`); the bins, `alleles_dna.h5ad` and the
+  `L1`, `L2`, ...; `1` is refused because the caller drops a trailing `-1`, and `NA`); the bins, `alleles_dna.h5ad` and the
   per-cell QC are stacked and the fragment tables merged by position (streamed, `--jobs` chromosomes in parallel);
   `cells_qc.tsv` gets a `library` column; `cell_meta.tsv` holds `cell`, `library` and, with `--normal <label>`, a
   `flat` column for `--cell-meta` (tumour mode fits its input null on those cells). Inputs that differ in their bins,
-  the options that change counts or votes, their layers or their SNP tables are refused before anything is written;
-  different VCFs are not reconciled. The cDNA layers are combined too when every input holds one; `lasco
+  the options that change counts or votes, their layers or their SNP tables are refused, and so are cDNA layers that
+  do not fit the DNA; different VCFs are not reconciled. The outputs are staged inside `--out` and moved into place
+  at the end, so a refused or failed combine leaves `--out` as it was. The cDNA layers are combined too when every input holds one; `lasco
   combine-cdna` combines layers kept in other directories. The extraction format version is unchanged.
 * **Documentation: phasing.** The phasing section of `vignette("lasco-inputs")` now states what matters for a
   chromosome-scale phase, its switch error rate, with the routes measured on the COLO829BL cell line against a phased
-  assembly: WhatsHap, SHAPEIT4 with the read phase sets and WhatsHap again 0.121 %; longphase blocks joined by a
-  SHAPEIT4 population phase by another tool 0.130 %; longphase blocks oriented with `hybrid-phase` against the
+  assembly: WhatsHap, SHAPEIT4 with the read phase sets and WhatsHap again 0.121 %; an earlier longphase + SHAPEIT4
+  phasing compared as it was (how its blocks were joined is not recorded) 0.130 %; longphase blocks oriented with `hybrid-phase` against the
   SHAPEIT4 output of the first route 0.241 %, against Beagle 5 (the route documented so far) 0.399 %. In normal mode on the same cells the 0.121 % input recovered 205 of 210 one-homolog cell
-  regions and the 0.399 % input 28; tumour mode is protected by the `phase_span` cap. For normal-mode work the
+  regions and the 0.399 % input 28; in tumour mode, with the `phase_span` cap, the two inputs assigned similar numbers of tumour cells (4,647 and 4,580
+  of 5,004). For normal-mode work the
   documentation now recommends the WhatsHap / SHAPEIT4 / WhatsHap sequence, documents `hybrid-phase` against its
-  SHAPEIT4 output as the way to keep longphase blocks, and keeps the Beagle route as the simplest. Every route has a block-wise
-  Hamming distance above 40 %: "chromosome-scale" names the regime (one phase set per chromosome), not accuracy along
+  SHAPEIT4 output as the way to keep longphase blocks, and keeps the Beagle route as the simplest. Every route that joins the blocks
+  has a block-wise Hamming distance above 40 %: "chromosome-scale" names the regime (one phase set per chromosome), not accuracy along
   the chromosome, and the documentation no longer implies otherwise.
 * Documentation of inputs a first-time user could not find: the reference panel, genetic maps and a recipe for the
   `select-hets --loci` file; the contig names of the PLINK maps (`1`) against the VCF (`chr1`); chrX in male samples

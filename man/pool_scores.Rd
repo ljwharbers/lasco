@@ -50,4 +50,7 @@ Region scale (\code{scale}, a \code{\link[=pool_scale]{pool_scale()}} table of n
 construction): the best state is chosen on the LLRs, then \code{s_comb} and
 \code{s_loo} are standardised per region, \code{(s - med) / mad} of the region's null
 pools; \code{s_comb_llr} keeps the raw best LLR.
+
+The allelic columns are summed as given. On chromosome-scale phase sets \code{\link[=caller_normal]{caller_normal()}} first replaces those of
+the loss and CN-LOH rows by the cells' windowed allele term (\code{\link[=pool_window_rows]{pool_window_rows()}}).
 }

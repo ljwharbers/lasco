@@ -34,7 +34,10 @@ lasco run --bam sample.bam --barcodes barcodes.tsv.gz --fasta GRCh38.fa \
 heterozygous SNVs of a phased VCF (Clair3 + longphase) for `--snps` (optionally only sites of a population `--loci`
 file, whose contig names may differ by the `chr` prefix; selecting no site is an error, selecting no autosomal site a loud warning). `lasco hybrid-phase` orients those
 read-backed phase blocks with a population-phased VCF of the same sample and writes one phase set per chromosome
-(recommended for the normal-tissue mode of the caller; see below). `lasco index-check` checks the BAM index
+(one way to give the normal-tissue mode of the caller the one phase set per chromosome it needs: see below and the
+phasing section of the LASCO documentation; what matters is the switch error rate, and no route is correct along a
+whole chromosome). `lasco combine` joins the extraction directories of several libraries of one sample into one
+(see below). `lasco index-check` checks the BAM index
 (exit status 1 when it is missing or older than the BAM) and can write a fresh one to a separate path (`--reindex`,
 then `--index` in `extract` / `run`). `extract` and `run` make the same check before they read the BAM and stop on a
 missing or older index (`.bai` or `.csi`); `--allow-stale-index` accepts an older index that is known to match, with a
@@ -93,7 +96,7 @@ lasco merge-cdna --out results/sample/cdna
   chrM) adds nothing to the table and need not be run; chrM holds a large share of a cDNA library's reads. SNPs
   inside an intron gap (CIGAR `N`) of a spliced read are not observed.
 - One cDNA BAM and one cell list per run: a sample of several libraries needs one cDNA layer per library, combined
-  the way its DNA extraction was (there is no command for that here).
+  with its DNA extraction by `lasco combine` (or `lasco combine-cdna`, see below).
 - `--umi-tag` is required (no default: pipelines differ; e.g. `UB` = corrected UMI, `UR` = raw UMI). A chromosome on
   which no passing read with a cell barcode carries the tag stops with an error naming it.
 - A chromosome on which at least 1,000 passing reads carry both tags but none has the barcode of a listed cell stops
@@ -129,15 +132,44 @@ lasco hybrid-phase --blocks hets.vcf.gz --population popphased_{chrom}.vcf.gz --
 ```
 
 - `--blocks`: the read-backed phased VCF (GT `|` + PS, e.g. longphase or the `select-hets` output).
-- `--population`: the same sample's genotypes phased with a reference panel (e.g. Beagle 5 or SHAPEIT), one VCF or a
-  pattern with `{chrom}` for one file per chromosome. Contig names may differ by the `chr` prefix; plain, gzip or bgzip,
-  with or without an index.
+- `--population`: the same sample's genotypes phased with a reference panel, one VCF / BCF or a pattern with
+  `{chrom}` for one file per chromosome. Contig names may differ by the `chr` prefix; plain, gzip, bgzip or BCF, with
+  or without an index. A SHAPEIT4 output is read as it is. Measured on one cell line, the
+  blocks oriented against a SHAPEIT4 phase made with WhatsHap read phase sets (`--use-PS`) had fewer switch errors
+  than against Beagle 5, and more than the WhatsHap / SHAPEIT4 / WhatsHap sequence without `hybrid-phase` (see the
+  phasing section of the LASCO documentation).
 - A site votes when it is a heterozygous biallelic SNV with the same REF / ALT in both files; population markers with
   the INFO flag `--imputed-flag` (default `IMP`) never vote. Each block takes the majority orientation and joins the
   chromosome's phase set; blocks with a tie or fewer than `--min-votes` votes keep their own PS. `--fill-unphased`
   gives hets outside the blocks the population phase. INFO `PHASE_SRC` / `POP_VOTE` record the source and the vote of
   each site; the TSV reports give per block and per chromosome the votes, blocks oriented / flipped, the
-  switch-disagreement rate and the minority fraction.
+  switch-disagreement rate and the minority fraction; `merged_ps` of the per-chromosome report is the phase-set label
+  (a position) given to the oriented blocks, not a count.
+
+`lasco combine` (several libraries of one sample):
+
+```bash
+lasco combine extract/rep1 extract/rep2 extract/normal --labels R1,R2,N --normal N --out extract/joint --jobs 8
+```
+
+- Inputs: finished extraction directories (with `summary.json`), one per library, extracted with the same options,
+  reference files and phased VCF. Refused: different bins, bins file names, layers, `--assign` / `--min-mapq` /
+  `--min-bq` / `--phased` / `--vote-ps`, or SNP tables (records, phases, phase sets), an input that is itself
+  combined, an `--out` that holds an extraction, or cDNA layers that do not fit (SNP table or cells not those of the
+  DNA; different `--binsize` / `--min-mapq` / `--min-bq` / `--phased`). The outputs are written to a staging
+  directory inside `--out` and moved into place at the end, so a refused or failed combine leaves `--out` as it was;
+  outputs of an earlier unfinished combine there are replaced or removed.
+- Cells become `<barcode>-<label>` (labels in the order of the inputs, default `L1`, `L2`, ...; letters, digits, `_`
+  or `.`; not `1`, which the R caller would strip as a 10x `-1` suffix, nor `NA`). The bins, `alleles_dna.h5ad` and the
+  per-cell QC are stacked (the bins are those of the inputs, not summed; the per-SNP counters `n_other` and
+  `n_lowbq` are summed); the fragment tables are merged by start per chromosome, streamed, `--jobs` chromosomes in
+  parallel; `cells_qc.tsv` gets a `library` column. `peak_bp` is written as 0 when the inputs' `--peaks` differ.
+- `cell_meta.tsv`: `cell`, `library`, and with `--normal` a `flat` column (TRUE for those libraries' cells) for the
+  caller's `--cell-meta`.
+- cDNA layers: combined when every input holds one (`--no-cdna` skips them); layers in other directories:
+  `lasco combine-cdna <cdna dir> ... --out <combined dir>`, one per library in the order of the combined directory
+  (checked through the cells only: a warning when two libraries have the same barcodes).
+- `summary.json` (written last) lists the inputs, their labels, cell counts and own summaries.
 
 ## Options by command
 
@@ -151,7 +183,7 @@ lasco hybrid-phase --blocks hets.vcf.gz --population popphased_{chrom}.vcf.gz --
 | `--bam` | - | DNA BAM (coordinate sorted, indexed, cell barcode in `CB`) |
 | `--index` | next to the BAM | `.bai` / `.csi` to use instead (e.g. one written by `index-check --reindex`) |
 | `--allow-stale-index` | off | use an index that is older than the BAM (by modification time) with a warning instead of stopping: for an index known to match its BAM, e.g. files copied with new modification times |
-| `--barcodes` | - | cell whitelist, one barcode per line |
+| `--barcodes` | - | cell whitelist, one barcode per line (or the first column of a tab-separated table) |
 | `--barcode-map` | - | TSV `atac_barcode`, `rna_barcode`: translate a whitelist in RNA-barcode space |
 | `--out` | - | sample output directory (`partials/<chrom>/` is created in it) |
 | `--binsize` | 100000 | bin size (bp) |
@@ -167,7 +199,7 @@ lasco hybrid-phase --blocks hets.vcf.gz --population popphased_{chrom}.vcf.gz --
 | `--layers` | `depth,alleles,fragments` | layers to write |
 | `--fasta` | - | reference FASTA; required (GC per bin) unless `--no-gc` |
 | `--blacklist` | bundled ENCODE hg38 v2 | blacklist BED (mask BED files may be tab- or space-separated and use `chr1`- or `1`-style contig names) |
-| `--trf` | - | tandem-repeat BED |
+| `--trf` | - | tandem-repeat BED; without it `frac_trf` is 0 and the caller's tandem-repeat bin filter removes nothing |
 | `--centromeres` | bundled hg38 table | centromere table |
 | `--chrom-sizes` | bundled hg38 sizes | chromosome sizes |
 | `--no-gc` | off | no FASTA, no GC per bin (the R caller cannot call this output) |
@@ -185,7 +217,7 @@ lasco hybrid-phase --blocks hets.vcf.gz --population popphased_{chrom}.vcf.gz --
 
 | option | default | meaning |
 |---|---|---|
-| `--chroms` | the yaml sample's `chroms`, else chr1-22, X, Y, M in the BAM | comma list of chromosomes |
+| `--chroms` | the yaml sample's `chroms`, else chr1-22, X, Y, M in the BAM | comma list of chromosomes (chrM gives the per-cell `frac_chrM`, which the caller's cell QC uses: at most 20 %) |
 | `--jobs` | 4 | chromosomes extracted in parallel (memory: a few GB each) |
 | `--tag` | from `--binsize` (`100kb`, `50kb`, `1Mb`, else `<n>bp`) | name of `bins_<tag>.h5ad` |
 
@@ -246,6 +278,17 @@ A merge writes the outputs of the layers its partials have and removes those of 
 | `--binsize` | 100000 | bin of the vote unit (phase set x bin) |
 | `--min-mapq`, `--min-bq` | 30, 10 | as `extract` |
 | `--out` | - | output directory (`partials_cdna/<chrom>/`; `merge-cdna --out` the same directory, `--chroms` a comma list in the order of the DNA layer, default every partial, all finished) |
+
+`combine` and `combine-cdna`:
+
+| option | default | meaning |
+|---|---|---|
+| `DIR ...` | required | `combine`: extraction directories, one per library (two or more); `combine-cdna`: cDNA layer directories (the `--out` of `merge-cdna`), one per library of the combined directory, in its order |
+| `--out` | required | `combine`: output directory (new, or without `summary.json` and `partials/`); `combine-cdna`: the directory written by `combine` |
+| `--labels` | `L1,L2,...` (`combine-cdna`: those of the combined directory) | comma list, one label per input: cell ids `<barcode>-<label>` |
+| `--normal` | - | `combine`: comma list of labels whose cells are `flat` (copy-number normal) in `cell_meta.tsv` |
+| `--jobs` | 4 | `combine`: chromosomes of the fragment tables merged in parallel |
+| `--no-cdna` | off | `combine`: do not combine the inputs' cDNA layers |
 
 `index-check`:
 

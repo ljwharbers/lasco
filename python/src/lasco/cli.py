@@ -1,7 +1,9 @@
-"""lasco command line: run | extract | merge | select-hets | hybrid-phase | index-check | alleles-cdna | merge-cdna.
+"""lasco command line: run | extract | merge | select-hets | hybrid-phase | index-check | alleles-cdna | merge-cdna |
+combine | combine-cdna.
 
 `lasco run` extracts one sample (all chromosomes, then merge) into the directory the lasco R package reads; `extract` (one
-chromosome) + `merge` do the same as separate steps, e.g. one cluster job per chromosome."""
+chromosome) + `merge` do the same as separate steps, e.g. one cluster job per chromosome. `combine` joins the extraction
+directories of several libraries of one sample into one (`combine-cdna`: their cDNA layers kept elsewhere)."""
 from __future__ import annotations
 
 import argparse
@@ -629,6 +631,26 @@ def cmd_merge_cdna(a):
     return 0
 
 
+# ----------------------------------------------------------------------------------------------- combine
+def _label_list(s: str | None) -> list[str] | None:
+    return [x for x in s.split(",") if x] if s else None
+
+
+def cmd_combine(a):
+    from .combine import combine_extractions
+    s = combine_extractions(a.out, a.inputs, labels=_label_list(a.labels), normal=_label_list(a.normal),
+                            jobs=max(1, a.jobs), cdna=not a.no_cdna, log=_log)
+    _log(json.dumps({k: v for k, v in s.items() if k not in ("params", "libraries")}, default=str))
+    return 0
+
+
+def cmd_combine_cdna(a):
+    from .combine import combine_cdna
+    s = combine_cdna(a.out, a.inputs, labels=_label_list(a.labels), log=_log)
+    _log(json.dumps(s, default=str))
+    return 0
+
+
 # ----------------------------------------------------------------------------------------------- parser
 def build_parser():
     p = argparse.ArgumentParser(prog="lasco", description=__doc__)
@@ -673,8 +695,9 @@ def build_parser():
                                             "per contig (normal-tissue mode; see lasco.hybrid)")
     s.add_argument("--blocks", required=True, help="read-backed phased VCF (GT | + PS), e.g. longphase or the select-hets "
                                                    "output")
-    s.add_argument("--population", required=True, help="population-phased VCF of the same sample (e.g. Beagle 5, "
-                                                       "SHAPEIT), or a pattern with {chrom} for one file per contig")
+    s.add_argument("--population", required=True, help="population-phased VCF / BCF of the same sample (e.g. "
+                                                       "SHAPEIT4 run with read-backed phase sets, --use-PS, or "
+                                                       "Beagle 5), or a pattern with {chrom} for one file per contig")
     s.add_argument("--out", required=True, help="output .vcf.gz (a .tbi is written next to it)")
     s.add_argument("--contigs", help="comma list of contigs to orient (default all; others are written unchanged)")
     s.add_argument("--sample", help="sample of --blocks (default: the only one)")
@@ -732,6 +755,32 @@ def build_parser():
                                     "the others alphabetically, a `chr` prefix optional; a partial without DONE is an "
                                     "error)")
     s.set_defaults(func=cmd_merge_cdna)
+
+    s = sub.add_parser("combine", help="join the extraction directories of several libraries of one sample (same bins, "
+                                       "options and phased VCF) into one, cell ids <barcode>-<label> (see lasco.combine)")
+    s.add_argument("inputs", nargs="+", metavar="DIR", help="extraction directories (finished `run` / `merge`), one per "
+                                                             "library")
+    s.add_argument("--out", required=True, help="output directory (new, or without summary.json and partials/)")
+    s.add_argument("--labels", help="comma list, one label per input in their order (letters, digits, _ or .; not 1 or NA); "
+                                    "cell ids become <barcode>-<label> and cells_qc.tsv / cell_meta.tsv get a `library` "
+                                    "column (default L1,L2,...)")
+    s.add_argument("--normal", help="comma list of labels whose cells are copy-number normal (e.g. a matched normal "
+                                    "library): `flat` TRUE in cell_meta.tsv (call_scn.R --cell-meta; tumour mode fits its "
+                                    "input null on them)")
+    s.add_argument("--jobs", type=int, default=4, help="chromosomes of the fragment tables merged in parallel (default 4; "
+                                                       "the tables are streamed, little memory per job)")
+    s.add_argument("--no-cdna", action="store_true", help="do not combine the cDNA layers of the inputs (by default "
+                                                          "combined when every input holds one)")
+    s.set_defaults(func=cmd_combine)
+
+    s = sub.add_parser("combine-cdna", help="combine per-library cDNA layers (merge-cdna outputs) into a directory written "
+                                            "by `combine`")
+    s.add_argument("inputs", nargs="+", metavar="DIR", help="cDNA layer directories (the --out of merge-cdna), one per "
+                                                             "library, in the order of the combined directory's libraries")
+    s.add_argument("--out", required=True, help="the directory written by `lasco combine`")
+    s.add_argument("--labels", help="comma list of the libraries' labels, in the order of the inputs (default: the labels "
+                                    "of the combined directory, in its order)")
+    s.set_defaults(func=cmd_combine_cdna)
     return p
 
 

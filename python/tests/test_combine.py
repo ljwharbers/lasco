@@ -2,8 +2,10 @@
 conftest.extracted, used as two libraries)."""
 from __future__ import annotations
 
+import gzip
 import json
 import shutil
+from pathlib import Path
 
 import anndata as ad
 import numpy as np
@@ -268,3 +270,137 @@ def test_cdna_refuses_other_snp_table(cdna_libs, request, genome, tmp_path):
     with pytest.raises(SystemExit, match="one per library"):
         main(["combine-cdna", str(a), "--out", str(out)])
     assert not (out / "alleles_cdna.h5ad").exists()
+
+
+# ----------------------------------------------------------------------------------------------- review follow-up
+def test_refuses_label_na(two_libs, tmp_path):
+    a, b = two_libs
+    with pytest.raises(SystemExit, match="label 'NA'"):
+        main(["combine", str(a), str(b), "--out", str(tmp_path / "j"), "--labels", "A,NA"])
+    assert not (tmp_path / "j").exists()
+
+
+def _drop_contig(d, contig):
+    """Rewrite d/fragments.tsv.gz (+ .tbi) without the records of `contig`."""
+    f = d / FR
+    lines = [x for x in gzip.open(f, "rt") if not x.startswith(f"{contig}\t")]
+    f.unlink(); Path(f"{f}.tbi").unlink()
+    plain = d / "fragments.tsv"
+    plain.write_text("".join(lines))
+    pysam.tabix_index(str(plain), seq_col=0, start_col=1, end_col=2, zerobased=True, meta_char="#")
+
+
+def test_contig_in_some_inputs_only(two_libs, extracted, tmp_path):
+    """A chromosome missing from one input's fragment table: merged from the inputs that have it, still indexed."""
+    a, b = two_libs
+    c = tmp_path / "c"
+    shutil.copytree(b, c)
+    _drop_contig(c, "chr2")
+    with pysam.TabixFile(str(c / FR)) as t:
+        assert "chr2" not in t.contigs
+    out = tmp_path / "j"
+    assert main(["combine", str(a), str(c), "--out", str(out), "--labels", "A,B", "--jobs", "2"]) == 0
+    f0, f = frags(extracted), frags(out)
+    for ch, n in f0.chrom.value_counts().items():
+        assert (f.chrom == ch).sum() == (n if ch == "chr2" else 2 * n), ch
+    assert f.loc[f.chrom == "chr2", "cell"].str.endswith("-A").all()
+    with pysam.TabixFile(str(out / FR)) as t:
+        assert len(list(t.fetch("chr2"))) == (f0.chrom == "chr2").sum()
+        assert len(list(t.fetch("chr1"))) == 2 * (f0.chrom == "chr1").sum()
+
+
+def test_peak_bp_differs_written_as_zero(two_libs, tmp_path, capsys):
+    a, b = two_libs
+    c = tmp_path / "c"
+    shutil.copytree(b, c)
+    x = ad.read_h5ad(c / "bins_100kb.h5ad")
+    assert "peak_bp" in x.var
+    x.var["peak_bp"] = np.arange(x.n_vars, dtype=x.var["peak_bp"].dtype) + 1
+    x.write_h5ad(c / "bins_100kb.h5ad", compression="gzip")
+    out = tmp_path / "j"
+    assert main(["combine", str(a), str(c), "--out", str(out), "--jobs", "1"]) == 0
+    assert "different peak_bp" in capsys.readouterr().err
+    v = ad.read_h5ad(out / "bins_100kb.h5ad", backed="r").var
+    assert (v["peak_bp"] == 0).all()
+    assert "different --peaks" in json.loads((out / "summary.json").read_text())["peak_bp"]
+
+
+def test_missing_chromosomes_kept_in_summary(two_libs, tmp_path):
+    a, b = two_libs
+    libs = []
+    for x in (a, b):
+        y = tmp_path / x.name
+        shutil.copytree(x, y)
+        s = json.loads((y / "summary.json").read_text()); s["missing"] = ["chrY"]
+        (y / "summary.json").write_text(json.dumps(s))
+        libs.append(str(y))
+    assert main(["combine", *libs, "--out", str(tmp_path / "j"), "--jobs", "1"]) == 0
+    assert json.loads((tmp_path / "j" / "summary.json").read_text())["missing"] == ["chrY"]
+
+
+def test_stale_outputs_replaced_and_failure_leaves_out_unchanged(two_libs, tmp_path):
+    a, b = two_libs
+    out = tmp_path / "j"
+    out.mkdir()
+    # outputs of an earlier unfinished combine (no summary.json): another bins file, a cDNA layer
+    shutil.copy(a / "bins_100kb.h5ad", out / "bins_50kb.h5ad")
+    (out / "summary_cdna.json").write_text("{}")
+    (out / "notes.txt").write_text("mine")
+    # a refusal while the outputs are written (an h5ad layer missing in one input, found when the bins are stacked,
+    # after the fragment merge started): nothing in out changes and no staging directory is left
+    c = tmp_path / "c"
+    shutil.copytree(b, c)
+    x = ad.read_h5ad(c / "bins_100kb.h5ad")
+    k = sorted(k for k in x.layers.keys() if k is not None)[0]
+    del x.layers[k]
+    x.write_h5ad(c / "bins_100kb.h5ad", compression="gzip")
+    before = sorted(p.name for p in out.iterdir())
+    with pytest.raises(SystemExit, match="layers of bins_100kb.h5ad differ"):
+        main(["combine", str(a), str(c), "--out", str(out), "--jobs", "2"])
+    assert sorted(p.name for p in out.iterdir()) == before
+    with pytest.raises(SystemExit, match="layers of bins_100kb.h5ad differ"):
+        main(["combine", str(a), str(c), "--out", str(tmp_path / "new"), "--jobs", "1"])
+    assert not (tmp_path / "new").exists()
+    # a successful combine into the same directory removes what it does not write, keeps other files
+    assert main(["combine", str(a), str(b), "--out", str(out), "--no-cdna", "--jobs", "1"]) == 0
+    names = {p.name for p in out.iterdir()}
+    assert "bins_50kb.h5ad" not in names and "summary_cdna.json" not in names and ".tmp.combine" not in names
+    assert {"bins_100kb.h5ad", "cells_qc.tsv", "cell_meta.tsv", "alleles_dna.h5ad", FR, f"{FR}.tbi", "summary.json",
+            "notes.txt"} <= names
+
+
+def test_cdna_refused_in_combine_before_writing(cdna_libs, request, genome, tmp_path):
+    """A cDNA layer with another SNP table inside an input directory: combine refuses before writing anything."""
+    a, b = cdna_libs
+    x = tmp_path / "x"
+    _cdna_layer(request, genome, request.getfixturevalue("cdna_vcf"), x)
+    c = tmp_path / "c"
+    shutil.copytree(b, c)
+    for f in ("alleles_cdna.h5ad", "cdna_votes.tsv.gz", "summary_cdna.json"):
+        shutil.copy(x / f, c / f)
+    out = tmp_path / "j"
+    with pytest.raises(SystemExit, match="SNP table"):
+        main(["combine", str(a), str(c), "--out", str(out), "--jobs", "1"])
+    assert not out.exists()
+
+
+def test_combine_cdna_refuses_other_options_and_repeats(cdna_libs, tmp_path, capsys):
+    a, b = cdna_libs
+    out = tmp_path / "j"
+    assert main(["combine", str(a), str(b), "--out", str(out), "--no-cdna", "--jobs", "1"]) == 0
+    c = tmp_path / "c"
+    shutil.copytree(b, c)
+    x = ad.read_h5ad(c / "alleles_cdna.h5ad")
+    x.uns["params"]["min_bq"] = int(x.uns["params"]["min_bq"]) + 10
+    x.write_h5ad(c / "alleles_cdna.h5ad", compression="gzip")
+    with pytest.raises(SystemExit, match="different min_bq"):
+        main(["combine-cdna", str(a), str(c), "--out", str(out)])
+    with pytest.raises(SystemExit, match="twice"):
+        main(["combine-cdna", str(a), str(a), "--out", str(out)])
+    with pytest.raises(SystemExit, match="is the combined directory"):
+        main(["combine-cdna", str(a), str(out), "--out", str(out)])
+    assert not (out / "alleles_cdna.h5ad").exists()
+    # the two libraries have the same barcodes: combined, with a warning that the order is not checked
+    capsys.readouterr()
+    assert main(["combine-cdna", str(a), str(b), "--out", str(out)]) == 0
+    assert "same barcodes" in capsys.readouterr().err

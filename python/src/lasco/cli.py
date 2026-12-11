@@ -761,7 +761,7 @@ def build_parser():
     s.add_argument("inputs", nargs="+", metavar="DIR", help="extraction directories (finished `run` / `merge`), one per "
                                                              "library")
     s.add_argument("--out", required=True, help="output directory (new, or without summary.json and partials/)")
-    s.add_argument("--labels", help="comma list, one label per input in their order (letters, digits, _ or .; not 1); "
+    s.add_argument("--labels", help="comma list, one label per input in their order (letters, digits, _ or .; not 1 or NA); "
                                     "cell ids become <barcode>-<label> and cells_qc.tsv / cell_meta.tsv get a `library` "
                                     "column (default L1,L2,...)")
     s.add_argument("--normal", help="comma list of labels whose cells are copy-number normal (e.g. a matched normal "

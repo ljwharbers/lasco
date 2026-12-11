@@ -10,7 +10,8 @@
 #        combine` of the sample with a copy of itself (labels A and B, B normal) in <extraction dir>_combined; the
 #        expected values below are documented there.
 # Inputs: <dir>/bins_100kb.h5ad (found with bins_file()), fragments.tsv.gz (+ .tbi), cells_qc.tsv, summary.json;
-#         <dir>_50kb/bins_50kb.h5ad; <dir>_combined/ (bins, fragments, cells_qc.tsv, cell_meta.tsv, summary.json)
+#         <dir>_50kb/bins_50kb.h5ad; <dir>_combined/ (bins, fragments, cells_qc.tsv, cell_meta.tsv, summary.json,
+#         alleles_dna.h5ad)
 # Outputs: none (stops at the first failed check; prints "extraction io ok" at the end)
 
 suppressPackageStartupMessages({
@@ -146,4 +147,12 @@ wantc = data.table(cell = match(c(lab(CELL_A, "A"), lab(CELL_B, "A"), lab(CELL_A
 check(identical(vc[order(cell), .(cell, nA, nB)], wantc[order(cell)]), "combined: read_votes, each library's votes")
 if (nzchar(tbx)) check(identical(read_votes(ffc, cc, atoms, chroms = "chr2", tabix = tbx), vc),
                        "combined: read_votes (tabix command line) equals the R fallback")
+# the combined allele layer as cdna_support() reads it (allele_h5_meta(): obs cells, var SNP table)
+ad1 = ns$allele_h5_meta(file.path(dir, "alleles_dna.h5ad"))
+adc = ns$allele_h5_meta(file.path(dirc, "alleles_dna.h5ad"))
+snp_key = c("chrom", "pos", "ref", "alt", "hap_of_alt", "ps")
+check(identical(adc$cells, c(lab(ad1$cells, "A"), lab(ad1$cells, "B"))) && nrow(adc$var) == nrow(ad1$var) &&
+      all(vapply(snp_key, function(k) identical(as.character(adc$var[[k]]), as.character(ad1$var[[k]])), TRUE)),
+      "combined: alleles_dna.h5ad cells <barcode>-<label> and the libraries' SNP table (allele_h5_meta)")
+check(identical(as.numeric(adc$var$n_other), 2 * as.numeric(ad1$var$n_other)), "combined: n_other summed over the libraries")
 cat("extraction io ok\n")

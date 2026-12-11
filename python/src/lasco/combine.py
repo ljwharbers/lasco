@@ -7,7 +7,8 @@ the finished extraction directories into one that the R caller reads like any ot
 
 - cells: the cells of every input, renamed `<barcode>-<label>` with one label per input (the same barcode can occur in
   two libraries of the 10x barcode space). Labels are given in the order of the inputs (default `L1`, `L2`, ...); a
-  label is letters, digits, `_` or `.`, and not `1` (the caller drops a trailing `-1` from barcodes it is given).
+  label is letters, digits, `_` or `.`, and not `1` (the caller drops a trailing `-1` from barcodes it is given) or
+  `NA` (read as a missing value in the `library` column).
 - `bins_<tag>.h5ad`: the cells of the inputs stacked in input order (X, layers, obsm and the per-cell QC in obs);
   `var` (the bins) is that of the inputs, which must be identical. `peak_bp` depends on the `--peaks` file of each
   extraction: when the inputs differ in it, it is written as 0 (the caller then uses no peak covariate), with a warning.
@@ -26,10 +27,17 @@ the finished extraction directories into one that the R caller reads like any ot
 - `summary.json` (written last): `format_version`, `n_cells`, the inputs (directory, label, number of cells and their
   own summary.json), the shared parameters, and what was combined.
 
-Refused (SystemExit, before any output is written): inputs without a finished merge (summary.json), of another
-format version, with a different bins file name or bins (bin size, chromosomes, reference annotation), different
-extraction options that change counts or votes (`assign`, `min_mapq`, `min_bq`, `phased`, `vote_ps`), different layers,
-or different SNP tables. Different VCFs are not reconciled: extract every library with the same phased VCF.
+Refused (SystemExit): inputs without a finished merge (summary.json), of another format version, with a different
+bins file name or bins (bin size, chromosomes, reference annotation), different extraction options that change counts
+or votes (`assign`, `min_mapq`, `min_bq`, `phased`, `vote_ps`), different layers, or different SNP tables; cDNA layers
+that do not fit (see `check_cdna_layers`). Different VCFs are not reconciled: extract every library with the same
+phased VCF.
+
+Outputs are written to a staging directory inside the output directory (STAGE) and moved into place only when every
+output has been written; outputs of an earlier unfinished combine that this one does not write (another bins file,
+the fragment table, the allele or cDNA layers) are removed then, and summary.json is written last. A refusal or a
+failure leaves the output directory as it was (the R package does not warn about a directory without summary.json
+unless it has `partials/`, which a combined directory never has).
 """
 from __future__ import annotations
 
@@ -55,6 +63,14 @@ REF_VAR = ("chrom", "start", "end", "gc", "frac_blacklist", "frac_trf", "is_cent
 SNP_KEY = ["chrom", "pos", "ref", "alt", "hap_of_alt", "ps"]
 SNP_SUMMED = ("n_other", "n_lowbq")
 CDNA_FILES = ("alleles_cdna.h5ad", "cdna_votes.tsv.gz", "summary_cdna.json")
+# cDNA layer params (uns/params of alleles_cdna.h5ad) that must be equal in every combined layer
+CDNA_SAME = ("binsize", "min_mapq", "min_bq", "phased")
+# staging directory of `combine` inside the output directory (never matched by the R reader's bins_*.h5ad pattern)
+STAGE = ".tmp.combine"
+# the outputs of `combine` in the order they are moved into place (data before its index; the cDNA vote table before
+# its h5ad, as merge-cdna writes them); the bins file (bins_<tag>.h5ad) goes first
+OUTPUTS = ("cells_qc.tsv", "cell_meta.tsv", "alleles_dna.h5ad", "fragments.tsv.gz", "fragments.tsv.gz.tbi",
+           "cdna_votes.tsv.gz", "alleles_cdna.h5ad", "summary_cdna.json")
 
 
 def _say(log):
@@ -62,7 +78,8 @@ def _say(log):
 
 
 def check_labels(labels: list[str] | None, n: int) -> list[str]:
-    """The labels of `n` inputs: `labels`, else L1..Ln. Each label is letters, digits, `_` or `.`, not `1`, unique."""
+    """The labels of `n` inputs: `labels`, else L1..Ln. Each label is letters, digits, `_` or `.`, not `1` or `NA`,
+    unique."""
     if labels is None:
         return [f"L{i + 1}" for i in range(n)]
     if len(labels) != n:
@@ -73,6 +90,9 @@ def check_labels(labels: list[str] | None, n: int) -> list[str]:
         if lab == "1":
             raise SystemExit("combine: label '1' is not allowed: cell ids would end in '-1', which the caller drops from "
                              "the barcodes it is given (cell metadata, null cells, multiplets)")
+        if lab == "NA":
+            raise SystemExit("combine: label 'NA' is not allowed: the `library` column of cells_qc.tsv / cell_meta.tsv "
+                             "would be read as a missing value")
     dup = sorted({x for x in labels if labels.count(x) > 1})
     if dup:
         raise SystemExit(f"combine: labels must be unique ({', '.join(dup)} repeated)")
@@ -384,12 +404,31 @@ def combine_alleles(paths: list[Path], labels: list[str], dest: Path, params: di
 
 
 # ----------------------------------------------------------------------------------------------- DNA
+def _publish(stage: Path, out: Path, bins_name: str, log) -> None:
+    """Move the staged outputs into `out` (OUTPUTS order, the bins file first) and remove the outputs of an earlier
+    unfinished combine in `out` that this one did not write (another bins file, fragments, allele / cDNA layers)."""
+    for old in sorted(out.glob("bins_*.h5ad")):
+        if old.name != bins_name:
+            old.unlink()
+            log(f"combine: removed {old.name} of {out}: an earlier bins file (now {bins_name})")
+    for name in OUTPUTS:
+        if not (stage / name).exists() and (out / name).exists():
+            (out / name).unlink()
+            log(f"combine: removed {name} of {out}: an output of an earlier combine that this one does not write")
+    if (stage / "fragments.tsv.gz").exists():   # never new data next to an old index
+        Path(out / "fragments.tsv.gz.tbi").unlink(missing_ok=True)
+    for name in (bins_name,) + OUTPUTS:
+        if (stage / name).exists():
+            (stage / name).replace(out / name)
+
+
 def combine_extractions(out, inputs: list, labels: list[str] | None = None, normal: list[str] | None = None,
                         jobs: int = 4, cdna: bool = True, log=None) -> dict:
     """Combine the extraction directories `inputs` (one per library) into `out` (see the module docstring). `labels`:
     one per input (default L1, L2, ...); `normal`: labels whose cells are `flat` in cell_meta.tsv; `jobs`: chromosomes
-    of the fragment tables merged in parallel; `cdna`: combine the cDNA layers when every input has one. Returns the
-    summary (also written to `<out>/summary.json`, last)."""
+    of the fragment tables merged in parallel; `cdna`: combine the cDNA layers when every input has one. Everything is
+    written to `<out>/.tmp.combine/` and moved into place at the end. Returns the summary (also written to
+    `<out>/summary.json`, last)."""
     t0 = time.time()
     log = _say(log)
     dirs = [Path(d) for d in inputs]
@@ -411,26 +450,48 @@ def combine_extractions(out, inputs: list, labels: list[str] | None = None, norm
             raise SystemExit(f"combine: input {d} is not a directory")
     chk = check_inputs(dirs, labels)
     n_cells = [len(c) for c in chk["cells"]]
+    # cDNA layers: checked here, before anything is written
+    has_c = [all((d / f).exists() for f in CDNA_FILES) for d in dirs]
+    do_cdna = cdna and all(has_c)
+    if do_cdna:
+        if not chk["alleles"]:
+            raise SystemExit("combine: the inputs have cDNA layers but no alleles_dna.h5ad: the cDNA layer must match the "
+                             "DNA's SNP table")
+        dna_cells = pd.Index(np.concatenate([_rename(c, lab).to_numpy() for c, lab in zip(chk["cells"], labels)]),
+                             dtype=object)
+        check_cdna_layers(dirs, labels, _h5_var_obs(dirs[0] / "alleles_dna.h5ad")[0], dna_cells, who="combine")
+    elif cdna and any(has_c):
+        log("combine: warning: a cDNA layer is in " + ", ".join(lab for lab, h in zip(labels, has_c) if h) + " only: not"
+            " combined (combine the layers of every library with `lasco combine-cdna`)")
     log(f"combine: {len(dirs)} inputs, " + ", ".join(f"{lab} {n} cells" for lab, n in zip(labels, n_cells))
         + f" -> {out}")
+    created = not out.exists()
     out.mkdir(parents=True, exist_ok=True)
+    stage = out / STAGE
+    shutil.rmtree(stage, ignore_errors=True)
+    stage.mkdir()
     params = _common_params(chk["params"])
     params["format_version"] = FORMAT_VERSION
     combined = {"labels": labels, "inputs": [str(d) for d in dirs], "n_cells": n_cells,
                 "normal": ",".join(normal) if normal else "none"}
-    summary = {"format_version": FORMAT_VERSION, "chroms": chk["summaries"][0].get("chroms"), "missing": [],
+    missing = []   # chromosomes the inputs were merged without (--allow-missing); equal bins, so the same in every input
+    for s in chk["summaries"]:
+        missing += [c for c in (s.get("missing") or []) if c not in missing]
+    summary = {"format_version": FORMAT_VERSION, "chroms": chk["summaries"][0].get("chroms"), "missing": missing,
                "n_cells": int(sum(n_cells)), "params": params,
                "libraries": [{"label": lab, "dir": str(d), "n_cells": n, "normal": lab in normal, "summary": s}
                              for lab, d, n, s in zip(labels, dirs, n_cells, chk["summaries"])]}
-    # --- fragment tables (the long part): worker processes, started before the h5ad files are read here ---
+    bins_name = chk["bins"][0].name
     fut = ex = None
-    if chk["fragments"]:
-        from concurrent.futures import ThreadPoolExecutor
-        ex = ThreadPoolExecutor(max_workers=1)
-        fut = ex.submit(combine_fragments, [d / "fragments.tsv.gz" for d in dirs], labels, out / "fragments.tsv.gz",
-                        jobs, log)
+    ok = False
     try:
-        b = combine_bins(chk["bins"], labels, out / chk["bins"][0].name, params, combined, chk["peak_differs"], log)
+        # --- fragment tables (the long part): worker processes, started before the h5ad files are read here ---
+        if chk["fragments"]:
+            from concurrent.futures import ThreadPoolExecutor
+            ex = ThreadPoolExecutor(max_workers=1)
+            fut = ex.submit(combine_fragments, [d / "fragments.tsv.gz" for d in dirs], labels,
+                            stage / "fragments.tsv.gz", jobs, log)
+        b = combine_bins(chk["bins"], labels, stage / bins_name, params, combined, chk["peak_differs"], log)
         cells = b.pop("cells")
         summary["bins"] = b
         if chk["peak_differs"]:
@@ -444,7 +505,7 @@ def combine_extractions(out, inputs: list, labels: list[str] | None = None, norm
             qcs.append(q)
         qc = pd.concat(qcs).reindex(pd.Index(cells, dtype=object))
         qc.index.name = "cell"
-        write_via_tmp(out / "cells_qc.tsv", lambda p: qc.to_csv(p, sep="\t"))
+        qc.to_csv(stage / "cells_qc.tsv", sep="\t")
         for k in ("n_pass", "n_clean"):
             if k in qc:
                 summary[f"median_{k}"] = float(np.median(qc[k]))
@@ -452,28 +513,30 @@ def combine_extractions(out, inputs: list, labels: list[str] | None = None, norm
         if normal:
             cm["flat"] = np.where(cm["library"].isin(normal), "TRUE", "FALSE")
             summary["n_flat"] = int((cm["flat"] == "TRUE").sum())
-        write_via_tmp(out / "cell_meta.tsv", lambda p: cm.to_csv(p, sep="\t", index=False))
+        cm.to_csv(stage / "cell_meta.tsv", sep="\t", index=False)
         if chk["alleles"]:
             summary["alleles_dna"] = combine_alleles([d / "alleles_dna.h5ad" for d in dirs], labels,
-                                                     out / "alleles_dna.h5ad", params, combined)
-        else:
-            (out / "alleles_dna.h5ad").unlink(missing_ok=True)
+                                                     stage / "alleles_dna.h5ad", params, combined)
         if fut is not None:
             summary["fragments"] = fut.result()
             summary["fragments"]["path"] = str(out / "fragments.tsv.gz")
+        # --- cDNA layers (checked above) ---
+        if do_cdna:
+            summary["cdna"] = combine_cdna(stage, dirs, labels, log=log, dna_cells=cells,
+                                           dna_var=_h5_var_obs(stage / "alleles_dna.h5ad")[0])
+        ok = True
     finally:
-        if ex is not None:
+        if ex is not None:   # the fragment merge writes into the staging directory: wait for it before removing it
             ex.shutdown(wait=True)
-    # --- cDNA layers ---
-    has_c = [all((d / f).exists() for f in CDNA_FILES) for d in dirs]
-    for f in CDNA_FILES:   # a cDNA layer of an earlier, unfinished combine of this directory is never left behind
-        (out / f).unlink(missing_ok=True)
-    if cdna and all(has_c):
-        summary["cdna"] = combine_cdna(out, dirs, labels, log=log, dna_cells=cells,
-                                       dna_var=_h5_var_obs(out / "alleles_dna.h5ad")[0] if chk["alleles"] else None)
-    elif cdna and any(has_c):
-        log("combine: warning: a cDNA layer is in " + ", ".join(lab for lab, h in zip(labels, has_c) if h) + " only: not"
-            " combined (combine the layers of every library with `lasco combine-cdna`)")
+        if not ok:
+            shutil.rmtree(stage, ignore_errors=True)
+            if created:
+                try:
+                    out.rmdir()   # only when empty
+                except OSError:
+                    pass
+    _publish(stage, out, bins_name, log)
+    shutil.rmtree(stage, ignore_errors=True)
     summary["combine_seconds"] = round(time.time() - t0, 1)
     write_via_tmp(out / "summary.json", lambda p: write_json(p, summary))
     log(f"combine: {summary['n_cells']} cells, {summary['combine_seconds']} s -> {out}")
@@ -481,13 +544,89 @@ def combine_extractions(out, inputs: list, labels: list[str] | None = None, norm
 
 
 # ----------------------------------------------------------------------------------------------- cDNA
+def _plain(v):
+    """A uns value as a plain Python value (numpy scalars and arrays of h5ad uns), for comparisons."""
+    if isinstance(v, np.ndarray):
+        return [_plain(x) for x in v.tolist()]
+    if isinstance(v, np.generic):
+        return v.item()
+    if isinstance(v, (list, tuple)):
+        return [_plain(x) for x in v]
+    return v
+
+
+def check_cdna_layers(cdirs: list[Path], labels: list[str], dna_var: pd.DataFrame, dna_cells, out: Path | None = None,
+                      who: str = "combine-cdna") -> list[dict]:
+    """Check per-library cDNA layers (`merge-cdna` outputs in `cdirs`, one per label) against the combined DNA (its SNP
+    table `dna_var`, its cell ids `dna_cells`) without loading their matrices (SystemExit on the first problem): the
+    three files present, no directory twice or equal to `out`, the SNP table that of the DNA, each library's cDNA cells
+    its DNA cells, the vote table's columns, and equal CDNA_SAME params. Returns the layers' uns params."""
+    import anndata as ad
+    from .cdna import VOTE_COLUMNS
+    cdirs = [Path(d) for d in cdirs]
+    if len({d.resolve() for d in cdirs}) != len(cdirs):
+        raise SystemExit(f"{who}: the same cDNA layer directory is given twice")
+    if out is not None and any(d.resolve() == Path(out).resolve() for d in cdirs):
+        raise SystemExit(f"{who}: a cDNA layer directory is the combined directory {out}: give the libraries' own layers")
+    for d in cdirs:
+        miss = [f for f in CDNA_FILES if not (d / f).exists()]
+        if miss:
+            raise SystemExit(f"{who}: {d} lacks {', '.join(miss)} (run `lasco merge-cdna --out {d}` first)")
+    dna_cells = pd.Index(dna_cells, dtype=object)
+    pars, allc = [], []
+    for d, lab in zip(cdirs, labels):
+        c = ad.read_h5ad(d / "alleles_cdna.h5ad", backed="r")
+        try:
+            v = c.var.copy()
+            cells = _rename(c.obs_names.astype(str), lab)
+            p = {k: _plain(x) for k, x in dict(c.uns.get("params", {})).items()}
+        finally:
+            c.file.close()
+        if len(v) != len(dna_var) or not np.array_equal(v.index.astype(str), dna_var.index.astype(str)) or \
+                not all(k in v and _var_equal(v[k], dna_var[k]) for k in SNP_KEY):
+            raise SystemExit(f"{who}: the SNP table of {d / 'alleles_cdna.h5ad'} ({len(v)} SNPs) is not that of "
+                             f"the combined DNA layer ({len(dna_var)} SNPs): build every library's cDNA layer with the "
+                             f"--snps / --phased / --vcf-sample of the DNA extraction and merge it in the DNA's "
+                             f"chromosome order")
+        mine = dna_cells[dna_cells.str.endswith(f"-{lab}")]
+        if set(cells) != set(mine):
+            raise SystemExit(f"{who}: the cDNA layer {d} holds {len(cells)} cells, the DNA of library {lab} "
+                             f"{len(mine)} ({len(set(cells) - set(mine))} not in the DNA): run alleles-cdna with the "
+                             f"--barcodes of the DNA extraction")
+        try:
+            cols = list(pd.read_csv(d / "cdna_votes.tsv.gz", sep="\t", nrows=0).columns)
+        except pd.errors.EmptyDataError:
+            cols = []
+        if cols != VOTE_COLUMNS:
+            raise SystemExit(f"{who}: {d / 'cdna_votes.tsv.gz'} has the columns {cols}, not {VOTE_COLUMNS}")
+        pars.append(p)
+        allc.append(cells)
+    bss = [p.get("binsize") for p in pars]
+    if any(b is None for b in bss):
+        raise SystemExit(f"{who}: a cDNA layer records no vote bin size ({bss}): merge it with this version of lasco")
+    for k in CDNA_SAME:
+        vals = [p.get(k) for p in pars]
+        if any(not _same(x, vals[0]) for x in vals):
+            what = "vote bin sizes" if k == "binsize" else k
+            raise SystemExit(f"{who}: the cDNA layers have different {what} ("
+                             + ", ".join(f"{lab}: {x}" for lab, x in zip(labels, vals))
+                             + "): run alleles-cdna with the same options for every library")
+    n_all = sum(len(c) for c in allc)
+    if n_all != len(dna_cells) or set().union(*map(set, allc)) != set(dna_cells):
+        raise SystemExit(f"{who}: the cDNA layers hold {n_all} cells, the combined DNA {len(dna_cells)}: give "
+                         f"one cDNA layer per library of the combined directory")
+    return pars
+
+
 def combine_cdna(out, cdna_dirs: list, labels: list[str] | None = None, log=None, dna_cells=None, dna_var=None) -> dict:
     """Combine per-library cDNA allele layers (`merge-cdna` outputs: alleles_cdna.h5ad, cdna_votes.tsv.gz,
     summary_cdna.json) into `<out>`, a directory written by `combine_extractions`: cell ids get the labels of the
     combined DNA (default: the labels in `<out>/summary.json`, in the order of `cdna_dirs`), the rows follow the cell
-    order of the combined DNA, the SNP table must be that of the combined alleles_dna.h5ad, the vote bin sizes equal,
-    and each library's cDNA cells those of its DNA. `n_other` / `n_lowbq` are summed. Writes the vote table, the h5ad
-    and summary_cdna.json in that order (as merge-cdna). Returns the summary."""
+    order of the combined DNA, and the layers must pass `check_cdna_layers` (SNP table of the combined
+    alleles_dna.h5ad, each library's cDNA cells those of its DNA, equal vote bin size, --min-mapq, --min-bq and
+    --phased). The layers are assigned to the libraries by their order; when two libraries have the same barcodes the
+    order cannot be checked (a warning). `n_other` / `n_lowbq` are summed. Writes the vote table, the h5ad and
+    summary_cdna.json in that order (as merge-cdna). Returns the summary."""
     import anndata as ad
     from .cdna import VOTE_COLUMNS
     t0 = time.time()
@@ -514,32 +653,22 @@ def combine_cdna(out, cdna_dirs: list, labels: list[str] | None = None, log=None
             raise SystemExit(f"combine-cdna: {out} has no alleles_dna.h5ad (the cDNA layer must match the DNA's SNP "
                              f"table)")
         dna_var, dna_cells = _h5_var_obs(out / "alleles_dna.h5ad")
+        check_cdna_layers(cdirs, labels, dna_var, dna_cells, out=out)
+        bc = {lab: frozenset(x[: -len(lab) - 1] for x in dna_cells if x.endswith(f"-{lab}")) for lab in labels}
+        same = [f"{a} and {b}" for i, a in enumerate(labels) for b in labels[i + 1:] if bc[a] == bc[b]]
+        if same:
+            log("combine-cdna: warning: libraries " + "; ".join(same) + " have the same barcodes, so the cDNA layers "
+                "are assigned to them by their order only: give them in the order of the labels ("
+                + ",".join(labels) + ")")
     if dna_var is None:
         raise SystemExit("combine: the inputs have cDNA layers but no alleles_dna.h5ad: the cDNA layer must match the "
                          "DNA's SNP table")
     dna_cells = pd.Index(dna_cells, dtype=object)
-    for d in cdirs:
-        miss = [f for f in CDNA_FILES if not (d / f).exists()]
-        if miss:
-            raise SystemExit(f"combine-cdna: {d} lacks {', '.join(miss)} (run `lasco merge-cdna --out {d}` first)")
     mats, var0, pars, vts, per = [], None, [], [], []
     for d, lab in zip(cdirs, labels):
         c = ad.read_h5ad(d / "alleles_cdna.h5ad")
-        v = c.var
-        if len(v) != len(dna_var) or not np.array_equal(v.index.astype(str), dna_var.index.astype(str)) or \
-                not all(k in v and _var_equal(v[k], dna_var[k]) for k in SNP_KEY):
-            raise SystemExit(f"combine-cdna: the SNP table of {d / 'alleles_cdna.h5ad'} ({len(v)} SNPs) is not that of "
-                             f"the combined DNA layer ({len(dna_var)} SNPs): build every library's cDNA layer with the "
-                             f"--snps / --phased / --vcf-sample of the DNA extraction and merge it in the DNA's "
-                             f"chromosome order")
         cells = _rename(c.obs_names.astype(str), lab)
-        mine = dna_cells[dna_cells.str.endswith(f"-{lab}")]
-        if set(cells) != set(mine):
-            raise SystemExit(f"combine-cdna: the cDNA layer {d} holds {len(cells)} cells, the DNA of library {lab} "
-                             f"{len(mine)} ({len(set(cells) - set(mine))} not in the DNA): run alleles-cdna with the "
-                             f"--barcodes of the DNA extraction")
-        p = dict(c.uns.get("params", {}))
-        pars.append(p)
+        pars.append(dict(c.uns.get("params", {})))
         mats.append((cells, sp.csr_matrix(c.X), sp.csr_matrix(c.layers["AD"])))
         if var0 is None:
             var0 = c.var.copy()
@@ -550,22 +679,12 @@ def combine_cdna(out, cdna_dirs: list, labels: list[str] | None = None, log=None
         try:
             vo = pd.read_csv(d / "cdna_votes.tsv.gz", sep="\t", dtype={"cell": str, "chrom": str})
         except pd.errors.EmptyDataError:
-            vo = pd.DataFrame()
-        if list(vo.columns) != VOTE_COLUMNS:
-            raise SystemExit(f"combine-cdna: {d / 'cdna_votes.tsv.gz'} has the columns {list(vo.columns)}, not "
-                             f"{VOTE_COLUMNS}")
+            vo = pd.DataFrame(columns=VOTE_COLUMNS)
         vo["cell"] = vo["cell"].astype(str) + f"-{lab}"
         vts.append(vo)
         sc = _load_json(d / "summary_cdna.json")
         per.append({"label": lab, "dir": str(d), "n_cells": int(c.n_obs), "summary": sc})
-    bss = [p.get("binsize") for p in pars]
-    if any(b is None or int(b) != int(bss[0]) for b in bss):
-        raise SystemExit(f"combine-cdna: the cDNA layers have different vote bin sizes ({bss}): run alleles-cdna with one "
-                         f"--binsize")
     allc = pd.Index(np.concatenate([m[0].to_numpy() for m in mats]), dtype=object)
-    if set(allc) != set(dna_cells):
-        raise SystemExit(f"combine-cdna: the cDNA layers hold {len(allc)} cells, the combined DNA {len(dna_cells)}: give "
-                         f"one cDNA layer per library of the combined directory")
     o = allc.get_indexer(dna_cells)
     X = sp.vstack([m[1] for m in mats], format="csr")[o]
     AD = sp.vstack([m[2] for m in mats], format="csr")[o]

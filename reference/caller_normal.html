@@ -263,6 +263,13 @@ construction (<code><a href="pool_scale.html">pool_scale()</a></code>, <code>poo
 survive dropping its most influential cell (<code>pool_loo</code>: pools are called on
 <code>s_rob</code>, thresholded on null pools of the same statistic); chrX pools are
 not reportable in females (<code><a href="call_policy.html">call_policy()</a></code> <code>sex</code>).</p>
+<p>Pools on chromosome-scale phase sets (the features carry the windowed allele term, <code>win_score</code> is not <code>"none"</code>,
+phasing orientation <code>chromosome</code> or no phasing record): the allele term of the pooled loss and CN-LOH rows at
+<code>1 - eps</code> is the members' windowed, orientation-free LLR (<code><a href="pool_window_rows.html">pool_window_rows()</a></code>; test pools, leave-one-out scores
+and null pools alike; the oriented term where the window column is NA, e.g. chrX); the gain rows keep the oriented
+term. The orientation is run-level, so in a mixed run the block-phased chromosomes take the windowed term too.
+Block-phased runs keep the oriented term. Per-cell scores, thresholds and calls do not depend on it; pooled gain
+calls can, through the region scales and pooled thresholds, which are fitted on the null pools' best state.</p>
 <p>Opt-in calibrations: <code>params$calib = "votes"</code> keys the per-cell thresholds on class x stratum x vote stratum
 (<code>hstratum</code>, bins of n_hap of the null rows, <code><a href="vote_bins.html">vote_bins()</a></code>); <code>params$calib_rho = "chrom"</code> scores the allele
 channel with a per-chromosome rho shrunk to the global (<code><a href="rho_by_chrom.html">rho_by_chrom()</a></code>). <code>params$pool_tail_q &gt; 0</code> (the

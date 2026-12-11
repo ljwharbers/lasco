@@ -101,10 +101,14 @@ power). Subwindows whose votes over all cells have a shared allelic bias
 votes; germline CNV, mapping bias, imprinting) are left out. The same
 mask hides a clonal LOH that more than about `2 x win_bias_max` (20 %)
 of the cells carry in one orientation of the population phase:
-acceptable in normal mode, whose window term is for events of single
-cells (shared events are the pools' job). Only autosomes are scored
-unless `params$win_chrx` (female chrX carries X-inactivation driven
-imbalance).
+acceptable for the per-cell scores of normal mode, whose window term is
+for events of single cells. The pooled loss and CN-LOH rows of
+[`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
+also read this term on chromosome-scale phase sets
+([`pool_window_rows()`](https://ljwharbers.github.io/lasco/reference/pool_window_rows.md)),
+so such a high-prevalence shared LOH has no allele evidence in them on
+the masked subwindows. Only autosomes are scored unless
+`params$win_chrx` (female chrX carries X-inactivation driven imbalance).
 
 With `params$win_f_gain` set
 ([`win_gain_grid()`](https://ljwharbers.github.io/lasco/reference/win_gain_grid.md);

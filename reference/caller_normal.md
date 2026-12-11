@@ -264,6 +264,20 @@ females
 ([`call_policy()`](https://ljwharbers.github.io/lasco/reference/call_policy.md)
 `sex`).
 
+Pools on chromosome-scale phase sets (the features carry the windowed
+allele term, `win_score` is not `"none"`, phasing orientation
+`chromosome` or no phasing record): the allele term of the pooled loss
+and CN-LOH rows at `1 - eps` is the members' windowed, orientation-free
+LLR
+([`pool_window_rows()`](https://ljwharbers.github.io/lasco/reference/pool_window_rows.md);
+test pools, leave-one-out scores and null pools alike; the oriented term
+where the window column is NA, e.g. chrX); the gain rows keep the
+oriented term. The orientation is run-level, so in a mixed run the
+block-phased chromosomes take the windowed term too. Block-phased runs
+keep the oriented term. Per-cell scores, thresholds and calls do not
+depend on it; pooled gain calls can, through the region scales and
+pooled thresholds, which are fitted on the null pools' best state.
+
 Opt-in calibrations: `params$calib = "votes"` keys the per-cell
 thresholds on class x stratum x vote stratum (`hstratum`, bins of n_hap
 of the null rows,

@@ -2,6 +2,50 @@
 
 ## lasco (development version)
 
+- **Normal mode: pooled loss and CN-LOH on chromosome-scale phase
+  sets.** A pooled score summed the members’ depth term and their
+  oriented allele term. Switch errors of a chromosome-scale phase
+  flatten the oriented haplotype fraction, so the loss and CN-LOH rows
+  (tested at f = 0.98) were penalised hardest on a region where one
+  homolog is lost: pooled losses and CN-LOH of 50 Mb came out as “gain”,
+  and about half of those of 20 Mb. The allele term of the pooled loss
+  and CN-LOH rows (at f = 0.98) is now the sum of the members’ windowed,
+  orientation-free LLR (`wal_f980`, the column the per-cell scores
+  already use; where it is NA, as on chrX, a member keeps its oriented
+  term), for the test pools, their leave-one-out scores and the null
+  pools that set the pooled thresholds alike
+  ([`pool_window_rows()`](https://ljwharbers.github.io/lasco/reference/pool_window_rows.md));
+  the gain rows keep the oriented term. It applies when the per-cell
+  scores use the windowed term (`win_score` not “none”) and the phasing
+  orientation is chromosome-scale. A run note says when the rule
+  applies.
+  - Pooled gain calls can change too: the region scales and pooled
+    thresholds are fitted on the null pools’ best state, which can now
+    be a windowed loss or CN-LOH row.
+  - The windowed term leaves out subwindows with a shared allelic bias
+    over all cells, so a pooled LOH that more than about 20-33 % of the
+    cells carry on one population haplotype has no allele evidence on
+    those subwindows (see the outputs vignette).
+  - **Not changed:** per-cell scores, thresholds, calls, events, `p` and
+    `q`; tumour mode; block-phased runs (no windowed term), whose pooled
+    calls stay as they were.
+  - **How it was judged.** Planted pooled events in COLO829BL (20-cell
+    pools, chromosome-scale phase with switch errors at the measured
+    positions), on runs kept apart from those used to settle the rule:
+    of the planted pooled losses and CN-LOH detected in any state, 20 /
+    20, 17 / 18 and 16 / 16 now carry a loss or CN-LOH call at 10, 20
+    and 50 Mb (before 13 / 15, 7 / 13 and 0 / 16), and any-state
+    detection did not fall at any size; planted 2:1 gains were detected
+    exactly as before. A further condition (call a pooled row only if
+    its raw LLR beats neutral) was tested and not adopted: it removed
+    most pooled 2:1 gains of 50 Mb and more, whose gain rows keep the
+    oriented term.
+  - The outputs vignette now says what `pooled_calls.tsv` is: at the
+    default threshold up to about 1 pool row in 1,000 is called under
+    the null, so a sample with about two million pool rows has about two
+    thousand pooled calls without any shared event. Pooled rows carry no
+    `p` or `q`.
+
 ## lasco 0.2.0
 
 - **Renamed to LASCO.** The package, formerly scphasedcn, is now `lasco`

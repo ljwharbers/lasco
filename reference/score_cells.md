@@ -109,7 +109,12 @@ score_cells(
   `"only"` = `W(f)` alone. Rows whose window column is NA, and rows of
   fractions without a column, keep the oriented term. The per-row
   columns of `keep_rows` (`ar_<row_id>`, used by the pooled scores) stay
-  oriented. Ignored with `sided = "one"`
+  oriented
+  ([`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
+  puts the windowed term into those of the loss and CN-LOH rows before
+  pooling,
+  [`pool_window_rows()`](https://ljwharbers.github.io/lasco/reference/pool_window_rows.md)).
+  Ignored with `sided = "one"`
 
 ## Value
 

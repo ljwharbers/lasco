@@ -109,7 +109,7 @@ res
 #>   regions: 97
 #>   calls: 13446 rows, 735 called, 653 reportable
 #>   clones: 0
-#>   notes: 22
+#>   notes: 23
 ```
 
 Calls are per cell and region; `events` merges a cell’s overlapping

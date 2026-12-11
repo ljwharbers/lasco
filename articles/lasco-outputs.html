@@ -103,7 +103,9 @@ every clone row and every per-cell inherited / confirmed row)</td>
 <td><code>pooled_calls.tsv</code></td>
 <td>normal mode: called rows of the cell pools (named <code>event</code>
 regions only with <code>pool_events</code>, off by default:
-experimental, not calibrated per event)</td>
+experimental, not calibrated per event); about 1 in 1,000 pool rows is
+called under the null, see <a href="#windowed-allele-term-normal-mode">Windowed allele term</a>
+</td>
 </tr>
 <tr class="even">
 <td><code>events.tsv</code></td>
@@ -715,8 +717,40 @@ block-only phasing. On the per-cell loss and CN-LOH rows,
 <code><a href="../reference/caller_normal.html">caller_normal()</a></code> uses the better of the oriented and the
 windowed LLR (<code>win_score</code>), where the windowed LLR is above
 <code>win_min</code> (15). Below that value, a weak window value of a
-normal cell would only take up the per-row null budget. Pooled scores
-(<code>ar_*</code> columns) stay oriented.</p>
+normal cell would only take up the per-row null budget.</p>
+<p>Pooled calls use the windowed term too: in a pool, the allele term of
+the loss and CN-LOH rows at f = 0.98 is the sum of the members’
+<code>wal_f980</code> in place of the oriented term that switch errors
+flatten, for the test pools, their leave-one-out scores and the null
+pools alike. A member whose value is NA (chrX, depth-only regions) keeps
+its oriented term, as in the per-cell scores. The gain rows stay
+oriented, and so do the loss and CN-LOH rows at the attenuated fractions
+of <code>states_normal: normal_att</code> (the pool takes the better
+row). The rule applies when the per-cell scores use the windowed term
+(<code>win_score</code> not <code>none</code>) and the phasing
+orientation is chromosome-scale; the orientation is one per run, so in a
+run where some chromosomes are block-phased those take the windowed term
+too. With block-only phasing pooled scores stay oriented. The per-cell
+scores (<code>ar_*</code> columns included), thresholds and calls do not
+depend on the pooled rule. Pooled gain calls can change with it,
+although their rows stay oriented: the region scales and pooled
+thresholds are fitted on the best state of the null pools, which can now
+be a windowed loss or CN-LOH row.</p>
+<p>The windowed term leaves out the 1 Mb subwindows whose votes over all
+cells share an allelic bias (<code>win_bias_max</code>), which also
+hides an LOH that more than about 20 % (CN-LOH) to 33 % (loss) of the
+cells carry on the same population haplotype. On those subwindows a
+pooled loss or CN-LOH of such a high-prevalence event has no allele
+evidence (a pooled loss keeps its depth term). The run notes give the
+number of masked subwindows.</p>
+<p><code>pooled_calls.tsv</code> is a screen, not a list of findings: at
+the default threshold up to about 1 pooled row in 1,000 is called in the
+null pools, so a sample with about two million pool rows (the kNN pools
+add one pool per cell in every region) has about two thousand such calls
+even without any shared event. Pooled rows have no <code>p</code> or
+<code>q</code> (those are computed for per-cell rows only); rank them by
+<code>score</code>, the standardised score their threshold applies to,
+with <code>s_comb_llr</code> beside it.</p>
 <p>The guard below keeps every selected null cell under about 9.2 on its
 chromosome and arm rows, so the windowed term never raises a null row of
 those classes. The null false-call rates in <code>false_calls.tsv</code>

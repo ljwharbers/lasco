@@ -72,3 +72,9 @@ table of null pools of the same construction): the best state is chosen
 on the LLRs, then `s_comb` and `s_loo` are standardised per region,
 `(s - med) / mad` of the region's null pools; `s_comb_llr` keeps the raw
 best LLR.
+
+The allelic columns are summed as given. On chromosome-scale phase sets
+[`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
+first replaces those of the loss and CN-LOH rows by the cells' windowed
+allele term
+([`pool_window_rows()`](https://ljwharbers.github.io/lasco/reference/pool_window_rows.md)).

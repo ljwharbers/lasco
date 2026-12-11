@@ -11,7 +11,7 @@ run back.
 |----|----|
 | `cells.tsv` | one row per called cell: cell type, depth stratum, null cell flag, `n_calls`, `n_events`, and the `multiplet` flag (normal mode always; tumour mode when `multiplets` are given: the cells above its `multiplet_prob`); tumour mode adds `clone`, `posterior`, `doublet_like`, `ref_pool` |
 | `calls.tsv` | per cell x region calls (normal mode: the called rows; tumour mode: every clone row and every per-cell inherited / confirmed row) |
-| `pooled_calls.tsv` | normal mode: called rows of the cell pools (named `event` regions only with `pool_events`, off by default: experimental, not calibrated per event) |
+| `pooled_calls.tsv` | normal mode: called rows of the cell pools (named `event` regions only with `pool_events`, off by default: experimental, not calibrated per event); about 1 in 1,000 pool rows is called under the null, see [Windowed allele term](#windowed-allele-term-normal-mode) |
 | `events.tsv` | a cell’s overlapping called regions merged into events (normal mode: with `null_cell`, `p`, `q`, `null_borrowed`; `q` is descriptive, not a false discovery rate, see [False-event load](#false-event-load-normal-mode)) |
 | `thresholds.tsv` | the null thresholds per score, region class and depth stratum (and cross-validation fold); named `event` regions have no null rows of their own and use the thresholds of their `sd_class` (column `borrowed_from`, present when a run has events; the pooled ones only with `pool_events`) |
 | `regions.tsv` | the regions scored (arms, chromosomes, 5-50 Mb tiles, events; tumour mode also clone pieces); see below |
@@ -335,7 +335,41 @@ per-cell loss and CN-LOH rows,
 uses the better of the oriented and the windowed LLR (`win_score`),
 where the windowed LLR is above `win_min` (15). Below that value, a weak
 window value of a normal cell would only take up the per-row null
-budget. Pooled scores (`ar_*` columns) stay oriented.
+budget.
+
+Pooled calls use the windowed term too: in a pool, the allele term of
+the loss and CN-LOH rows at f = 0.98 is the sum of the members’
+`wal_f980` in place of the oriented term that switch errors flatten, for
+the test pools, their leave-one-out scores and the null pools alike. A
+member whose value is NA (chrX, depth-only regions) keeps its oriented
+term, as in the per-cell scores. The gain rows stay oriented, and so do
+the loss and CN-LOH rows at the attenuated fractions of
+`states_normal: normal_att` (the pool takes the better row). The rule
+applies when the per-cell scores use the windowed term (`win_score` not
+`none`) and the phasing orientation is chromosome-scale; the orientation
+is one per run, so in a run where some chromosomes are block-phased
+those take the windowed term too. With block-only phasing pooled scores
+stay oriented. The per-cell scores (`ar_*` columns included), thresholds
+and calls do not depend on the pooled rule. Pooled gain calls can change
+with it, although their rows stay oriented: the region scales and pooled
+thresholds are fitted on the best state of the null pools, which can now
+be a windowed loss or CN-LOH row.
+
+The windowed term leaves out the 1 Mb subwindows whose votes over all
+cells share an allelic bias (`win_bias_max`), which also hides an LOH
+that more than about 20 % (CN-LOH) to 33 % (loss) of the cells carry on
+the same population haplotype. On those subwindows a pooled loss or
+CN-LOH of such a high-prevalence event has no allele evidence (a pooled
+loss keeps its depth term). The run notes give the number of masked
+subwindows.
+
+`pooled_calls.tsv` is a screen, not a list of findings: at the default
+threshold up to about 1 pooled row in 1,000 is called in the null pools,
+so a sample with about two million pool rows (the kNN pools add one pool
+per cell in every region) has about two thousand such calls even without
+any shared event. Pooled rows have no `p` or `q` (those are computed for
+per-cell rows only); rank them by `score`, the standardised score their
+threshold applies to, with `s_comb_llr` beside it.
 
 The guard below keeps every selected null cell under about 9.2 on its
 chromosome and arm rows, so the windowed term never raises a null row of

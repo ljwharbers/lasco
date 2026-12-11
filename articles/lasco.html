@@ -105,15 +105,20 @@ from the clone or confirmed by the cell.</li>
 <li>
 <strong>Phase</strong> heterozygous SNPs of the sample (e.g. Clair3
 + longphase on the pooled BAM) and select them with
-<code>lasco select-hets</code>. For normal tissue, chromosome-scale
-haplotypes are recommended: orient the read-backed blocks with a
-population phase of the same sample (<code>lasco hybrid-phase</code>;
-see <code><a href="../articles/lasco-inputs.html">vignette("lasco-inputs")</a></code> for what it does and does not
-achieve); tumour mode uses the blocks as they are.</li>
+<code>lasco select-hets</code>. For normal tissue, one phase set per
+chromosome is recommended, from a read-aware population phase of the
+same sample (WhatsHap and SHAPEIT4; or the read-backed blocks oriented
+against a population phase with <code>lasco hybrid-phase</code>). Its
+switch error rate decides how many per-cell losses and copy-neutral LOH
+normal mode finds, and no route is correct along a whole chromosome; see
+<code><a href="../articles/lasco-inputs.html">vignette("lasco-inputs")</a></code> for measured routes. Tumour mode
+can use the blocks as they are.</li>
 <li>
 <strong>Extract</strong> with the Python package <code>lasco</code>
 (<code>lasco run</code>): per-cell 100 kb bin counts, a fragment table
-with the haplotype of every fragment, and per-cell QC.</li>
+with the haplotype of every fragment, and per-cell QC. A sample of
+several libraries is extracted one library at a time and joined with
+<code>lasco combine</code>.</li>
 <li>
 <strong>Call</strong> with <code><a href="../reference/call_scn.html">call_scn()</a></code> in R, or the
 command-line script shipped with the package.</li>
@@ -129,7 +134,8 @@ input files and the cell metadata;
 the extractor produces. Here: 120 cells of normal tissue (female) in
 three cell types, a few cells carrying private events (a chr1p loss, a
 chr8 gain), and one phase block per chromosome (chromosome-scale phasing
-without switch errors; real population phasing has them, see
+without switch errors; real population phasing has them, and none is
+correct along a whole chromosome, see
 <code><a href="../articles/lasco-inputs.html">vignette("lasco-inputs")</a></code>).</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/ljwharbers/lasco" class="external-link">lasco</a></span><span class="op">)</span></span>

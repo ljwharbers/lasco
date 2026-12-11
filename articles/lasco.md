@@ -30,15 +30,18 @@ Two modes:
 
 1.  **Phase** heterozygous SNPs of the sample (e.g. Clair3 + longphase
     on the pooled BAM) and select them with `lasco select-hets`. For
-    normal tissue, chromosome-scale haplotypes are recommended: orient
-    the read-backed blocks with a population phase of the same sample
-    (`lasco hybrid-phase`; see
+    normal tissue, one phase set per chromosome is recommended, from a
+    read-aware population phase of the same sample (WhatsHap and
+    SHAPEIT4; or the read-backed blocks oriented against a population
+    phase with `lasco hybrid-phase`). Its switch error rate decides how
+    many per-cell losses and copy-neutral LOH normal mode finds, and no
+    route is correct along a whole chromosome; see
     [`vignette("lasco-inputs")`](https://ljwharbers.github.io/lasco/articles/lasco-inputs.md)
-    for what it does and does not achieve); tumour mode uses the blocks
-    as they are.
+    for measured routes. Tumour mode can use the blocks as they are.
 2.  **Extract** with the Python package `lasco` (`lasco run`): per-cell
     100 kb bin counts, a fragment table with the haplotype of every
-    fragment, and per-cell QC.
+    fragment, and per-cell QC. A sample of several libraries is
+    extracted one library at a time and joined with `lasco combine`.
 3.  **Call** with
     [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
     in R, or the command-line script shipped with the package.
@@ -54,7 +57,8 @@ The package simulates SPLONGGET-like data and writes it in the layout
 the extractor produces. Here: 120 cells of normal tissue (female) in
 three cell types, a few cells carrying private events (a chr1p loss, a
 chr8 gain), and one phase block per chromosome (chromosome-scale phasing
-without switch errors; real population phasing has them, see
+without switch errors; real population phasing has them, and none is
+correct along a whole chromosome, see
 [`vignette("lasco-inputs")`](https://ljwharbers.github.io/lasco/articles/lasco-inputs.md)).
 
 ``` r

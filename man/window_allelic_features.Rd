@@ -58,7 +58,9 @@ blocks and the units are blocks of one or two molecules (the per-block mirrored 
 Subwindows whose votes over all cells have a shared allelic bias (\verb{|f - 0.5| > params$win_bias_max} on at least
 \code{params$win_bias_min_n} votes; germline CNV, mapping bias, imprinting) are left out. The same mask hides a clonal
 LOH that more than about \verb{2 x win_bias_max} (20 \%) of the cells carry in one orientation of the population phase:
-acceptable in normal mode, whose window term is for events of single cells (shared events are the pools' job). Only autosomes are scored
+acceptable for the per-cell scores of normal mode, whose window term is for events of single cells. The pooled loss
+and CN-LOH rows of \code{\link[=caller_normal]{caller_normal()}} also read this term on chromosome-scale phase sets (\code{\link[=pool_window_rows]{pool_window_rows()}}), so
+such a high-prevalence shared LOH has no allele evidence in them on the masked subwindows. Only autosomes are scored
 unless \code{params$win_chrx} (female chrX carries X-inactivation driven imbalance).
 
 With \code{params$win_f_gain} set (\code{\link[=win_gain_grid]{win_gain_grid()}}; 2/3, 3/4, 0.8 by default) the same units, rho and mask also give

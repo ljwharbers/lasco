@@ -2383,11 +2383,20 @@ utils::globalVariables(c("dcol", "acol"))
 #' one homolog, so the summed oriented allele term of a pool penalises the loss and CN-LOH rows (tested at
 #' `1 - eps`) hardest on a true loss or CN-LOH. [caller_normal()] therefore replaces, before the pools are scored, the
 #' per-row allelic LLR `ar_<row_id>` of every loss and CN-LOH row whose fraction has a window column ([win_col()],
-#' e.g. `wal_f980`) by the cell's windowed, orientation-free LLR ([window_allelic_features()]); a row without a
-#' windowed value (NA) contributes 0. The gain rows keep the oriented term. [pool_scores()] then sums these columns
-#' over the members, so the pooled score, the leave-one-out score and the null pools ([pooled_thresholds()]) all
-#' use the same rule. Applied only when the windowed term is active for the run (the features carry the window
-#' columns of chromosome-scale phase sets); block-phased runs keep the oriented term.
+#' e.g. `wal_f980`) by the cell's windowed, orientation-free LLR ([window_allelic_features()]). Where the window
+#' column is NA (outside the window scope: chrX unless `win_chrx`, depth-only regions) the row keeps the oriented
+#' term, as in the per-cell scores ([score_cells()] `window`); a cell without a unit inside the scope has the value 0
+#' (no evidence). The gain rows keep the oriented term, and so do the loss and CN-LOH rows at fractions without a
+#' window column (the attenuated fractions of the `normal_att` state set: the pool takes the better row). [pool_scores()]
+#' then sums these columns over the members, so the pooled score, the leave-one-out score and the null pools
+#' ([pooled_thresholds()]) all use the same rule. [caller_normal()] applies it when the features carry the window
+#' columns of these fractions, `win_score` is not `"none"` and the phasing orientation is `chromosome` (or there is no
+#' phasing record); block-phased runs keep the oriented term.
+#'
+#' The windowed term leaves out the subwindows whose votes over all cells share an allelic bias
+#' ([window_allelic_features()], `win_bias_max`), which also hides an LOH that more than about 20 % (CN-LOH) to 33 %
+#' (loss) of the cells carry on the same population haplotype. Such a high-prevalence shared LOH loses its allele
+#' evidence in the pooled loss and CN-LOH rows on those subwindows (a pooled loss keeps its depth term).
 #' @param d per-cell rows scored with `keep_rows = TRUE` ([score_cells()]) and the window columns of the features
 #' @param states the state set used for scoring
 #' @return `d` (a copy) with the replaced `ar_<row_id>` columns; the names of the replaced rows as attribute `rows`
@@ -2398,7 +2407,8 @@ pool_window_rows = function(d, states = caller_states("normal")) {
   ns = ns[win_col(f) %in% names(d) & paste0("ar_", row_id) %in% names(d)]
   for (i in seq_len(nrow(ns))) {
     w = as.numeric(d[[win_col(ns$f[i])]])
-    set(d, j = paste0("ar_", ns$row_id[i]), value = fifelse(is.na(w), 0, w))
+    a = paste0("ar_", ns$row_id[i])
+    set(d, j = a, value = fifelse(is.na(w), as.numeric(d[[a]]), w))     # NA: outside the window scope, oriented term
   }
   setattr(d, "rows", ns$row_id)
   d[]
@@ -2692,10 +2702,13 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #' `s_rob`, thresholded on null pools of the same statistic); chrX pools are
 #' not reportable in females ([call_policy()] `sex`).
 #'
-#' Pools on chromosome-scale phase sets (the features carry the windowed allele term, phasing orientation
-#' `chromosome`): the allele term of the pooled loss and CN-LOH rows is the members' windowed, orientation-free LLR
-#' ([pool_window_rows()]; test pools, leave-one-out scores and null pools alike); the gain rows keep the oriented
-#' term. Block-phased runs keep the oriented term. Per-cell scores, thresholds and calls do not depend on it.
+#' Pools on chromosome-scale phase sets (the features carry the windowed allele term, `win_score` is not `"none"`,
+#' phasing orientation `chromosome` or no phasing record): the allele term of the pooled loss and CN-LOH rows at
+#' `1 - eps` is the members' windowed, orientation-free LLR ([pool_window_rows()]; test pools, leave-one-out scores
+#' and null pools alike; the oriented term where the window column is NA, e.g. chrX); the gain rows keep the oriented
+#' term. The orientation is run-level, so in a mixed run the block-phased chromosomes take the windowed term too.
+#' Block-phased runs keep the oriented term. Per-cell scores, thresholds and calls do not depend on it; pooled gain
+#' calls can, through the region scales and pooled thresholds, which are fitted on the null pools' best state.
 #'
 #' Opt-in calibrations: `params$calib = "votes"` keys the per-cell thresholds on class x stratum x vote stratum
 #' (`hstratum`, bins of n_hap of the null rows, [vote_bins()]); `params$calib_rho = "chrom"` scores the allele
@@ -3110,16 +3123,18 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
     }
   }
   # pooled loss / CN-LOH rows on chromosome-scale phase sets: the members' windowed allele term in place of the
-  # oriented one (pool_window_rows()), for the test pools, their leave-one-out scores and the null pools alike. The
-  # same regime as the window gain rule: window columns of the allelic rows and the chromosome-scale orientation
+  # oriented one (pool_window_rows()), for the test pools, their leave-one-out scores and the null pools alike. Applied
+  # when the per-cell scores use the windowed term (window columns of the allelic rows, win_score not "none") and the
+  # run's orientation is chromosome-scale or unrecorded (the orientation test of gain_rule "auto"; run-level, so the
+  # block-phased chromosomes of a mixed run, whose blocks are summed unoriented, take the windowed term too)
   pool_win_note = NULL
   orient_p = features_orientation_record(phasing, d)
   if (nrow(sp) && has_win && win_score != "none" && (is.na(orient_p) || orient_p == "chromosome")) {
     sp = pool_window_rows(sp, states)
     pw = attr(sp, "rows")
     if (length(pw)) pool_win_note = sprintf(paste("pooled calls on chromosome-scale phase sets: the allele term of the loss / CN-LOH rows",
-                                                  "(%s) is the members' windowed LLR (%s; 0 without a windowed value), the gain rows keep",
-                                                  "the oriented term"),
+                                                  "(%s) is the members' windowed LLR (%s; the oriented term where it is NA), the gain rows",
+                                                  "keep the oriented term"),
                                             paste(pw, collapse = ", "),
                                             paste(unique(win_col(states$f[match(pw, states$row_id)])), collapse = ", "))
   }

@@ -61,18 +61,32 @@ pw_recall = function(r, window) {
 }
 pw_key = function(x) x[, .(cell, region, state, score, called)][order(cell, region)]
 
-test_that("pool_window_rows: the loss / CN-LOH rows take the windowed term (NA -> 0), the gain rows stay", {
+test_that("pool_window_rows: the loss / CN-LOH rows take the windowed term (NA keeps the oriented term), the gain rows stay", {
   st = caller_states("normal")
   d = data.table(cell = c("a", "b", "c"), ar_loss_1 = c(-5, -6, -7), ar_cnloh_1 = c(-5, -6, -7), ar_gain_1 = c(1, 2, 3),
                  ar_gain_2 = c(0, 0, 0), wal_f980 = c(12, NA, -3))
   x = pool_window_rows(d, st)
-  expect_identical(x$ar_loss_1, c(12, 0, -3)); expect_identical(x$ar_cnloh_1, c(12, 0, -3))
+  # NA (outside the window scope, e.g. chrX of a female) keeps the oriented term, as the per-cell scorer does
+  expect_identical(x$ar_loss_1, c(12, -6, -3)); expect_identical(x$ar_cnloh_1, c(12, -6, -3))
   expect_identical(x$ar_gain_1, d$ar_gain_1); expect_identical(x$ar_gain_2, d$ar_gain_2)
   expect_identical(attr(x, "rows"), c("loss_1", "cnloh_1"))
   expect_identical(d$ar_loss_1, c(-5, -6, -7))                      # the input is not modified
   # no window column: nothing replaced
   y = pool_window_rows(d[, !"wal_f980"], st)
   expect_identical(y$ar_loss_1, d$ar_loss_1); expect_length(attr(y, "rows"), 0L)
+})
+
+test_that("pool_window_rows with the normal_att state set: only the rows at 1 - eps take the windowed term", {
+  st = caller_states("normal_att")
+  ids = st[state != "neutral", row_id]
+  d = data.table(cell = c("a", "b"), wal_f980 = c(40, NA))
+  for (k in ids) set(d, j = paste0("ar_", k), value = c(-1, -2))
+  x = pool_window_rows(d, st)
+  w = st[state %in% c("loss", "cnloh") & abs(f - 0.98) < 1e-9, row_id]
+  expect_setequal(attr(x, "rows"), w)
+  expect_length(w, 2L)
+  for (k in w) expect_identical(x[[paste0("ar_", k)]], c(40, -2))
+  for (k in setdiff(ids, w)) expect_identical(x[[paste0("ar_", k)]], c(-1, -2))   # attenuated fractions and gains: oriented
 })
 
 test_that("chromosome-scale phase sets with switch errors: a pooled loss and a pooled CN-LOH get a one-homolog state", {
@@ -99,6 +113,43 @@ test_that("chromosome-scale phase sets with switch errors: a pooled loss and a p
   m3 = sc[cell %in% pw_cnloh(sim) & region == "chr3"]
   w3 = fifelse(is.na(m3$wal_f980), 0, m3$wal_f980)
   expect_equal(p1[pool == "cnloh" & region == "chr3", lo_cnloh], sum(w3) - max(w3))
+})
+
+test_that("caller_normal passes the windowed rows to the null pools and the test pools; win_score none and no phasing record", {
+  skip_on_cran()
+  fe = pw_features(); r = pw_run()
+  # the rows that reach pooled_thresholds() (null pools) and call_pools() (test pools) carry the windowed term on the
+  # loss / CN-LOH rows (the oriented term where the window column is NA: chrX of this female sample)
+  cap = new.env()
+  pt0 = pooled_thresholds; cp0 = call_pools
+  local_mocked_bindings(pooled_thresholds = function(d_null, ...) { cap$null = d_null; pt0(d_null, ...) },
+                        call_pools = function(d, ...) { cap$test = d; cp0(d, ...) })
+  r2 = suppressWarnings(caller_normal(fe$long, regions = fe$regions, n_draws = PW_DRAWS, sex = "female", phasing = fe$phasing))
+  expect_identical(pw_key(r2$calls[level == "pool"]), pw_key(r$calls[level == "pool"]))
+  sc = r$scores
+  want = function(x, col) {
+    k = match(paste(x$cell, x$region), paste(sc$cell, sc$region))
+    fifelse(is.na(sc$wal_f980[k]), sc[[col]][k], sc$wal_f980[k])
+  }
+  for (x in list(cap$null, cap$test)) {
+    expect_gt(nrow(x), 0)
+    expect_equal(x$ar_cnloh_1, want(x, "ar_cnloh_1")); expect_equal(x$ar_loss_1, want(x, "ar_loss_1"))
+    expect_true(any(x$ar_cnloh_1 != sc$ar_cnloh_1[match(paste(x$cell, x$region), paste(sc$cell, sc$region))]))
+  }
+  expect_true(any(cap$null$chrom == "chrX") || any(cap$test$chrom == "chrX"))
+  # female chrX (no window column): its pools keep the oriented term, so they are not turned into CN-LOH rows at LLR 0
+  px = r$calls[level == "pool" & chrom == "chrX"]
+  expect_gt(nrow(px), 0)
+  expect_false(any(px$state == "cnloh" & px$s_comb_llr == 0))
+  # win_score "none": oriented pools (no run note), the calls of call_pools() on the oriented columns
+  rn = suppressWarnings(caller_normal(fe$long, params = modifyList(caller_defaults(), list(win_score = "none")),
+                                      regions = fe$regions, n_draws = PW_DRAWS, sex = "female", phasing = fe$phasing))
+  expect_length(grep("^pooled calls on chromosome-scale", rn$notes), 0L)
+  expect_identical(pw_key(rn$calls[level == "pool" & !startsWith(cell, "knn|")]), pw_key(pw_recall(rn, window = FALSE)))
+  # no phasing record: the orientation comes from the features' `orient` labels (anchored = chromosome), rule applied
+  r0 = suppressWarnings(caller_normal(fe$long, regions = fe$regions, n_draws = PW_DRAWS, sex = "female", phasing = NULL))
+  expect_identical(sum(startsWith(r0$notes, "pooled calls on chromosome-scale phase sets")), 1L)
+  expect_identical(pw_key(r0$calls[level == "pool"]), pw_key(r$calls[level == "pool"]))
 })
 
 test_that("caller_normal on chromosome-scale phase sets: windowed pooled LOH rows for test and null pools", {

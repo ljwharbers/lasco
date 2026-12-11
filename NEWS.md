@@ -4,10 +4,16 @@
   and their oriented allele term. Switch errors of a chromosome-scale phase flatten the oriented haplotype fraction,
   so the loss and CN-LOH rows (tested at f = 0.98) were penalised hardest on a region where one homolog is lost:
   pooled losses and CN-LOH of 50 Mb came out as "gain", and about half of those of 20 Mb. The allele term of the pooled loss and
-  CN-LOH rows is now the sum of the members' windowed, orientation-free LLR (`wal_f980`, the column the per-cell
-  scores already use; a member without a value adds 0), for the test pools, their leave-one-out scores and the null
-  pools that set the pooled thresholds alike (`pool_window_rows()`); the gain rows keep the oriented term. A run note
-  says when the rule applies.
+  CN-LOH rows (at f = 0.98) is now the sum of the members' windowed, orientation-free LLR (`wal_f980`, the column the
+  per-cell scores already use; where it is NA, as on chrX, a member keeps its oriented term), for the test pools, their
+  leave-one-out scores and the null pools that set the pooled thresholds alike (`pool_window_rows()`); the gain rows
+  keep the oriented term. It applies when the per-cell scores use the windowed term (`win_score` not "none") and the
+  phasing orientation is chromosome-scale. A run note says when the rule applies.
+  * Pooled gain calls can change too: the region scales and pooled thresholds are fitted on the null pools' best
+    state, which can now be a windowed loss or CN-LOH row.
+  * The windowed term leaves out subwindows with a shared allelic bias over all cells, so a pooled LOH that more than
+    about 20-33 % of the cells carry on one population haplotype has no allele evidence on those subwindows (see the
+    outputs vignette).
   * **Not changed:** per-cell scores, thresholds, calls, events, `p` and `q`; tumour mode; block-phased runs (no
     windowed term), whose pooled calls stay as they were.
   * **How it was judged.** Planted pooled events in COLO829BL (20-cell pools, chromosome-scale phase with switch

@@ -42,7 +42,11 @@ container image (`containers/Dockerfile`): a new R `Imports` /
   `--extract-only` runs the extractor part alone (no R needed);
   `LASCO_BIN` replaces the `lasco` command (e.g.
   `LASCO_BIN="python -m lasco.cli"` with `PYTHONPATH=python/src`). The
-  container workflow runs it inside the image.
+  container workflow runs it inside the image. The documentation writes
+  `call_scn.R` / `plot_cells.R` as commands on the PATH (the container;
+  a conda environment with the `install` line of the README); the smoke
+  test falls back to their
+  [`system.file()`](https://rdrr.io/r/base/system.file.html) path.
 - `R CMD check --no-manual` before a pull request that changes
   documentation, `DESCRIPTION` or vignettes.
 

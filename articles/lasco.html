@@ -120,8 +120,10 @@ with the haplotype of every fragment, and per-cell QC. A sample of
 several libraries is extracted one library at a time and joined with
 <code>lasco combine</code>.</li>
 <li>
-<strong>Call</strong> with <code><a href="../reference/call_scn.html">call_scn()</a></code> in R, or the
-command-line script shipped with the package.</li>
+<strong>Call</strong> on the command line (<code>call_scn.R</code>,
+a script shipped with the package) or in R (<code><a href="../reference/call_scn.html">call_scn()</a></code>);
+both write the same run (see <a href="#two-routes-command-line-or-r">Two
+routes</a>).</li>
 </ol>
 <p><code><a href="../articles/lasco-inputs.html">vignette("lasco-inputs")</a></code> describes steps 1 and 2, the
 input files and the cell metadata;
@@ -331,24 +333,123 @@ rasterises the 1 Mb points).</p>
 <span><span class="va">tr</span> <span class="op">=</span> <span class="fu"><a href="../reference/cell_tracks.html">cell_tracks</a></span><span class="op">(</span><span class="va">feat</span>, <span class="va">res</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/plot_cell_tracks.html">plot_cell_tracks</a></span><span class="op">(</span><span class="va">tr</span>, <span class="va">res</span><span class="op">$</span><span class="va">events</span><span class="op">$</span><span class="va">cell</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/plot_cells_pdf.html">plot_cells_pdf</a></span><span class="op">(</span><span class="va">tr</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"cells.pdf"</span><span class="op">)</span>, cells <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unique.html" class="external-link">unique</a></span><span class="op">(</span><span class="va">res</span><span class="op">$</span><span class="va">events</span><span class="op">$</span><span class="va">cell</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<p><code>system.file("scripts", "plot_cells.R", package = "lasco")</code>
-does the same for a written run on the command line
-(<code>--run &lt;output dir&gt;</code>; one PDF per clone or depth
-stratum, see <code>--help</code>).</p>
+<p>On the command line,
+<code>plot_cells.R --run &lt;output dir&gt;</code> does the same for a
+written run (one PDF per clone or depth stratum, see
+<code>--help</code>).</p>
 </div>
 <div class="section level2">
-<h2 id="from-the-command-line">From the command line<a class="anchor" aria-label="anchor" href="#from-the-command-line"></a>
+<h2 id="two-routes-command-line-or-r">Two routes: command line or R<a class="anchor" aria-label="anchor" href="#two-routes-command-line-or-r"></a>
 </h2>
-<p>The package ships a command-line front end; its path is</p>
+<p>Phasing site selection and extraction run on the command line; from
+the cell metadata to the track plots every step runs either on the
+command line or in R, and the MEDICC2 input is written in R. The package
+ships two command-line scripts, <code>call_scn.R</code>
+(<code><a href="../reference/call_scn.html">call_scn()</a></code> + <code><a href="../reference/write_lasco.html">write_lasco()</a></code>) and
+<code>plot_cells.R</code> (<code><a href="../reference/cell_tracks.html">cell_tracks()</a></code> +
+<code><a href="../reference/plot_cells_pdf.html">plot_cells_pdf()</a></code>). They are on the PATH in the container,
+and in a conda environment built from a checkout with the
+<code>install</code> line of the README. Otherwise run them with
+<code>Rscript &lt;path&gt;</code>, the path being</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"scripts"</span>, <span class="st">"call_scn.R"</span>, package <span class="op">=</span> <span class="st">"lasco"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] "/home/runner/work/_temp/Library/lasco/scripts/call_scn.R"</span></span></code></pre></div>
-<div class="sourceCode" id="cb9"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a><span class="va">CALL</span><span class="op">=</span><span class="va">$(</span><span class="ex">Rscript</span> <span class="at">-e</span> <span class="st">'cat(system.file("scripts", "call_scn.R", package = "lasco"))'</span><span class="va">)</span></span>
-<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a><span class="ex">Rscript</span> <span class="va">$CALL</span> <span class="at">--dir</span> results/sample/extract <span class="at">--out</span> results/sample/caller <span class="at">--sex</span> female <span class="at">--mode</span> normal <span class="dt">\</span></span>
-<span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a>    <span class="at">--cell-meta</span> cell_meta.tsv <span class="at">--null-cells</span> select</span>
-<span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a><span class="ex">Rscript</span> <span class="va">$CALL</span> <span class="at">--dir</span> results/tumour/extract <span class="at">--out</span> results/tumour/caller <span class="at">--sex</span> male <span class="at">--mode</span> tumour <span class="dt">\</span></span>
-<span id="cb9-5"><a href="#cb9-5" tabindex="-1"></a>    <span class="at">--events</span> <span class="st">"20q_gain=chr20:28000000-;3p_loss=chr3:1-90000000"</span></span>
-<span id="cb9-6"><a href="#cb9-6" tabindex="-1"></a><span class="ex">Rscript</span> <span class="va">$CALL</span> <span class="at">--help</span></span></code></pre></div>
+<p>(and <code>"plot_cells.R"</code> for the other).</p>
+<table class="table">
+<colgroup>
+<col width="33%">
+<col width="33%">
+<col width="33%">
+</colgroup>
+<thead><tr class="header">
+<th>step</th>
+<th>command line</th>
+<th>R</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>phasing site selection</td>
+<td>
+<code>lasco select-hets</code>, <code>lasco hybrid-phase</code>
+</td>
+<td>command line only</td>
+</tr>
+<tr class="even">
+<td>extraction</td>
+<td>
+<code>lasco run</code>, <code>lasco combine</code>,
+<code>lasco alleles-cdna</code> / <code>lasco merge-cdna</code>
+</td>
+<td>command line only</td>
+</tr>
+<tr class="odd">
+<td>cell metadata</td>
+<td>a tab-separated file written with any tool, or the
+<code>cell_meta.tsv</code> of <code>lasco combine</code>
+</td>
+<td><code><a href="../reference/make_cell_meta.html">make_cell_meta()</a></code></td>
+</tr>
+<tr class="even">
+<td>calling</td>
+<td><code>call_scn.R</code></td>
+<td>
+<code><a href="../reference/call_scn.html">call_scn()</a></code> + <code><a href="../reference/write_lasco.html">write_lasco()</a></code>
+</td>
+</tr>
+<tr class="odd">
+<td>sample yaml</td>
+<td><code>call_scn.R --config &lt;yaml&gt; --sample &lt;key&gt;</code></td>
+<td>
+<code><a href="../reference/read_config.html">read_config()</a></code> + <code><a href="../reference/cli_sample.html">cli_sample()</a></code>
+</td>
+</tr>
+<tr class="even">
+<td>caller parameters</td>
+<td>
+<code>--caller-config</code> and the override flags
+(<code>--seed</code>, <code>--phase-span</code>, …)</td>
+<td><code><a href="../reference/caller_params.html">caller_params()</a></code></td>
+</tr>
+<tr class="odd">
+<td>cDNA support of clone events</td>
+<td><code>call_scn.R --cdna</code></td>
+<td><code><a href="../reference/cdna_support.html">cdna_support()</a></code></td>
+</tr>
+<tr class="even">
+<td>track plots</td>
+<td><code>plot_cells.R --run &lt;dir&gt;</code></td>
+<td>
+<code><a href="../reference/cell_tracks.html">cell_tracks()</a></code> + <code><a href="../reference/plot_cells_pdf.html">plot_cells_pdf()</a></code>
+</td>
+</tr>
+<tr class="odd">
+<td>reading a written run</td>
+<td>–</td>
+<td><code><a href="../reference/read_lasco.html">read_lasco()</a></code></td>
+</tr>
+<tr class="even">
+<td>MEDICC2 input</td>
+<td>R only</td>
+<td>
+<code><a href="../reference/medicc2_pieces.html">medicc2_pieces()</a></code>, <code><a href="../reference/orient_clone_states.html">orient_clone_states()</a></code>,
+<code><a href="../reference/medicc2_table.html">medicc2_table()</a></code>
+</td>
+</tr>
+</tbody>
+</table>
+<div class="sourceCode" id="cb9"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a><span class="ex">call_scn.R</span> <span class="at">--dir</span> results/sample/extract <span class="at">--out</span> results/sample/caller <span class="at">--sex</span> female <span class="at">--mode</span> normal <span class="dt">\</span></span>
+<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a>    <span class="at">--cell-meta</span> cell_meta.tsv <span class="at">--null-cells</span> select</span>
+<span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a><span class="ex">call_scn.R</span> <span class="at">--dir</span> results/tumour/extract <span class="at">--out</span> results/tumour/caller <span class="at">--sex</span> male <span class="at">--mode</span> tumour <span class="dt">\</span></span>
+<span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a>    <span class="at">--events</span> <span class="st">"20q_gain=chr20:28000000-;3p_loss=chr3:1-90000000"</span></span>
+<span id="cb9-5"><a href="#cb9-5" tabindex="-1"></a><span class="ex">plot_cells.R</span> <span class="at">--run</span> results/tumour/caller</span>
+<span id="cb9-6"><a href="#cb9-6" tabindex="-1"></a><span class="ex">call_scn.R</span> <span class="at">--help</span></span></code></pre></div>
+<p>Both routes write the same files, which read back with
+<code><a href="../reference/read_lasco.html">read_lasco()</a></code>. <code>plot_cells.R</code> also works on a run
+written from R: it takes the extraction directory and the sex from the
+<code>dir:</code> and <code>sex:</code> lines of the run’s
+<code>NOTES.md</code>, which <code><a href="../reference/call_scn.html">call_scn()</a></code> records and
+<code><a href="../reference/write_lasco.html">write_lasco()</a></code> writes. So you can switch from the command
+line to R at any step.</p>
 </div>
 <div class="section level2">
 <h2 id="parameters">Parameters<a class="anchor" aria-label="anchor" href="#parameters"></a>

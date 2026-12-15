@@ -101,9 +101,11 @@
 <div class="sourceCode" id="cb2"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="fu">git</span> clone https://github.com/ljwharbers/lasco <span class="kw">&amp;&amp;</span> <span class="bu">cd</span> lasco</span>
 <span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a><span class="ex">conda</span> env create <span class="at">-f</span> environment.yml <span class="kw">&amp;&amp;</span> <span class="ex">conda</span> activate lasco      <span class="co"># or micromamba</span></span>
 <span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a><span class="ex">pip</span> install ./python <span class="kw">&amp;&amp;</span> <span class="ex">R</span> CMD INSTALL .</span>
-<span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a><span class="fu">bash</span> tools/smoke_test.sh                                            <span class="co"># end-to-end check (tiny BAM, simulated data)</span></span></code></pre></div>
+<span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a><span class="fu">install</span> <span class="at">-m</span> 0755 inst/scripts/call_scn.R inst/scripts/plot_cells.R <span class="st">"</span><span class="va">$CONDA_PREFIX</span><span class="st">/bin/"</span>   <span class="co"># call_scn.R, plot_cells.R on the PATH</span></span>
+<span id="cb2-5"><a href="#cb2-5" tabindex="-1"></a><span class="fu">bash</span> tools/smoke_test.sh                                            <span class="co"># end-to-end check (tiny BAM, simulated data)</span></span></code></pre></div>
+<p>The <code>install</code> line copies the two command-line scripts into the environment; repeat it after every new <code>R CMD INSTALL .</code> (the copy does not update itself). The container has them on the PATH already.</p>
 <p>To reproduce results exactly, use the container of the release: per-cell calls are identical across installations, but the chromatin-kNN pooled calls depend slightly on the BLAS and <code>irlba</code> versions.</p>
-<p>From source into existing installations: <code>pip install ./python</code> (Python &gt;= 3.10) and, in R (&gt;= 4.2), <code>install.packages("pak"); pak::pak("ljwharbers/lasco")</code> (Bioconductor dependencies: rhdf5, Rsamtools). A <code>tabix</code> on the PATH speeds up reading the fragment table.</p>
+<p>From source into existing installations: <code>pip install ./python</code> (Python &gt;= 3.10) and, in R (&gt;= 4.2), <code>install.packages("pak"); pak::pak("ljwharbers/lasco")</code> (Bioconductor dependencies: rhdf5, Rsamtools). A <code>tabix</code> on the PATH speeds up reading the fragment table. There the scripts are not on the PATH: their path is <code>system.file("scripts", "call_scn.R", package = "lasco")</code> (and <code>"plot_cells.R"</code>); run them with <code>Rscript &lt;path&gt;</code>.</p>
 </div>
 <div class="section level2">
 <h2 id="quick-start">Quick start<a class="anchor" aria-label="anchor" href="#quick-start"></a>
@@ -122,16 +124,17 @@
 <span id="cb3-12"><a href="#cb3-12" tabindex="-1"></a></span>
 <span id="cb3-13"><a href="#cb3-13" tabindex="-1"></a><span class="co">#    a sample of several libraries: extract each, then join them (cells &lt;barcode&gt;-&lt;label&gt;; cell_meta.tsv with the</span></span>
 <span id="cb3-14"><a href="#cb3-14" tabindex="-1"></a><span class="co">#    normal library's cells flat, for --cell-meta)</span></span>
-<span id="cb3-15"><a href="#cb3-15" tabindex="-1"></a><span class="co">#    lasco combine extract/rep1 extract/rep2 extract/normal --labels R1,R2,N --normal N --out extract/joint</span></span>
-<span id="cb3-16"><a href="#cb3-16" tabindex="-1"></a></span>
-<span id="cb3-17"><a href="#cb3-17" tabindex="-1"></a><span class="co"># 3. calling</span></span>
-<span id="cb3-18"><a href="#cb3-18" tabindex="-1"></a><span class="va">CALL</span><span class="op">=</span><span class="va">$(</span><span class="ex">Rscript</span> <span class="at">-e</span> <span class="st">'cat(system.file("scripts", "call_scn.R", package = "lasco"))'</span><span class="va">)</span>   <span class="co"># in the container: call_scn.R</span></span>
-<span id="cb3-19"><a href="#cb3-19" tabindex="-1"></a><span class="ex">Rscript</span> <span class="va">$CALL</span> <span class="at">--dir</span> results/sample/extract <span class="at">--out</span> results/sample/caller <span class="at">--sex</span> female <span class="at">--mode</span> normal <span class="at">--null-cells</span> select</span></code></pre></div>
-<p>or in R:</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<span id="cb3-15"><a href="#cb3-15" tabindex="-1"></a><span class="co">#    lasco combine extract/rep1 extract/rep2 extract/normal --labels R1,R2,N --normal N --out extract/joint</span></span></code></pre></div>
+<p>3a. calling on the command line (then the track plots of every cell):</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a><span class="ex">call_scn.R</span> <span class="at">--dir</span> results/sample/extract <span class="at">--out</span> results/sample/caller <span class="at">--sex</span> female <span class="at">--mode</span> normal <span class="at">--null-cells</span> select</span>
+<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a><span class="ex">plot_cells.R</span> <span class="at">--run</span> results/sample/caller</span></code></pre></div>
+<p>3b. or in R:</p>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/ljwharbers/lasco" class="external-link">lasco</a></span><span class="op">)</span></span>
-<span><span class="va">res</span> <span class="op">=</span> <span class="fu"><a href="reference/call_scn.html">call_scn</a></span><span class="op">(</span><span class="st">"results/sample/extract"</span>, mode <span class="op">=</span> <span class="st">"tumour"</span>, sex <span class="op">=</span> <span class="st">"male"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="reference/write_lasco.html">write_lasco</a></span><span class="op">(</span><span class="va">res</span>, <span class="st">"results/sample/caller"</span><span class="op">)</span></span></code></pre></div>
+<span><span class="va">res</span> <span class="op">=</span> <span class="fu"><a href="reference/call_scn.html">call_scn</a></span><span class="op">(</span><span class="st">"results/sample/extract"</span>, mode <span class="op">=</span> <span class="st">"normal"</span>, sex <span class="op">=</span> <span class="st">"female"</span>, null_cells <span class="op">=</span> <span class="st">"select"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="reference/write_lasco.html">write_lasco</a></span><span class="op">(</span><span class="va">res</span>, <span class="st">"results/sample/caller"</span><span class="op">)</span></span>
+<span><span class="co"># track plots: cell_features() + cell_tracks() + plot_cells_pdf(), see vignette("lasco")</span></span></code></pre></div>
+<p>Both write the same run (read back with <code><a href="reference/read_lasco.html">read_lasco()</a></code>), so you can switch between them at any step; the section “Two routes: command line or R” of <code><a href="articles/lasco.html">vignette("lasco")</a></code> lists every step with its command and its R function.</p>
 <p>Documentation: <a href="https://ljwharbers.github.io/lasco/" class="uri">https://ljwharbers.github.io/lasco/</a>, or in R <code><a href="articles/lasco.html">vignette("lasco")</a></code> (overview and a run on simulated data), <code><a href="articles/lasco-inputs.html">vignette("lasco-inputs")</a></code> (input requirements, phasing recipe, extraction, cell metadata), <code><a href="articles/lasco-outputs.html">vignette("lasco-outputs")</a></code> (result tables).</p>
 <p>Scope: GRCh38 / hg38 with <code>chr</code> names; Linux and macOS.</p>
 </div>

@@ -24,6 +24,19 @@
   combine leaves `--out` as it was. The cDNA layers are combined too
   when every input holds one; `lasco combine-cdna` combines layers kept
   in other directories. The extraction format version is unchanged.
+- **Documentation: command line or R.**
+  [`vignette("lasco")`](https://ljwharbers.github.io/lasco/articles/lasco.md)
+  has a section “Two routes: command line or R” with every step and its
+  command and R function: the whole workflow runs on the command line
+  (`lasco`, then `call_scn.R` and `plot_cells.R`), or the extraction on
+  the command line and the rest in R, and a run written by either route
+  reads back with
+  [`read_lasco()`](https://ljwharbers.github.io/lasco/reference/read_lasco.md)
+  (`plot_cells.R` works on a run written from R). The README’s quick
+  start shows both, and its conda install puts `call_scn.R` and
+  `plot_cells.R` on the PATH
+  (`install -m 0755 inst/scripts/call_scn.R inst/scripts/plot_cells.R "$CONDA_PREFIX/bin/"`,
+  after every `R CMD INSTALL .`), as the container does.
 - **Documentation: phasing.** The phasing section of
   [`vignette("lasco-inputs")`](https://ljwharbers.github.io/lasco/articles/lasco-inputs.md)
   now states what matters for a chromosome-scale phase, its switch error

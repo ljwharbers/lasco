@@ -663,7 +663,12 @@ per-chromosome pieces).</p>
 </h2>
 <p>Everything here is optional. <code><a href="../reference/make_cell_meta.html">make_cell_meta()</a></code> builds the
 table (<code>--cell-meta</code> of the command line) from the
-extractor’s <code>cells_qc.tsv</code> and your labels:</p>
+extractor’s <code>cells_qc.tsv</code> and your labels. On the command
+line, <code>cell_meta.tsv</code> is a plain tab-separated file (a
+<code>cell</code> column plus any of the optional columns below) that
+can be written with any tool; <code><a href="../reference/make_cell_meta.html">make_cell_meta()</a></code> is the R
+helper and also adds <code>qc_pass</code> from
+<code>cells_qc.tsv</code>.</p>
 <ul>
 <li>
 <code>cell_type</code>: cell types from an RNA (or ATAC) annotation
@@ -766,7 +771,7 @@ the extraction directories into one that <code><a href="../reference/call_scn.ht
 like any other:</p>
 <div class="sourceCode" id="cb12"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb12-1"><a href="#cb12-1" tabindex="-1"></a><span class="ex">lasco</span> combine extract/tumour_rep1 extract/tumour_rep2 extract/normal <span class="dt">\</span></span>
 <span id="cb12-2"><a href="#cb12-2" tabindex="-1"></a>    <span class="at">--labels</span> R1,R2,N <span class="at">--normal</span> N <span class="at">--out</span> extract/joint <span class="at">--jobs</span> 8</span>
-<span id="cb12-3"><a href="#cb12-3" tabindex="-1"></a><span class="ex">Rscript</span> call_scn.R <span class="at">--dir</span> extract/joint <span class="at">--mode</span> tumour <span class="at">--sex</span> male <span class="at">--cell-meta</span> extract/joint/cell_meta.tsv <span class="dt">\</span></span>
+<span id="cb12-3"><a href="#cb12-3" tabindex="-1"></a><span class="ex">call_scn.R</span> <span class="at">--dir</span> extract/joint <span class="at">--mode</span> tumour <span class="at">--sex</span> male <span class="at">--cell-meta</span> extract/joint/cell_meta.tsv <span class="dt">\</span></span>
 <span id="cb12-4"><a href="#cb12-4" tabindex="-1"></a>    <span class="at">--out</span> caller/joint</span></code></pre></div>
 <ul>
 <li>Cells: every cell is renamed

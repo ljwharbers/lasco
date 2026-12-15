@@ -513,7 +513,11 @@ head(read_fragments(file.path(d, "fragments.tsv.gz")))
 Everything here is optional.
 [`make_cell_meta()`](https://ljwharbers.github.io/lasco/reference/make_cell_meta.md)
 builds the table (`--cell-meta` of the command line) from the
-extractor’s `cells_qc.tsv` and your labels:
+extractor’s `cells_qc.tsv` and your labels. On the command line,
+`cell_meta.tsv` is a plain tab-separated file (a `cell` column plus any
+of the optional columns below) that can be written with any tool;
+[`make_cell_meta()`](https://ljwharbers.github.io/lasco/reference/make_cell_meta.md)
+is the R helper and also adds `qc_pass` from `cells_qc.tsv`.
 
 - `cell_type`: cell types from an RNA (or ATAC) annotation of the same
   barcodes. Normal-tissue mode builds the depth reference of a cell from
@@ -617,7 +621,7 @@ reads like any other:
 ``` bash
 lasco combine extract/tumour_rep1 extract/tumour_rep2 extract/normal \
     --labels R1,R2,N --normal N --out extract/joint --jobs 8
-Rscript call_scn.R --dir extract/joint --mode tumour --sex male --cell-meta extract/joint/cell_meta.tsv \
+call_scn.R --dir extract/joint --mode tumour --sex male --cell-meta extract/joint/cell_meta.tsv \
     --out caller/joint
 ```
 

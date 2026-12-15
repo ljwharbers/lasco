@@ -42,9 +42,11 @@ Two modes:
     100 kb bin counts, a fragment table with the haplotype of every
     fragment, and per-cell QC. A sample of several libraries is
     extracted one library at a time and joined with `lasco combine`.
-3.  **Call** with
-    [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
-    in R, or the command-line script shipped with the package.
+3.  **Call** on the command line (`call_scn.R`, a script shipped with
+    the package) or in R
+    ([`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md));
+    both write the same run (see [Two
+    routes](#two-routes-command-line-or-r)).
 
 [`vignette("lasco-inputs")`](https://ljwharbers.github.io/lasco/articles/lasco-inputs.md)
 describes steps 1 and 2, the input files and the cell metadata;
@@ -284,13 +286,23 @@ plot_cell_tracks(tr, res$events$cell[1])
 plot_cells_pdf(tr, file.path(tempdir(), "cells.pdf"), cells = unique(res$events$cell))
 ```
 
-`system.file("scripts", "plot_cells.R", package = "lasco")` does the
-same for a written run on the command line (`--run <output dir>`; one
-PDF per clone or depth stratum, see `--help`).
+On the command line, `plot_cells.R --run <output dir>` does the same for
+a written run (one PDF per clone or depth stratum, see `--help`).
 
-## From the command line
+## Two routes: command line or R
 
-The package ships a command-line front end; its path is
+Phasing site selection and extraction run on the command line; from the
+cell metadata to the track plots every step runs either on the command
+line or in R, and the MEDICC2 input is written in R. The package ships
+two command-line scripts, `call_scn.R`
+([`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md) +
+[`write_lasco()`](https://ljwharbers.github.io/lasco/reference/write_lasco.md))
+and `plot_cells.R`
+([`cell_tracks()`](https://ljwharbers.github.io/lasco/reference/cell_tracks.md) +
+[`plot_cells_pdf()`](https://ljwharbers.github.io/lasco/reference/plot_cells_pdf.md)).
+They are on the PATH in the container, and in a conda environment built
+from a checkout with the `install` line of the README. Otherwise run
+them with `Rscript <path>`, the path being
 
 ``` r
 
@@ -298,14 +310,39 @@ system.file("scripts", "call_scn.R", package = "lasco")
 #> [1] "/home/runner/work/_temp/Library/lasco/scripts/call_scn.R"
 ```
 
+(and `"plot_cells.R"` for the other).
+
+| step | command line | R |
+|----|----|----|
+| phasing site selection | `lasco select-hets`, `lasco hybrid-phase` | command line only |
+| extraction | `lasco run`, `lasco combine`, `lasco alleles-cdna` / `lasco merge-cdna` | command line only |
+| cell metadata | a tab-separated file written with any tool, or the `cell_meta.tsv` of `lasco combine` | [`make_cell_meta()`](https://ljwharbers.github.io/lasco/reference/make_cell_meta.md) |
+| calling | `call_scn.R` | [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md) + [`write_lasco()`](https://ljwharbers.github.io/lasco/reference/write_lasco.md) |
+| sample yaml | `call_scn.R --config <yaml> --sample <key>` | [`read_config()`](https://ljwharbers.github.io/lasco/reference/read_config.md) + [`cli_sample()`](https://ljwharbers.github.io/lasco/reference/cli_sample.md) |
+| caller parameters | `--caller-config` and the override flags (`--seed`, `--phase-span`, …) | [`caller_params()`](https://ljwharbers.github.io/lasco/reference/caller_params.md) |
+| cDNA support of clone events | `call_scn.R --cdna` | [`cdna_support()`](https://ljwharbers.github.io/lasco/reference/cdna_support.md) |
+| track plots | `plot_cells.R --run <dir>` | [`cell_tracks()`](https://ljwharbers.github.io/lasco/reference/cell_tracks.md) + [`plot_cells_pdf()`](https://ljwharbers.github.io/lasco/reference/plot_cells_pdf.md) |
+| reading a written run | – | [`read_lasco()`](https://ljwharbers.github.io/lasco/reference/read_lasco.md) |
+| MEDICC2 input | R only | [`medicc2_pieces()`](https://ljwharbers.github.io/lasco/reference/medicc2_pieces.md), [`orient_clone_states()`](https://ljwharbers.github.io/lasco/reference/orient_clone_states.md), [`medicc2_table()`](https://ljwharbers.github.io/lasco/reference/medicc2_table.md) |
+
 ``` bash
-CALL=$(Rscript -e 'cat(system.file("scripts", "call_scn.R", package = "lasco"))')
-Rscript $CALL --dir results/sample/extract --out results/sample/caller --sex female --mode normal \
+call_scn.R --dir results/sample/extract --out results/sample/caller --sex female --mode normal \
     --cell-meta cell_meta.tsv --null-cells select
-Rscript $CALL --dir results/tumour/extract --out results/tumour/caller --sex male --mode tumour \
+call_scn.R --dir results/tumour/extract --out results/tumour/caller --sex male --mode tumour \
     --events "20q_gain=chr20:28000000-;3p_loss=chr3:1-90000000"
-Rscript $CALL --help
+plot_cells.R --run results/tumour/caller
+call_scn.R --help
 ```
+
+Both routes write the same files, which read back with
+[`read_lasco()`](https://ljwharbers.github.io/lasco/reference/read_lasco.md).
+`plot_cells.R` also works on a run written from R: it takes the
+extraction directory and the sex from the `dir:` and `sex:` lines of the
+run’s `NOTES.md`, which
+[`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
+records and
+[`write_lasco()`](https://ljwharbers.github.io/lasco/reference/write_lasco.md)
+writes. So you can switch from the command line to R at any step.
 
 ## Parameters
 

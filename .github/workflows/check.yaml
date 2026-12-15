@@ -274,7 +274,10 @@ jobs:
         env:
           FILTER: ${{ steps.select.outputs.filter }}
         run: |
+          # testthat takes the number of workers from getOption("Ncpus") before TESTTHAT_CPUS, and the runner's R
+          # profile sets Ncpus = 1 (R CMD check does not read that profile)
           Rscript -e '
+            options(Ncpus = as.integer(Sys.getenv("TESTTHAT_CPUS")))
             f = Sys.getenv("FILTER"); if (f == "ALL") f = NULL
             testthat::test_dir("tests/testthat", package = "lasco", load_package = "installed", filter = f,
                                reporter = "check", stop_on_failure = TRUE)'

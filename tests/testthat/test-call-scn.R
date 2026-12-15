@@ -1269,3 +1269,102 @@ test_that("haploid_model: precomputed features that disagree with the run's sett
   expect_true(any(grepl("built without haploid_model", x0$w)))
   expect_false(any(x0$r$regions$chrom == "chrY"))
 })
+
+# ---- command-line error paths and plot_cells.R on a call_scn.R output -------------------------------------------
+
+test_that("call_scn.R: missing --dir, bad --mode / --phasing / --sex / --cdna, missing inputs and invalid caller config values stop before any output", {
+  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("LASCO_TEST_CLI", "FALSE"))))
+  skip_on_cran()                                       # ~20 s of Rscript runs
+  rs = file.path(R.home("bin"), "Rscript")
+  run = function(...) suppressWarnings(system2(rs, c(system.file("scripts", "call_scn.R", package = "lasco"), ...),
+                                               stdout = TRUE, stderr = TRUE))
+  # bins_file() only looks for the name: every case below stops before the bins file is read
+  d = file.path(tempdir(), "callscn_cli_bad")
+  dir.create(d, showWarnings = FALSE)
+  file.create(file.path(d, "bins_100kb.h5ad"))
+  out = file.path(tempdir(), "callscn_cli_bad_out")
+  unlink(out, recursive = TRUE)
+  cm = file.path(tempdir(), "callscn_cli_bad_meta.tsv")
+  fwrite(data.table(barcode = "c1", cell_type = "epi"), cm, sep = "\t")
+  cc = tempfile(fileext = ".yaml")
+  writeLines(c("null_q: 2", "not_a_key: 1"), cc)
+  base = c("--dir", d, "--out", out)
+  bad = list(list(args = character(), msg = "call_scn.R: give --dir <extraction dir> (or --config + --sample)"),
+             list(args = c("--out", out, "--sex", "female"), msg = "give --dir <extraction dir>"),
+             list(args = c(base, "--mode", "cancer"), msg = "call_scn.R: --mode must be normal or tumour"),
+             list(args = c(base, "--phasing", "random"), msg = "--phasing must be auto, chromosome, block, loo or mirrored"),
+             list(args = c(base, "--sex", "unknown"), msg = "--sex: `sex` must be \"female\" or \"male\" (or \"F\" / \"M\"), not \"unknown\""),
+             list(args = c(base, "--sex", "female", "--centromeres", file.path(tempdir(), "no_such_cen.tsv")),
+                  msg = "centromere table not found: "),
+             list(args = c(base, "--sex", "female", "--cell-meta", cm), msg = "--cell-meta needs a `cell` column"),
+             list(args = c(base, "--sex", "female", "--cdna", file.path(tempdir(), "no_such.h5ad")), msg = "--cdna needs tumour mode"),
+             list(args = c(base, "--sex", "female", "--mode", "tumour", "--cdna", file.path(tempdir(), "no_such.h5ad")),
+                  msg = "--cdna: no cDNA allele layer at "),
+             list(args = c(base, "--sex", "female", "--caller-config", cc), msg = "call_scn: params$null_q must be one number in (0.5, 1)"))
+  for (b in bad) {
+    log = run(b$args)
+    expect_false(is.null(attr(log, "status")), info = b$msg)
+    expect_true(any(grepl(b$msg, log, fixed = TRUE)), info = paste(b$msg, paste(log, collapse = "\n")))
+  }
+  # the last case, the invalid caller config, also names its unknown key (a warning; the bad value is the error)
+  expect_true(any(grepl("unknown key\\(s\\) in .*: not_a_key", log)), info = paste(log, collapse = "\n"))
+  expect_false(dir.exists(out))
+})
+
+test_that("plot_cells.R plots a call_scn.R output end to end and re-plots its saved tracks; bad inputs fail with usage", {
+  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("LASCO_TEST_CLI", "FALSE"))))
+  skip_on_cran()                                       # ~20 s of Rscript runs
+  skip_if_not_installed("ggplot2")
+  skip_if_not_installed("patchwork")
+  rs = file.path(R.home("bin"), "Rscript")
+  run = function(script, ...) suppressWarnings(system2(rs, c(system.file("scripts", script, package = "lasco"), ...),
+                                                       stdout = TRUE, stderr = TRUE))
+  # the call_scn.R run of "call_scn.R runs on --dir / --out alone" when this file ran it, else the same run
+  ro = file.path(tempdir(), "callscn_cli")
+  if (!file.exists(file.path(ro, "result.rds"))) {
+    cen = file.path(tempdir(), "cli_centromeres.tsv")
+    fwrite(cs_centromeres(sim_norm_f$scn$bins), cen, sep = "\t")
+    log = run("call_scn.R", "--dir", sim_dir("sim_norm_f"), "--out", ro, "--sex", "female", "--centromeres", cen, "--cores", "1")
+    expect_null(attr(log, "status"))
+  }
+  cells = fread(file.path(ro, "cells.tsv"))$cell[c(1, 50, 100)]
+  # no --features: the feature step is recomputed on the run's extraction directory and sex (NOTES.md)
+  po = file.path(tempdir(), "callscn_cli_plots")
+  unlink(po, recursive = TRUE)
+  log = run("plot_cells.R", "--run", ro, "--out", po, "--cells", shQuote(paste(cells, collapse = ";")), "--cores", "1",
+            "--per-page", "2", "--save-tracks")
+  expect_null(attr(log, "status"), info = paste(log, collapse = "\n"))
+  expect_true(any(grepl("cell_features (celltype depth) on ", log, fixed = TRUE)))
+  idx = fread(file.path(po, "cells.tsv"))
+  expect_setequal(idx$cell, cells)
+  expect_identical(names(idx), c("cell", "clone", "stratum", "n_frag", "n_confirmed", "n_inherited", "file", "page"))
+  expect_true(all(idx$page %in% 1:2))
+  pdfs = file.path(po, unique(idx$file))
+  expect_true(all(file.exists(pdfs)))
+  expect_true(all(file.size(pdfs) > 0))
+  expect_true(all(vapply(pdfs, function(f) readChar(f, 4L, useBytes = TRUE), "") == "%PDF"))
+  tr = readRDS(file.path(po, "tracks.rds"))
+  expect_s3_class(tr, "cell_tracks")
+  expect_setequal(tr$meta$cell, cells)
+  # --tracks: the same plots from the saved tracks, without the feature step
+  po2 = file.path(tempdir(), "callscn_cli_plots2")
+  unlink(po2, recursive = TRUE)
+  log2 = run("plot_cells.R", "--run", ro, "--tracks", file.path(po, "tracks.rds"), "--out", po2, "--cores", "1", "--per-page", "2")
+  expect_null(attr(log2, "status"), info = paste(log2, collapse = "\n"))
+  expect_false(any(grepl("cell_features", log2, fixed = TRUE)))
+  expect_setequal(list.files(po2), setdiff(list.files(po), "tracks.rds"))
+  expect_equal(fread(file.path(po2, "cells.tsv")), idx)
+  # bad inputs: non-zero exit, the reason and the usage line
+  bad = list(list(args = c("--run", ro, "--features", file.path(tempdir(), "no_such_features.rds")), msg = "--features file not found: "),
+             list(args = c("--run", ro, "--tracks", file.path(tempdir(), "no_such_tracks.rds")), msg = "--tracks file not found: "),
+             list(args = c("--run", ro, "--dir", file.path(tempdir(), "no_such_extraction"), "--out", po2),
+                  msg = "no extraction directory: give --dir"),
+             list(args = c("--run", ro, "--tracks", file.path(po, "tracks.rds"), "--out", po2, "--cells", shQuote("nope_1;nope_2")),
+                  msg = "no cells to plot"))
+  for (b in bad) {
+    log = run("plot_cells.R", b$args)
+    expect_false(is.null(attr(log, "status")), info = b$msg)
+    expect_true(any(grepl(b$msg, log, fixed = TRUE)), info = paste(b$msg, paste(log, collapse = "\n")))
+    expect_true(any(grepl("Usage: plot_cells.R --run", log, fixed = TRUE)), info = b$msg)
+  }
+})

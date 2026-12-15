@@ -29,6 +29,7 @@ make_bins = function(chrom_sizes, bin_size = 1e5) {
 #' @return named numeric vector
 #' @export
 read_chrom_sizes = function(fai, chroms = paste0("chr", c(1:22, "X", "Y"))) {
+  # probe: a comment inside read_chrom_sizes (selection check; not for merging)
   if (!grepl("\\.fai$", fai)) fai = paste0(fai, ".fai")
   d = fread(fai, header = FALSE, select = 1:2, col.names = c("chrom", "len"))
   d = d[chrom %in% chroms]

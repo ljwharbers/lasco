@@ -54,6 +54,13 @@ test_that("arm_regions: one region per p / q arm from annotated bins; centromeri
   expect_identical(a$chrom, c("chr1", "chr1", "chr2", "chr2"))
   expect_equal(a$start, c(0, 6e5, 0, 3e5))                                # the "cen" bins between the arms are left out
   expect_equal(a$end, c(4e5, 1e6, 2e5, 5e5))
+  # double bin coordinates: `region` without scientific notation, and it parses back
+  expect_identical(a$region, c("chr1:0-400000", "chr1:600000-1000000", "chr2:0-200000", "chr2:300000-500000"))
+  expect_equal(parse_region(a$region)[, .(chrom, start, end)], a[, .(chrom, start, end)])
+  cen2 = data.table(chr = "chr1", start = 1, cen.left.base = 1.22e8, cen.right.base = 1.25e8, end = 2.5e8)
+  a2 = arm_regions(annotate_arms(make_bins(c(chr1 = 2.5e8), 1e6), cen2, pad = 0))
+  expect_identical(a2$region, c("chr1:0-122000000", "chr1:125000000-250000000"))
+  expect_equal(parse_region(a2$region)[, .(chrom, start, end)], a2[, .(chrom, start, end)])
   # integer bin coordinates: `region` is chrom:start-end and parses back
   bi = copy(b)[, `:=`(start = as.integer(start), end = as.integer(end))]
   ai = arm_regions(bi)

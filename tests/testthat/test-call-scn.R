@@ -81,6 +81,9 @@ test_that("caller_params reads caller.yaml (= caller_defaults) and applies overr
   expect_identical(caller_params(), pf)
   # a file that is given and missing is an error, not the defaults
   expect_error(caller_params(file.path(tempdir(), "no_such_caller.yaml")), "not found")
+  expect_error(caller_params(""), "not found")
+  for (bad in list(character(), c("a.yaml", "b.yaml"), NA_character_, 1))
+    expect_error(caller_params(bad), "`file` must be one path", info = format(bad))
   # the normal: / tumour: blocks are the full caller_normal() argument defaults / clone_defaults()
   expect_identical(pf$tumour, clone_defaults())
   expect_identical(pf$normal, normal_arg_defaults())
@@ -293,13 +296,32 @@ test_that("call_scn takes precomputed features, explicit null cells and multiple
   expect_null(r3$params$tumour)
 })
 
+test_that("call_scn records the centromere table of its feature step as an absolute path, also under an abbreviated name", {
+  # the feature step (with the arguments of cell_features()) returns the features of the default run: only the run
+  # note is under test
+  fe = norm_features()
+  mock = cell_features
+  body(mock) = quote(copy(fe))
+  environment(mock) = environment()
+  local_mocked_bindings(cell_features = mock)
+  cen = file.path(tempdir(), "callscn_cen_abbrev.tsv")
+  fwrite(cs_centromeres(sim_norm_f$scn$bins), cen, sep = "\t")
+  owd = setwd(tempdir())
+  r = tryCatch(call_scn(sim_dir("sim_norm_f"), "normal", sex = "female", embedding = FALSE, keep_scores = FALSE, verbose = FALSE,
+                        cen = basename(cen)), finally = setwd(owd))
+  expect_true(paste0("centromeres: ", normalizePath(cen)) %in% r$notes, info = paste(r$notes, collapse = "\n"))
+})
+
 test_that("call_scn with mask_f0 runs the bias mask pass and records it; depth is untouched", {
   res = norm_result()
   expect_null(res$null_fit$allelic_mask)                                  # default: no mask pass
   # the features of the default run (the mask pass starts from them; their parameters do not depend on the mask keys)
-  r = call_scn(sim_dir("sim_norm_f"), "normal", features = norm_features(), verbose = FALSE,
-               params = modifyList(caller_defaults(), list(mask_f0 = TRUE)))
-  expect_false(any(grepl("^centromeres:", r$notes)))                     # precomputed features: no centromere input
+  # (a centromere table given with precomputed features is not used: a warning, and no centromeres run note)
+  expect_warning(r <- call_scn(sim_dir("sim_norm_f"), "normal", features = norm_features(), verbose = FALSE,
+                               params = modifyList(caller_defaults(), list(mask_f0 = TRUE)),
+                               centromeres = cs_centromeres(sim_norm_f$scn$bins)),
+                 "these inputs of the feature step are not used: centromeres (...)", fixed = TRUE)
+  expect_false(any(grepl("^centromeres:", r$notes)))
   am = r$null_fit$allelic_mask
   expect_true(all(c("f0", "d0", "z_f0", "masked_rho", "masked_f0") %in% names(am)))
   expect_identical(am$masked, am$masked_f0)                               # mask_allelic off: the bias rule alone
@@ -781,7 +803,7 @@ test_that("call_scn.R runs on --dir / --out alone, without a sample yaml", {
   expect_null(attr(log, "status"))
   expect_true(all(file.exists(file.path(out, c("cells.tsv", "calls.tsv", "params.yaml", "NOTES.md")))))
   expect_false(any(grepl("^\\[1\\] \".*\\.h5ad\"", log)), info = paste(log, collapse = "\n"))   # no autoprinted bins file
-  expect_true(paste0("- centromeres: ", cen) %in% readLines(file.path(out, "NOTES.md")))
+  expect_true(paste0("- centromeres: ", normalizePath(cen)) %in% readLines(file.path(out, "NOTES.md")))
   # the same calls as the R API
   api = file.path(tempdir(), "callscn_cli_api")
   write_lasco(norm_result(), api)
@@ -1344,8 +1366,8 @@ test_that("plot_cells.R plots a call_scn.R output end to end and re-plots its sa
   expect_null(attr(log, "status"), info = paste(log, collapse = "\n"))
   expect_true(any(grepl("cell_features (celltype depth) on ", log, fixed = TRUE)))
   # the centromere table of the run (its NOTES.md line), not the hg38 default
-  expect_true(paste0("- centromeres: ", cen) %in% readLines(file.path(ro, "NOTES.md")))
-  expect_true(any(grepl(paste0("centromeres ", cen), log, fixed = TRUE)), info = paste(log, collapse = "\n"))
+  expect_true(paste0("- centromeres: ", normalizePath(cen)) %in% readLines(file.path(ro, "NOTES.md")))
+  expect_true(any(grepl(paste0("centromeres ", normalizePath(cen)), log, fixed = TRUE)), info = paste(log, collapse = "\n"))
   idx = fread(file.path(po, "cells.tsv"))
   expect_setequal(idx$cell, cells)
   expect_identical(names(idx), c("cell", "clone", "stratum", "n_frag", "n_confirmed", "n_inherited", "file", "page"))
@@ -1379,15 +1401,25 @@ test_that("plot_cells.R plots a call_scn.R output end to end and re-plots its sa
     d
   }
   ro_tab = ro_cen("callscn_cli_cen_table", "table")
-  ro_gone = ro_cen("callscn_cli_cen_gone", file.path(tempdir(), "no_such_recorded_cen.tsv"))
+  gone = file.path(tempdir(), "no_such_recorded_cen.tsv")
+  ro_gone = ro_cen("callscn_cli_cen_gone", gone)
+  # --centromeres wins over the NOTES.md line: the run that recorded "table" with the table given plots the same tracks
+  # as the run that took it from NOTES.md (the centromeric bins leave the depth windows, so another table changes them)
+  po3 = file.path(tempdir(), "callscn_cli_plots3")
+  unlink(po3, recursive = TRUE)
+  log3 = run("plot_cells.R", "--run", ro_tab, "--centromeres", cen, "--out", po3, "--cells", shQuote(paste(cells, collapse = ";")),
+             "--cores", "1", "--per-page", "2", "--save-tracks")
+  expect_null(attr(log3, "status"), info = paste(log3, collapse = "\n"))
+  expect_true(any(grepl(paste0("centromeres ", cen), log3, fixed = TRUE)), info = paste(log3, collapse = "\n"))
+  expect_equal(readRDS(file.path(po3, "tracks.rds")), tr)
   bad = list(list(args = c("--run", ro, "--features", file.path(tempdir(), "no_such_features.rds")), msg = "--features file not found: "),
              list(args = c("--run", ro, "--features", txt, "--out", po2), msg = "--features is not an .rds file: "),
              list(args = c("--run", ro, "--features", not_feat, "--out", po2), msg = "--features is not an scn_features .rds: "),
              list(args = c("--run", ro, "--tracks", txt, "--out", po2), msg = "--tracks is not an .rds file: "),
              list(args = c("--run", ro, "--centromeres", file.path(tempdir(), "no_such_cen.tsv"), "--out", po2),
                   msg = "--centromeres file not found: "),
-             list(args = c("--run", ro_tab, "--out", po2), msg = "give --centromeres"),
-             list(args = c("--run", ro_gone, "--out", po2), msg = "give --centromeres"),
+             list(args = c("--run", ro_tab, "--out", po2), msg = "was given a centromere table in R (NOTES.md: `centromeres: table`): give --centromeres"),
+             list(args = c("--run", ro_gone, "--out", po2), msg = paste0("centromere table is gone (NOTES.md: `centromeres: ", gone, "`): give --centromeres")),
              list(args = c("--run", ro, "--tracks", file.path(tempdir(), "no_such_tracks.rds")), msg = "--tracks file not found: "),
              list(args = c("--run", ro, "--dir", file.path(tempdir(), "no_such_extraction"), "--out", po2),
                   msg = "no extraction directory: give --dir"),

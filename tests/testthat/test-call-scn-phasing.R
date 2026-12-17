@@ -205,3 +205,6 @@ test_that("a run without allele votes: the phasing checks stay quiet (normal: de
                                          groups = "group", verbose = FALSE, centromeres = cs_centromeres(t2$scn$bins))),
                "caller_tumour: no allele votes")
 })
+
+# the cached simulations and runs serve this file only: free them for the next test file of this process
+rm(list = ls(call_cache), envir = call_cache)

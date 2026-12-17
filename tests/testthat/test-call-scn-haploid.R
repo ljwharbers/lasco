@@ -218,3 +218,6 @@ test_that("haploid_model: precomputed features that disagree with the run's sett
   expect_true(any(grepl("built without haploid_model", x0$w)))
   expect_false(any(x0$r$regions$chrom == "chrY"))
 })
+
+# the cached simulations and runs serve this file only: free them for the next test file of this process
+rm(list = ls(call_cache), envir = call_cache)

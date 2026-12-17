@@ -1,6 +1,7 @@
 # helper-phase-span.R: fixtures of test-phase-span*.R: a male tumour simulation with sim_tum2's clones and events
 # (helper-caller.R) on one phase set per chromosome (a hybrid phase) whose population phase has a switch error every
-# ~2 Mb, written in the extraction layout, its features and tumour-mode runs, cached for the test process.
+# ~2 Mb, written in the extraction layout, its features and tumour-mode runs, cached in ps_cache, which each of these
+# test files empties at its end (as when they were one file).
 
 ps_cache = new.env()
 ps_cached = function(name, build) {

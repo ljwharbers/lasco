@@ -1,6 +1,6 @@
 # helper-call-scn.R: fixtures of the call_scn() test files (test-call-scn*.R): simulations written in the extraction
 # layout, call_scn() with its warnings collected, and call_scn() on sim_norm_f in normal mode and its features. Built
-# on first use and cached for the test process (a parallel worker builds them once for the files it runs).
+# on first use and cached in call_cache, which each of these test files empties at its end, as the one file did.
 
 # centromere table of sim_genome(): p = [0, 0.4 x length)
 cs_centromeres = function(bins) {

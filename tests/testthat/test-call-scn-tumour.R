@@ -137,3 +137,6 @@ test_that("tumour_null_fit / call_scn: a selection that keeps most of the cells 
   expect_match(wn, "does not show that they are copy-number neutral", fixed = TRUE)
   expect_true(any(grepl("; caution: the selection keeps", x$r$notes, fixed = TRUE)))
 })
+
+# the cached simulations and runs serve this file only: free them for the next test file of this process
+rm(list = ls(call_cache), envir = call_cache)

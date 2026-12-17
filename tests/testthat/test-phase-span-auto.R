@@ -179,3 +179,6 @@ test_that("cell_tracks follows the chromosomes of an automatic cap; a number giv
   expect_false(isTRUE(all.equal(t1$baf, ta$baf)))
   expect_identical(cell_tracks(f, r1, cells = cc, phase_span = ps_span)$baf, ta$baf)
 })
+
+# the cached simulation and runs serve this file only: free them for the next test file of this process
+rm(list = ls(ps_cache), envir = ps_cache)

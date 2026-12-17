@@ -604,3 +604,6 @@ test_that("plot_cells.R on a call_scn.R --features run reads the recorded featur
   expect_true(any(grepl("--dir, --sex or --centromeres given: recomputing the feature step", log, fixed = TRUE)), info = paste(log, collapse = "\n"))
   expect_true(any(grepl("no extraction directory: give --dir", log, fixed = TRUE)))
 })
+
+# the cached simulations and runs serve this file only: free them for the next test file of this process
+rm(list = ls(call_cache), envir = call_cache)

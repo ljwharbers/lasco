@@ -325,3 +325,6 @@ test_that("cell_tracks: the oriented BAF follows the result's span; Inf reproduc
   expect_identical(n_def$baf, cell_tracks(f, old, cells = cc, orient = "none")$baf)
   expect_error(cell_tracks(f, a, cells = cc, phase_span = 0), "`phase_span` must be NULL or one number > 0")
 })
+
+# the cached simulation and runs serve this file only: free them for the next test file of this process
+rm(list = ls(ps_cache), envir = ps_cache)

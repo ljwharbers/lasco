@@ -472,3 +472,6 @@ test_that("scn_embedding is reproducible (seeded truncated SVD) and named by cel
   expect_identical(e1, scn_embedding(d, res$cells$cell, res$feature_info$use))
   expect_identical(e1, res$embedding)
 })
+
+# the cached simulations and runs serve this file only: free them for the next test file of this process
+rm(list = ls(call_cache), envir = call_cache)

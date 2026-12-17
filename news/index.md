@@ -6,7 +6,35 @@
   **A**llele-specific **S**ingle-cell **CO**py number, in the README,
   the package help page, `DESCRIPTION`, the getting-started vignette and
   the extractor README.
-
+- `plot_cells.R --centromeres <tsv>`: the centromere table of the
+  recomputed feature step. Without it the script recomputed the features
+  with the hg38 arms whatever table the run used.
+  [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
+  now records a `centromeres: <path>` run note (the absolute path;
+  `centromeres: table` for a table given in R) when its feature step is
+  given a table, and `plot_cells.R` uses that line by default, as it
+  does for `dir:` and `sex:`; a recorded path that is gone, or a table
+  given in R, stops with a request for `--centromeres`. Runs without the
+  line (the hg38 default, and runs written before this change) use hg38
+  as before. A run made on precomputed features records no table: give
+  `--centromeres` when the features were built on another table. Calls
+  are unchanged.
+- `caller_params(file)` and `call_scn.R --caller-config` stop when the
+  given caller config does not exist; before, a mistyped path ran with
+  the package defaults without a word. `file = NULL` still means the
+  package’s `caller.yaml`; anything else must be one existing file, so
+  `file = ""` now stops too (it used to return
+  [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md),
+  without the `normal:` / `tumour:` blocks of `caller.yaml`).
+- [`arm_regions()`](https://ljwharbers.github.io/lasco/reference/arm_regions.md)
+  writes the coordinates of its `region` strings without scientific
+  notation (`chr1:0-122000000`, not `chr1:0-1.22e+08`), so they parse
+  back with the region parser.
+- `plot_cells.R`: a `--tracks` or `--features` file that is not an
+  `.rds` (or a `--features` object that is not an `scn_features`) stops
+  with the reason and the usage line instead of a raw R error.
+- `call_scn.R` no longer prints a stray `[1] ".../bins_100kb.h5ad"` line
+  at the start of a run.
 - **Several libraries of one sample: `lasco combine`** (new extractor
   command; the caller is unchanged). A sample sequenced as several
   libraries (replicates, or a tumour and its matched normal called
@@ -29,7 +57,6 @@
   combine leaves `--out` as it was. The cDNA layers are combined too
   when every input holds one; `lasco combine-cdna` combines layers kept
   in other directories. The extraction format version is unchanged.
-
 - **Documentation: command line or R.**
   [`vignette("lasco")`](https://ljwharbers.github.io/lasco/articles/lasco.md)
   has a section “Two routes: command line or R” with every step and its
@@ -43,7 +70,6 @@
   `plot_cells.R` on the PATH
   (`install -m 0755 inst/scripts/call_scn.R inst/scripts/plot_cells.R "$CONDA_PREFIX/bin/"`,
   after every `R CMD INSTALL .`), as the container does.
-
 - **Documentation: phasing.** The phasing section of
   [`vignette("lasco-inputs")`](https://ljwharbers.github.io/lasco/articles/lasco-inputs.md)
   now states what matters for a chromosome-scale phase, its switch error
@@ -64,7 +90,6 @@
   block-wise Hamming distance above 40 %: “chromosome-scale” names the
   regime (one phase set per chromosome), not accuracy along the
   chromosome, and the documentation no longer implies otherwise.
-
 - Documentation of inputs a first-time user could not find: the
   reference panel, genetic maps and a recipe for the
   `select-hets --loci` file; the contig names of the PLINK maps (`1`)
@@ -73,7 +98,6 @@
   activates the caller’s `frac_chrM` cell filter; that the tandem-repeat
   bin filter is inactive without `--trf`; the whitelist format; and a
   recipe for the 10x Multiome GEX / ATAC barcode map.
-
 - **Normal mode: pooled loss and CN-LOH on chromosome-scale phase
   sets.** A pooled score summed the members’ depth term and their
   oriented allele term. Switch errors of a chromosome-scale phase
@@ -91,7 +115,6 @@
   scores use the windowed term (`win_score` not “none”) and the phasing
   orientation is chromosome-scale. A run note says when the rule
   applies.
-
   - Pooled gain calls can change too: the region scales and pooled
     thresholds are fitted on the null pools’ best state, which can now
     be a windowed loss or CN-LOH row.

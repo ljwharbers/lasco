@@ -116,7 +116,7 @@ res
 #>   regions: 97
 #>   calls: 13446 rows, 735 called, 653 reportable
 #>   clones: 0
-#>   notes: 23
+#>   notes: 24
 ```
 
 Calls are per cell and region; `events` merges a cell’s overlapping
@@ -338,12 +338,14 @@ call_scn.R --help
 Both routes write the same files, which read back with
 [`read_lasco()`](https://ljwharbers.github.io/lasco/reference/read_lasco.md).
 `plot_cells.R` also works on a run written from R: it takes the
-extraction directory and the sex from the `dir:` and `sex:` lines of the
-run’s `NOTES.md`, which
+extraction directory, the sex and the centromere table from the `dir:`,
+`sex:` and `centromeres:` lines of the run’s `NOTES.md`, which
 [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
 records and
 [`write_lasco()`](https://ljwharbers.github.io/lasco/reference/write_lasco.md)
-writes. So you can switch from the command line to R at any step.
+writes (a centromere table given in R as a table, not a path, is passed
+with `--centromeres`). So you can switch from the command line to R at
+any step.
 
 ## Parameters
 

@@ -21,8 +21,8 @@ caller_params(file = NULL, overrides = list())
 
 - file:
 
-  YAML file (NULL = the package's `caller.yaml`; a missing file gives
-  the defaults)
+  YAML file (NULL = the package's `caller.yaml`; a file that is given
+  and does not exist is an error)
 
 - overrides:
 

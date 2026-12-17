@@ -182,7 +182,7 @@ real data they come from your own annotation through
 <span><span class="co">#&gt;   regions: 97</span></span>
 <span><span class="co">#&gt;   calls: 13446 rows, 735 called, 653 reportable</span></span>
 <span><span class="co">#&gt;   clones: 0</span></span>
-<span><span class="co">#&gt;   notes: 23</span></span></code></pre></div>
+<span><span class="co">#&gt;   notes: 24</span></span></code></pre></div>
 <p>Calls are per cell and region; <code>events</code> merges a cell’s
 overlapping calls into events.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
@@ -446,10 +446,12 @@ and in a conda environment built from a checkout with the
 <span id="cb9-6"><a href="#cb9-6" tabindex="-1"></a><span class="ex">call_scn.R</span> <span class="at">--help</span></span></code></pre></div>
 <p>Both routes write the same files, which read back with
 <code><a href="../reference/read_lasco.html">read_lasco()</a></code>. <code>plot_cells.R</code> also works on a run
-written from R: it takes the extraction directory and the sex from the
-<code>dir:</code> and <code>sex:</code> lines of the run’s
-<code>NOTES.md</code>, which <code><a href="../reference/call_scn.html">call_scn()</a></code> records and
-<code><a href="../reference/write_lasco.html">write_lasco()</a></code> writes. So you can switch from the command
+written from R: it takes the extraction directory, the sex and the
+centromere table from the <code>dir:</code>, <code>sex:</code> and
+<code>centromeres:</code> lines of the run’s <code>NOTES.md</code>,
+which <code><a href="../reference/call_scn.html">call_scn()</a></code> records and <code><a href="../reference/write_lasco.html">write_lasco()</a></code>
+writes (a centromere table given in R as a table, not a path, is passed
+with <code>--centromeres</code>). So you can switch from the command
 line to R at any step.</p>
 </div>
 <div class="section level2">

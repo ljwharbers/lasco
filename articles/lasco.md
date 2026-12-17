@@ -1,9 +1,10 @@
 # Getting started with LASCO
 
-LASCO calls copy-number alterations in single cells from SPLONGGET data:
-single-cell long-read DNA sequencing in which every read carries a 10x
-Multiome cell barcode and is sequenced on Oxford Nanopore. Per cell and
-region it combines two channels:
+LASCO (Long-read Allele-specific Single-cell Copy number) calls
+copy-number alterations in single cells from SPLONGGET data: single-cell
+long-read DNA sequencing in which every read carries a 10x Multiome cell
+barcode and is sequenced on Oxford Nanopore. Per cell and region it
+combines two channels:
 
 - **depth**: fragments per region against an expected count from a
   reference (cells of the same cell type in normal tissue, a GC /

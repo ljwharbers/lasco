@@ -1,6 +1,7 @@
-# LASCO: single-cell copy-number calling from long-read single-cell DNA data
+# LASCO: Long-read Allele-specific Single-cell Copy number
 
-The caller
+Single-cell copy-number calling from long-read single-cell DNA data. The
+caller
 [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
 runs on an extraction directory written by the companion Python
 extractor (`lasco run`): per-cell region features

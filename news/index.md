@@ -2,6 +2,11 @@
 
 ## lasco (development version)
 
+- Documentation: the name is spelled out as LASCO, **L**ong-read
+  **A**llele-specific **S**ingle-cell **CO**py number, in the README,
+  the package help page, `DESCRIPTION`, the getting-started vignette and
+  the extractor README.
+
 - **Several libraries of one sample: `lasco combine`** (new extractor
   command; the caller is unchanged). A sample sequenced as several
   libraries (replicates, or a tumour and its matched normal called
@@ -24,6 +29,7 @@
   combine leaves `--out` as it was. The cDNA layers are combined too
   when every input holds one; `lasco combine-cdna` combines layers kept
   in other directories. The extraction format version is unchanged.
+
 - **Documentation: command line or R.**
   [`vignette("lasco")`](https://ljwharbers.github.io/lasco/articles/lasco.md)
   has a section “Two routes: command line or R” with every step and its
@@ -37,6 +43,7 @@
   `plot_cells.R` on the PATH
   (`install -m 0755 inst/scripts/call_scn.R inst/scripts/plot_cells.R "$CONDA_PREFIX/bin/"`,
   after every `R CMD INSTALL .`), as the container does.
+
 - **Documentation: phasing.** The phasing section of
   [`vignette("lasco-inputs")`](https://ljwharbers.github.io/lasco/articles/lasco-inputs.md)
   now states what matters for a chromosome-scale phase, its switch error
@@ -57,6 +64,7 @@
   block-wise Hamming distance above 40 %: “chromosome-scale” names the
   regime (one phase set per chromosome), not accuracy along the
   chromosome, and the documentation no longer implies otherwise.
+
 - Documentation of inputs a first-time user could not find: the
   reference panel, genetic maps and a recipe for the
   `select-hets --loci` file; the contig names of the PLINK maps (`1`)
@@ -65,6 +73,7 @@
   activates the caller’s `frac_chrM` cell filter; that the tandem-repeat
   bin filter is inactive without `--trf`; the whitelist format; and a
   recipe for the 10x Multiome GEX / ATAC barcode map.
+
 - **Normal mode: pooled loss and CN-LOH on chromosome-scale phase
   sets.** A pooled score summed the members’ depth term and their
   oriented allele term. Switch errors of a chromosome-scale phase
@@ -82,6 +91,7 @@
   scores use the windowed term (`win_score` not “none”) and the phasing
   orientation is chromosome-scale. A run note says when the rule
   applies.
+
   - Pooled gain calls can change too: the region scales and pooled
     thresholds are fitted on the null pools’ best state, which can now
     be a windowed loss or CN-LOH row.

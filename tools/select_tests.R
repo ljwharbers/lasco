@@ -226,17 +226,22 @@ decide = function(st) {
 
 # ---- shards -------------------------------------------------------------------------------------------------------------
 
-# seconds per test file from TIMES_FILE (test_file, seconds); a file without a time gets the median of the others
+# seconds per test file from TIMES_FILE (test_file, seconds); a file without a time gets the median of the others; no
+# readable times file: every file the same
 test_times = function(tests) {
-  t = if (file.exists(TIMES_FILE)) read.delim(TIMES_FILE, colClasses = c("character", "numeric")) else data.frame()
-  s = if (nrow(t)) t$seconds[match(tests, t$test_file)] else rep(NA_real_, length(tests))
-  s[is.na(s)] = if (nrow(t)) stats::median(t$seconds) else 60
+  t = tryCatch(suppressWarnings(read.delim(TIMES_FILE, colClasses = "character")), error = function(e) NULL)
+  if (!all(c("test_file", "seconds") %in% names(t))) t = NULL
+  t = data.frame(test_file = as.character(t$test_file), seconds = suppressWarnings(as.numeric(t$seconds)))
+  t = t[!is.na(t$seconds) & t$seconds >= 0, ]
+  if (file.exists(TIMES_FILE) && !NROW(t)) message("::warning file=", TIMES_FILE, "::no run times read; shards by file count")
+  s = if (NROW(t)) t$seconds[match(tests, t$test_file)] else rep(NA_real_, length(tests))
+  s[is.na(s)] = if (NROW(t)) stats::median(t$seconds) else 60
   stats::setNames(s, tests)
 }
 
 # the test files of shard k of n: longest first, each to the shard with the least time so far (ties: lowest shard)
 shard_tests = function(tests, k, n) {
-  if (!length(tests)) return(character())
+  if (!length(tests)) return(structure(character(), seconds = 0))
   s = test_times(tests)
   o = order(-s, names(s), method = "radix")
   load = numeric(n)
@@ -291,7 +296,8 @@ main = function(args) {
     s
   })
   decision = decide(st)
-  for (w in st$warn) message(w)
+  first = is.null(shard) || bad_shard || kn[1] == 1  # the other shards leave the warnings and the summary to shard 1
+  if (first) for (w in st$warn) message(w)
   if (length(st$all)) message("ALL: ", paste(unique(st$all), collapse = "; "))
   out = decision
   shard_md = NULL
@@ -307,7 +313,8 @@ main = function(args) {
   writeLines(out)
   if (!is.null(summary_file) && !is.na(summary_file)) tryCatch({
     n_tests = length(list.files(TEST_DIR, pattern = "^test-.*\\.R$"))
-    cat(c(summary_md(st, decision, n_tests), shard_md), file = summary_file, sep = "\n", append = TRUE)
+    md = if (first) summary_md(st, decision, n_tests) else c("## R test selection", "", "The selection: summary of shard 1.", "")
+    cat(c(md, shard_md), file = summary_file, sep = "\n", append = TRUE)
   }, error = function(e) message("could not write the summary: ", conditionMessage(e)),
      warning = function(w) message("could not write the summary: ", conditionMessage(w)))
 }

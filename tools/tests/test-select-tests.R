@@ -290,3 +290,40 @@ test_that("--shard splits a selection, keeps NONE, and a bad --shard prints ALL"
 test_that("a change to tests/test-times.tsv alone runs nothing", {
   expect_identical(one(edits = list("tests/test-times.tsv" = c("test_file\tseconds", "a\t3"))), "NONE")
 })
+
+test_that("an unreadable tests/test-times.tsv shards by file count with a warning; only shard 1 repeats the selection", {
+  d = make_repo()
+  commit(d, edits = list("DESCRIPTION" = "Package: fake2"))
+  old = setwd(d)
+  on.exit(setwd(old))
+  for (bad in list(c("file\tsecs", "a\t3"), c("test_file\tseconds", "a\tslow"), "\001")) {
+    writeLines(bad, "tests/test-times.tsv")
+    err = tempfile()
+    out = suppressWarnings(system2(rscript, c(shQuote(selector), "base", "--shard", "1/2"), stdout = TRUE, stderr = err))
+    expect_identical(out, "^(a|cfg)$", info = bad[1])
+    expect_true(any(grepl("::warning file=tests/test-times.tsv::no run times read", readLines(err), fixed = TRUE)))
+  }
+  unlink("tests/test-times.tsv")
+  setwd(old)
+  d2 = make_repo()
+  commit(d2, lines = list(list("R/b.R", "untested = function() 2", "untested = function() 3"),
+                          list("R/a.R", "  y = x + K", "  y = x + K + 0")))
+  setwd(d2)
+  run = function(k) {
+    err = tempfile()
+    sfile = tempfile(fileext = ".md")
+    out = suppressWarnings(system2(rscript, c(shQuote(selector), "base", "--shard", paste0(k, "/2"), "--summary", sfile),
+                                   stdout = TRUE, stderr = err))
+    list(out = out, err = readLines(err), summary = readLines(sfile))
+  }
+  r1 = run(1)
+  r2 = run(2)
+  expect_identical(c(r1$out, r2$out), c("^(a)$", "^(b)$"))
+  expect_true(any(grepl("untested() changed, but no test file runs it", r1$err, fixed = TRUE)))
+  expect_false(any(grepl("::warning", r2$err, fixed = TRUE)))
+  expect_true(any(grepl("| a | `f()` in R/a.R |", r1$summary, fixed = TRUE)))
+  expect_true(any(grepl("Shard 1 of 2: 1 of the 2 selected test files", r1$summary, fixed = TRUE)))
+  expect_false(any(grepl("| a |", r2$summary, fixed = TRUE)))
+  expect_true(any(grepl("summary of shard 1", r2$summary, fixed = TRUE)))
+  expect_true(any(grepl("Shard 2 of 2: 1 of the 2 selected test files", r2$summary, fixed = TRUE)))
+})

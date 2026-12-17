@@ -5,11 +5,14 @@ n_events, clone / posterior / doublet_like / ref_pool when present),
 `calls.tsv` (cell- and clone-level calls: called rows in normal mode,
 all inherited / confirmed rows in tumour mode), `pooled_calls.tsv`
 (called pool rows), `events.tsv`, `thresholds.tsv`, `null_fit.tsv`
-(depth t rows + rho; tumour mode also the confirmation null:
-`depth_t_confirm` rows, always the input depth t, and
-`allelic_rho_confirm`, refitted on the reference pool with
-`ref_null = "rho"`), `false_calls.tsv` + `false_events.tsv` +
-`expected_false.tsv` (normal mode;
+(depth t rows + rho; normal mode with the windowed allele term also
+`allelic_rho_window`; tumour mode also `reference_thr`, the threshold of
+[`clean_reference()`](https://ljwharbers.github.io/lasco/reference/clean_reference.md),
+and the confirmation null: `depth_t_confirm` rows, always the input
+depth t, and `allelic_rho_confirm`, refitted on the reference pool with
+`ref_null = "rho"` and at least `min_ref` pool cells, else the input
+rho), `false_calls.tsv` + `false_events.tsv` + `expected_false.tsv`
+(normal mode;
 [`event_fdr()`](https://ljwharbers.github.io/lasco/reference/event_fdr.md)),
 `null_selection_check.tsv` (normal mode with
 `call_scn(null_check = TRUE)`), tumour mode: `clones.tsv`,

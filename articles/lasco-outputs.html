@@ -90,13 +90,7 @@ The rules behind the columns are in
 <tbody>
 <tr class="odd">
 <td><code>cells.tsv</code></td>
-<td>one row per called cell: cell type, depth stratum, null cell flag,
-<code>n_calls</code>, <code>n_events</code>, and the
-<code>multiplet</code> flag (normal mode always; tumour mode when
-<code>multiplets</code> are given: the cells above its
-<code>multiplet_prob</code>); tumour mode adds <code>clone</code>,
-<code>posterior</code>, <code>doublet_like</code>,
-<code>ref_pool</code>
+<td>one row per called cell; see <a href="#cells">Cells</a>
 </td>
 </tr>
 <tr class="even">
@@ -113,7 +107,7 @@ default: experimental, not calibrated per event)</td>
 </tr>
 <tr class="even">
 <td><code>events.tsv</code></td>
-<td>a cell’s overlapping called regions merged into events; see <a href="#events">Events</a>
+<td>a cell’s nested called regions merged into events; see <a href="#events">Events</a>
 </td>
 </tr>
 <tr class="odd">
@@ -158,7 +152,14 @@ segments, clone window profiles, the normal reference cells</td>
 </tr>
 <tr class="even">
 <td><code>summary.tsv</code></td>
-<td>headline numbers (<code><a href="../reference/lasco_summary.html">lasco_summary()</a></code>)</td>
+<td>headline numbers (<code><a href="../reference/lasco_summary.html">lasco_summary()</a></code>), one per row:
+<code>section</code> (<code>cells</code>, <code>calls</code>,
+<code>false_calls</code>, <code>false_events</code>,
+<code>events</code>, <code>null_check</code>, <code>clones</code>),
+<code>item</code>, <code>value</code>, <code>n</code> (the denominator
+or count of <code>value</code>; for <code>calls</code> rows the
+reportable ones among the called rows) and <code>note</code>
+</td>
 </tr>
 <tr class="odd">
 <td><code>params.yaml</code></td>
@@ -194,6 +195,94 @@ large)</td>
 <td><code>cdna_support.tsv</code></td>
 <td>tumour mode with <code>call_scn.R --cdna</code>: cDNA allelic
 support of the clone events (<code><a href="../reference/cdna_support.html">cdna_support()</a></code>); see <a href="#cdna-support-tumour-mode-opt-in">cDNA support</a>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section level2">
+<h2 id="cells">Cells<a class="anchor" aria-label="anchor" href="#cells"></a>
+</h2>
+<p><code>cells.tsv</code>, one row per called cell:</p>
+<table class="table">
+<colgroup>
+<col width="50%">
+<col width="50%">
+</colgroup>
+<thead><tr class="header">
+<th>column</th>
+<th>meaning</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td><code>qc</code></td>
+<td>the cell passes <code><a href="../reference/cell_qc.html">cell_qc()</a></code> (with <code>cells</code>
+given, the cells are called without QC, so <code>qc</code> can be
+FALSE)</td>
+</tr>
+<tr class="even">
+<td>
+<code>n_frag</code>, <code>stratum</code>
+</td>
+<td>clean fragments (<code>n_clean</code>, else <code>n_pass</code>,
+else <code>n_frag</code> of the cell QC table, or <code>n_frag</code> of
+<code>cell_meta</code>) and the depth stratum they give
+(<code>&lt;20k</code>, <code>20-50k</code>, <code>&gt;=50k</code>)</td>
+</tr>
+<tr class="odd">
+<td><code>cell_type</code></td>
+<td>the cell type (<code>cell_meta</code>, or the cell table of the
+extraction)</td>
+</tr>
+<tr class="even">
+<td><code>fold</code></td>
+<td>normal mode: the cell’s cross-validation fold: the <code>fold</code>
+column of <code>cell_meta</code> when it has one for every cell, else
+assigned (1 to <code>n_folds</code>, 4 by default). Its rows are
+thresholded with the thresholds of that <code>fold</code> in
+<code>thresholds.tsv</code>, trained on the null rows of the other
+folds. Tumour mode: the <code>cell_meta</code> fold (NA without
+one)</td>
+</tr>
+<tr class="odd">
+<td><code>null_cell</code></td>
+<td>normal mode: a null cell (selected, or given with
+<code>null_cells</code>): its null rows train the thresholds. Tumour
+mode: one of the given <code>null_cells</code>, else flagged
+<code>flat</code> in <code>cell_meta</code>
+</td>
+</tr>
+<tr class="even">
+<td>
+<code>n_calls</code>, <code>n_events</code>
+</td>
+<td>the cell’s reportable called cell-level rows and its cell-level
+events</td>
+</tr>
+<tr class="odd">
+<td><code>multiplet</code></td>
+<td>normal mode always; tumour mode when <code>multiplets</code> are
+given: the cells above its <code>multiplet_prob</code>
+</td>
+</tr>
+<tr class="even">
+<td>
+<code>clone</code>, <code>posterior</code>,
+<code>doublet_like</code>, <code>ref_pool</code>,
+<code>assigned</code>
+</td>
+<td>tumour mode: as in <code>assignments.tsv</code> (<a href="#clone-tables-tumour-mode">Clone tables</a>)</td>
+</tr>
+<tr class="odd">
+<td><code>group</code></td>
+<td>tumour mode: the <code>group</code> column of <code>cell_meta</code>
+(NA without one)</td>
+</tr>
+<tr class="even">
+<td><code>flat</code></td>
+<td>tumour mode: the <code>flat</code> column of <code>cell_meta</code>
+(with <code>null_cells</code> given: whether the cell is one of them);
+NA without <code>cell_meta</code>
 </td>
 </tr>
 </tbody>
@@ -250,7 +339,9 @@ rows: the segment LLR and <code>min_llr</code>)</td>
 <code>score &gt; max(thr, 0)</code>: a call needs both the threshold
 and a positive score, so a negative null threshold (possible in classes
 with many allele votes) never calls a row on which neutral is at least
-as likely. A window gain is called by the <a href="lasco-calling-details.html#window-gain-rule-normal-mode">window
+as likely (per-cell rows: a pool row’s <code>score</code> is
+standardised, so its sign does not compare it with neutral;
+<code>s_comb_llr</code> does). A window gain is called by the <a href="lasco-calling-details.html#window-gain-rule-normal-mode">window
 gain rule</a> and need not exceed <code>thr</code>
 </td>
 </tr>
@@ -319,9 +410,45 @@ a called per-cell row; values below</td>
 molecule votes of the cell in the region</td>
 </tr>
 <tr class="odd">
-<td><code>stratum</code></td>
+<td>
+<code>stratum</code>, <code>fold</code>
+</td>
 <td>normal mode, cell rows: the cell’s depth stratum (clean fragments;
-<code>&lt;20k</code>, <code>20-50k</code>, <code>&gt;=50k</code>)</td>
+<code>&lt;20k</code>, <code>20-50k</code>, <code>&gt;=50k</code>) and
+cross-validation fold, which select the row’s threshold (<a href="#cells">Cells</a>)</td>
+</tr>
+<tr class="even">
+<td><code>f_state</code></td>
+<td>normal mode with the <code>normal_att</code> state set
+(<code>states_normal: "normal_att"</code>, or <code>"auto"</code> on
+chromosome-scale phasing), cell rows: the major-haplotype fraction of
+the best-fitting allelic row of the called state (the windowed term
+substituted where the scores use it); NA on neutral and depth-only
+rows</td>
+</tr>
+<tr class="odd">
+<td><code>n</code></td>
+<td>pool rows: the pool’s cells with an eligible row in the region</td>
+</tr>
+<tr class="even">
+<td>
+<code>s_comb</code>, <code>s_loo</code>
+</td>
+<td>pool rows: the pooled best combined LLR and (with
+<code>pool_loo</code>, the default) the pooled LLR of the called state
+without the cell that contributes most to it. With
+<code>pool_standardize</code> (the default) both are standardised per
+region by the median and MAD (times a tail factor with
+<code>pool_tail_q</code>) of the best LLR of the region’s null pools
+(<code><a href="../reference/pool_scale.html">?pool_scale</a></code>). <code>score</code> is
+<code>s_rob = min(s_comb, s_loo)</code> with <code>pool_loo</code>, else
+<code>s_comb</code>
+</td>
+</tr>
+<tr class="odd">
+<td><code>s_comb_llr</code></td>
+<td>pool rows with <code>pool_standardize</code>: the unstandardised
+best combined LLR</td>
 </tr>
 <tr class="even">
 <td>
@@ -339,6 +466,10 @@ load</a>); NA on other rows</td>
 </tr>
 </tbody>
 </table>
+<p><code>calls.tsv</code> and <code>pooled_calls.tsv</code> share one
+set of columns: the per-cell columns are NA on pool rows and the pool
+columns (<code>n</code>, <code>s_comb</code>, <code>s_loo</code>,
+<code>s_comb_llr</code>) NA on cell rows.</p>
 <p>Values of <code>resolved</code>, appended with <code>;</code> when a
 row gets more than one:</p>
 <ul>
@@ -376,12 +507,17 @@ pools and depth-only regions (male chrX / chrY). Absent with
 <div class="section level2">
 <h2 id="events">Events<a class="anchor" aria-label="anchor" href="#events"></a>
 </h2>
-<p><code>events.tsv</code> merges a cell’s overlapping called regions of
-one <code>state</code> into events, one row per event:
+<p><code>events.tsv</code> merges the reportable called regions of a
+cell (pool, clone) and one <code>state</code> on a chromosome into
+events: a region nested in a larger called region joins it, overlapping
+regions that are not nested stay separate events
+(<code><a href="../reference/consolidate_calls.html">consolidate_calls()</a></code>). One row per event:
 <code>cell</code>, <code>chrom</code>, <code>start</code>,
-<code>end</code>, <code>state</code>, <code>top_region</code>,
-<code>score</code> (the score of the top region), <code>level</code>,
-<code>top_class</code> and <code>n_regions</code> (the called regions
+<code>end</code>, <code>state</code>, <code>top_region</code> (the
+event’s largest called region, ties to the higher score; it gives
+<code>start</code> and <code>end</code>), <code>score</code> (the score
+of the top region), <code>level</code>, <code>top_class</code> (the
+class of the top region) and <code>n_regions</code> (the called regions
 merged). Normal mode adds:</p>
 <table class="table">
 <colgroup>
@@ -462,12 +598,72 @@ model</a>)</td>
 </tbody>
 </table>
 <p>The features table (<code>features.tsv.gz</code>) repeats these per
-cell with the depth columns (<code>x</code>, <code>e</code>,
-<code>log2ratio</code>, <code>sd_null</code>, <code>z</code>), the
-allele columns (<code>nA</code>, <code>nB</code>, <code>n_hap</code>,
-<code>n_blocks</code>, <code>f</code>, <code>orient</code>) and, with
-chromosome-scale (hybrid) phasing, the windowed allele term on the
-autosomal regions that have allele votes (<a href="lasco-calling-details.html#windowed-allele-term-normal-mode">Windowed
+cell, with the cell’s <code>stratum</code>, <code>n_frag</code>,
+<code>cell_type</code> and the feature step’s <code>group</code>,
+<code>fold</code> and <code>null_cell</code> (the <code>cell_meta</code>
+columns <code>group</code>, <code>fold</code> and <code>flat</code>; NA
+without them; the folds the caller assigned and its null cells are in
+the scores), and:</p>
+<table class="table">
+<colgroup>
+<col width="50%">
+<col width="50%">
+</colgroup>
+<thead><tr class="header">
+<th>column</th>
+<th>meaning</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>
+<code>x</code>, <code>e</code>
+</td>
+<td>observed and expected fragments of the region’s usable bins</td>
+</tr>
+<tr class="even">
+<td><code>log2ratio</code></td>
+<td><code>log2((x + 0.5) / (e + 0.5))</code></td>
+</tr>
+<tr class="odd">
+<td><code>sd_null</code></td>
+<td>the cell’s null SD: 1.4826 x MAD of its <code>log2ratio</code> over
+the null regions of the row’s <code>sd_class</code>
+</td>
+</tr>
+<tr class="even">
+<td><code>z</code></td>
+<td>depth z: <code>log2ratio / max(sd_null, sd_floor)</code>
+</td>
+</tr>
+<tr class="odd">
+<td>
+<code>nA</code>, <code>nB</code>, <code>n_hap</code>
+</td>
+<td>molecule votes of haplotypes A and B after the phase blocks are
+oriented, and their sum</td>
+</tr>
+<tr class="even">
+<td><code>n_blocks</code></td>
+<td>phase blocks with votes in the region</td>
+</tr>
+<tr class="odd">
+<td><code>f</code></td>
+<td>
+<code>nA / n_hap</code> (mirrored orientation: the best fraction of
+a grid, with <code>nA</code> / <code>nB</code> the block-wise majority /
+minority votes)</td>
+</tr>
+<tr class="even">
+<td><code>orient</code></td>
+<td>the block orientation: <code>anchored</code> (chromosome-scale phase
+sets), <code>pseudobulk</code> / <code>clone</code> (each block oriented
+by the other cells, without / with <code>groups</code>),
+<code>none</code> (mirrored, and depth-only rows)</td>
+</tr>
+</tbody>
+</table>
+<p>With chromosome-scale (hybrid) phasing the table also has the
+windowed allele term on the autosomal regions that have allele votes (<a href="lasco-calling-details.html#windowed-allele-term-normal-mode">Windowed
 allele term</a>):</p>
 <table class="table">
 <colgroup>
@@ -505,8 +701,99 @@ guard do not use them</td>
 </table>
 <p>The windowed columns are NA on chrX (female X-inactivation;
 <code>win_chrx</code>) and on depth-only regions, and absent with
-block-only phasing. <code>scores.tsv.gz</code> holds the same columns
-plus the scores.</p>
+block-only phasing.</p>
+<p><code>scores.tsv.gz</code> (normal mode; tumour mode has no scores
+table) holds the same columns, with the caller’s <code>fold</code> and
+<code>null_cell</code> (<a href="#cells">Cells</a>), plus the scores
+(<code><a href="../reference/score_cells.html">?score_cells</a></code>):</p>
+<table class="table">
+<colgroup>
+<col width="50%">
+<col width="50%">
+</colgroup>
+<thead><tr class="header">
+<th>column</th>
+<th>meaning</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td><code>is_null</code></td>
+<td>a null row: a null cell’s eligible null region on the null
+chromosomes (autosomes)</td>
+</tr>
+<tr class="even">
+<td>
+<code>dl_&lt;state&gt;</code>, <code>al_&lt;state&gt;</code>,
+<code>cl_&lt;state&gt;</code>
+</td>
+<td>per non-neutral state: the depth LLR, the allelic LLR (the best of
+the state’s allelic rows) and their sum against neutral;
+<code>-Inf</code> for a state excluded on the row
+(e.g. <code>cnloh</code> on depth-only rows)</td>
+</tr>
+<tr class="odd">
+<td>
+<code>s_comb</code>, <code>state_comb</code>
+</td>
+<td>the best combined LLR and its state</td>
+</tr>
+<tr class="even">
+<td>
+<code>s_depth</code>, <code>state_depth</code>
+</td>
+<td>the absolute depth z and its sign (<code>loss</code>,
+<code>gain</code>)</td>
+</tr>
+<tr class="odd">
+<td>
+<code>s_allelic</code>, <code>state_allelic</code>
+</td>
+<td>the best allelic LLR and its allelic class (states with the same
+allelic rows share one, e.g. <code>loss_or_cnloh</code>)</td>
+</tr>
+<tr class="even">
+<td><code>ar_&lt;state&gt;_&lt;i&gt;</code></td>
+<td>the oriented allelic LLR of each allelic row of the state set (the
+pooled scores sum them)</td>
+</tr>
+<tr class="odd">
+<td>
+<code>thr_&lt;score&gt;</code>, <code>call_&lt;score&gt;</code>
+</td>
+<td>for <code>s_depth</code>, <code>s_allelic</code> and
+<code>s_comb</code>: the row’s null threshold (that of its
+<code>fold</code>) and <code>score &gt; max(thr, 0)</code>
+</td>
+</tr>
+<tr class="even">
+<td>
+<code>wg</code>, <code>wg_f</code>, <code>window_gain</code>
+</td>
+<td>with the window gain rule: <code>wg</code>, <code>wg_f</code> as in
+<a href="#calls">Calls</a> and the rule’s verdict (either tier); NA out
+of its scope</td>
+</tr>
+<tr class="odd">
+<td><code>f_state</code></td>
+<td>as in <a href="#calls">Calls</a>
+</td>
+</tr>
+<tr class="even">
+<td>
+<code>sexgrp</code>, <code>z_scale</code>
+</td>
+<td>with the one-copy model: the row’s chromosome group (<code>A</code>,
+<code>X</code>, <code>Y</code>) and, on the one-copy rows, the factor
+that widens their depth null (<code><a href="../reference/haploid_z_scale.html">?haploid_z_scale</a></code>; NA on other
+rows)</td>
+</tr>
+<tr class="odd">
+<td><code>hstratum</code></td>
+<td>with <code>calib: "votes"</code>: the row’s vote stratum
+(below)</td>
+</tr>
+</tbody>
+</table>
 </div>
 <div class="section level2">
 <h2 id="thresholds-and-the-null">Thresholds and the null<a class="anchor" aria-label="anchor" href="#thresholds-and-the-null"></a>
@@ -530,10 +817,24 @@ ones only with <code>pool_events</code>). For a male,
 keys the pooled thresholds of the sex chromosomes
 (<code>pool_sex_thr</code>, the default) and, with the one-copy model,
 the per-cell ones, whose source <code>null_source</code> gives (<a href="lasco-calling-details.html#one-copy-model-of-male-sex-chromosomes-normal-mode-opt-in">One-copy
-model</a>).</p>
+model</a>). With the opt-in <code>calib: "votes"</code>,
+<code>hstratum</code> keys the per-cell thresholds also on the vote
+stratum of a row: <code>h1</code>, <code>h2</code>, … (bins of
+<code>n_hap</code> at quantiles of the null rows of its class x stratum,
+<code><a href="../reference/vote_bins.html">?vote_bins</a></code>), <code>none</code> (no votes) or
+<code>all</code> (a class x stratum without bins); a group with too few
+null rows falls back to its class x stratum, then to its class.</p>
 <p><code>null_fit.tsv</code>: the depth null (Student-t per class x
-stratum, <code>kind</code> <code>depth_t</code>) and the allelic
-overdispersion <code>rho</code> (<code>allelic_rho</code>). Normal mode
+stratum, <code>kind</code> <code>depth_t</code>: location
+<code>t_m</code>, scale <code>t_s</code> and degrees of freedom
+<code>t_df</code> of the null depth z, fitted on <code>n</code> null
+rows; <code>n</code> = 0 for a class x stratum without null rows,
+e.g. named events, which takes the fit of its <code>sd_class</code> in
+the stratum, else the medians over the strata of its class or of its
+<code>sd_class</code>; a column <code>sd_class</code> appears when one
+class x stratum takes the fits of several <code>sd_class</code>es) and
+the allelic overdispersion <code>rho</code> (<code>allelic_rho</code>).
+Each row fills the columns of its <code>kind</code> only. Normal mode
 adds <code>allelic_rho_window</code>, the overdispersion of the windowed
 allele term, when that term is computed. Tumour mode adds
 <code>reference_thr</code> (column <code>thr</code>: the allelic
@@ -744,6 +1045,75 @@ gain shows the extra copy</td>
 </tr>
 </tbody>
 </table>
+<p><code>clone_profiles.tsv.gz</code>, the clone pseudobulks per clone
+and window (<code><a href="../reference/clone_profiles.html">clone_profiles()</a></code>):</p>
+<table class="table">
+<colgroup>
+<col width="50%">
+<col width="50%">
+</colgroup>
+<thead><tr class="header">
+<th>column</th>
+<th>meaning</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>
+<code>window</code>, <code>chrom</code>, <code>start</code>,
+<code>end</code>, <code>size</code>
+</td>
+<td>the window (id <code>&lt;chrom&gt;:&lt;start&gt;</code>) and the
+window size of the clone (1 Mb by default)</td>
+</tr>
+<tr class="even">
+<td><code>n_cells</code></td>
+<td>the clone’s cells pooled</td>
+</tr>
+<tr class="odd">
+<td>
+<code>log2</code>, <code>log2_se</code>
+</td>
+<td>
+<code>log2((sum x + 0.5) / (sum e + 0.5))</code> of the pooled
+fragments, relative to the reference pool’s pseudobulk when
+<code>ref</code> is <code>pool</code>, then centred on the clone’s
+autosomal median; its SE (SD of the cells’ window log2 ratios /
+sqrt(cells), combined with the reference SE)</td>
+</tr>
+<tr class="even">
+<td><code>ref</code></td>
+<td>
+<code>pool</code> (the reference pool has at least
+<code>min_ref</code> (30) cells) or <code>median</code> (centred on the
+median only)</td>
+</tr>
+<tr class="odd">
+<td>
+<code>ploidy</code>, <code>base</code>
+</td>
+<td>1 on a male’s chrX / chrY, else 2; the copy number at
+<code>log2</code> = 0 (<code>ploidy</code> relative to the pool, else
+2)</td>
+</tr>
+<tr class="even">
+<td>
+<code>nA</code>, <code>nB</code>, <code>n_hap</code>,
+<code>f</code>, <code>n_blocks</code>
+</td>
+<td>the clone’s cells split into two random halves: the votes of each
+half on the other half’s major / minor haplotype of each phase block,
+their sum, <code>nA / n_hap</code> and the phase blocks with oriented
+votes</td>
+</tr>
+<tr class="odd">
+<td><code>f_se</code></td>
+<td>SE of <code>f</code>:
+<code>sqrt(f (1 - f) / n_hap x (1 + (nbar - 1) rho))</code>
+(<code>f (1 - f)</code> at least 0.01; <code>nbar</code> the
+vote-weighted mean votes per cell)</td>
+</tr>
+</tbody>
+</table>
 <p><code>clones.tsv</code>, one row per clone:</p>
 <table class="table">
 <colgroup>
@@ -815,16 +1185,100 @@ doublet flag of the run, also of earlier clone ids, is in the result’s
 </tr>
 </tbody>
 </table>
-<p><code>assignments.tsv</code>, per cell: the likelihood-best
-<code>clone</code>, its <code>posterior</code> (with
-<code>same_post: "group"</code>, the default, summed over the clones of
-its trunk whose states differ on less than <code>same_dist</code>; its
-own: <code>post_clone</code>), the margin between the best and the
-second-best single-clone log-likelihood (<code>ll_margin</code>; NA with
-one clone), whether the cell looks like a doublet of two clones
-(<code>doublet_like</code>, <code>pair</code>, <code>p_mix</code>), and
-<code>confident</code> (posterior &gt;= <code>min_post</code>, 0.9 by
-default, and not doublet-like).</p>
+<p><code>assignments.tsv</code>, per cell (<code><a href="../reference/assign_cells.html">assign_cells()</a></code>;
+the hypotheses are the single clones and, as mixtures, pairs of clones
+of different trunks whose states differ allelically on at least
+<code>mix_min_dist</code>):</p>
+<table class="table">
+<colgroup>
+<col width="50%">
+<col width="50%">
+</colgroup>
+<thead><tr class="header">
+<th>column</th>
+<th>meaning</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td><code>clone</code></td>
+<td>the likelihood-best single clone</td>
+</tr>
+<tr class="even">
+<td>
+<code>posterior</code>, <code>post_clone</code>
+</td>
+<td>its posterior among the single clones; with
+<code>same_post: "group"</code> (the default) <code>posterior</code> is
+summed over the clones of its trunk whose states differ on less than
+<code>same_dist</code>, and <code>post_clone</code> is the clone’s
+own</td>
+</tr>
+<tr class="odd">
+<td><code>ll_best</code></td>
+<td>the cell’s log-likelihood ratio under that clone (depth and allele
+terms summed over the clone pieces)</td>
+</tr>
+<tr class="even">
+<td><code>ll_margin</code></td>
+<td>best minus second-best single-clone log-likelihood (NA with one
+clone)</td>
+</tr>
+<tr class="odd">
+<td><code>p_mix</code></td>
+<td>the posterior of the mixture hypotheses together</td>
+</tr>
+<tr class="even">
+<td><code>ll_mix_gain</code></td>
+<td>the best mixture’s log-likelihood minus the best single clone’s</td>
+</tr>
+<tr class="odd">
+<td><code>mix_prior</code></td>
+<td>the cell’s total prior of the mixtures: <code>mix_prior</code>
+(0.05), raised to the cell’s multiplet probability when
+<code>multiplets</code> are given, at most <code>max_mix_prior</code>
+(0.5)</td>
+</tr>
+<tr class="even">
+<td><code>doublet_like</code></td>
+<td>
+<code>p_mix</code> &gt; 0.5 and <code>ll_mix_gain</code> above both
+<code>mix_margin</code> (10) and <code>mix_rel</code> (0.1) x
+<code>ll_best</code>
+</td>
+</tr>
+<tr class="odd">
+<td><code>pair</code></td>
+<td>doublet-like cells: the best-fitting mixture,
+<code>&lt;clone&gt;+&lt;clone&gt;</code>, with <code>@&lt;w&gt;</code>
+the weight of the first clone when it is not 1/2 (<code>mix_w</code>:
+1/3, 1/2, 2/3; e.g. <code>C1+C2@0.67</code>); NA on other cells</td>
+</tr>
+<tr class="even">
+<td>
+<code>assigned</code>, <code>confident</code>
+</td>
+<td>the same flag: <code>posterior</code> &gt;= <code>min_post</code>
+(0.9) and not doublet-like</td>
+</tr>
+<tr class="odd">
+<td>
+<code>trunk</code>, <code>p_trunk</code>
+</td>
+<td>the best clone’s trunk and the posterior summed over the clones of
+that trunk</td>
+</tr>
+<tr class="even">
+<td><code>ref_pool</code></td>
+<td>the cell is in the clean normal reference pool
+(<code>reference_pool.txt</code>, <code><a href="../reference/clean_reference.html">clean_reference()</a></code>)</td>
+</tr>
+<tr class="odd">
+<td><code>multiplet</code></td>
+<td>the cell’s multiplet probability (<code>multiplets</code>) is above
+<code>multiplet_prob</code> (0.9)</td>
+</tr>
+</tbody>
+</table>
 </div>
 <div class="section level2">
 <h2 id="cdna-support-tumour-mode-opt-in">cDNA support (tumour mode, opt-in)<a class="anchor" aria-label="anchor" href="#cdna-support-tumour-mode-opt-in"></a>
@@ -862,12 +1316,48 @@ header-only table.</p>
 <td>the event and the clone(s) that carry it</td>
 </tr>
 <tr class="even">
+<td><code>size_mb</code></td>
+<td>its length (Mb)</td>
+</tr>
+<tr class="odd">
+<td><code>confident</code></td>
+<td>every clone segment of the event is confident</td>
+</tr>
+<tr class="even">
+<td><code>comparison</code></td>
+<td>the comparison cells, of clones balanced over the event:
+<code>reference pool</code>; without such pool cells
+<code>normal clone &lt;clone(s)&gt;</code>; without those
+<code>balanced clones &lt;clone(s)&gt;</code>; <code>none</code> when
+there are none</td>
+</tr>
+<tr class="odd">
 <td><code>provisional</code></td>
 <td>TRUE for CN-LOH events</td>
 </tr>
+<tr class="even">
+<td>
+<code>n_carriers</code>, <code>n_comparison</code>
+</td>
+<td>carrier and comparison cells</td>
+</tr>
 <tr class="odd">
-<td><code>n_carriers</code></td>
-<td>carrier cells</td>
+<td><code>n_units</code></td>
+<td>the event’s units (phase set x <code>span</code>) oriented by the
+carriers’ DNA</td>
+</tr>
+<tr class="even">
+<td>
+<code>n_carriers_cdna</code>, <code>n_comparison_cdna</code>
+</td>
+<td>of them, the cells with cDNA on those units</td>
+</tr>
+<tr class="odd">
+<td>
+<code>n_umi</code>, <code>n_umi_comparison</code>
+</td>
+<td>cDNA votes (one per UMI per unit) of the carriers and of the
+comparison cells on those units</td>
 </tr>
 <tr class="even">
 <td>
@@ -877,6 +1367,10 @@ header-only table.</p>
 and in the comparison cells</td>
 </tr>
 <tr class="odd">
+<td><code>stat</code></td>
+<td><code>f_cdna_carriers - f_cdna_comparison</code></td>
+</tr>
+<tr class="even">
 <td>
 <code>f_dna_carriers</code>, <code>f_dna_crossfit</code>,
 <code>expected_shift</code>
@@ -884,12 +1378,16 @@ and in the comparison cells</td>
 <td>DNA fraction of the carriers (same-DNA and cross-fitted orientation)
 and the shift the DNA predicts</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>
 <code>null_size</code>, <code>null_n</code>, <code>p_min</code>
 </td>
 <td>tile class of the null, its usable tiles, the smallest attainable
 p</td>
+</tr>
+<tr class="even">
+<td><code>null_q95</code></td>
+<td>the 95 % quantile of <code>stat</code> on the null tiles</td>
 </tr>
 <tr class="odd">
 <td><code>min_shift</code></td>
@@ -900,19 +1398,26 @@ p</td>
 <td>empirical p against the null tiles</td>
 </tr>
 <tr class="odd">
+<td><code>null_false</code></td>
+<td>the realised false-support rate of the event’s null: the share of
+its tiles with p &lt;= <code>alpha</code> against the tiles of the other
+chromosomes (a tile with too few of those is not counted)</td>
+</tr>
+<tr class="even">
 <td>
 <code>outcome</code>, <code>reason</code>
 </td>
 <td>the verdict and why</td>
 </tr>
+<tr class="odd">
+<td><code>support</code></td>
+<td>TRUE when <code>supported</code>, FALSE when
+<code>not supported</code> or <code>expected_shift</code> is below
+<code>min_shift</code>; NA for the other <code>no power</code>
+reasons</td>
+</tr>
 </tbody>
 </table>
-<p>The other columns (<code>size_mb</code>, <code>confident</code>,
-<code>comparison</code>, <code>n_carriers_cdna</code>,
-<code>n_comparison</code>, <code>n_comparison_cdna</code>,
-<code>n_units</code>, <code>n_umi</code>, <code>n_umi_comparison</code>,
-<code>stat</code>, <code>null_q95</code>, <code>support</code>,
-<code>null_false</code>) are listed in <code><a href="../reference/cdna_support.html">?cdna_support</a></code>.</p>
 <p>Outcomes, in this order:</p>
 <ul>
 <li>

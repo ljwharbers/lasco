@@ -2,6 +2,18 @@
 
 ## lasco (development version)
 
+- Documentation:
+  [`vignette("lasco-outputs")`](https://ljwharbers.github.io/lasco/articles/lasco-outputs.md)
+  explains the output columns that were only listed or not named: a
+  per-cell table for `cells.tsv`, the pool-row columns (`n`, `s_comb`,
+  `s_loo`, `s_comb_llr`) and `fold` / `f_state` of the calls, the
+  feature and score columns of `features.tsv.gz` / `scores.tsv.gz`,
+  `hstratum`, the depth null columns of `null_fit.tsv`,
+  `clone_profiles.tsv.gz`, an `assignments.tsv` table, every column of
+  `cdna_support.tsv`, and `summary.tsv`. `events.tsv` merges nested, not
+  overlapping, regions (the text said overlapping).
+  [`?write_lasco`](https://ljwharbers.github.io/lasco/reference/write_lasco.md)
+  names every row kind of `null_fit.tsv`. No change to the results.
 - Documentation: the name is spelled out as LASCO, **L**ong-read
   **A**llele-specific **S**ingle-cell **CO**py number, in the README,
   the package help page, `DESCRIPTION`, the getting-started vignette and

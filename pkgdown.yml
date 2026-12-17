@@ -2,10 +2,12 @@ pandoc: 3.8.3
 pkgdown: 2.2.1
 pkgdown_sha: ~
 articles:
+  lasco-calling-details: lasco-calling-details.html
   lasco-inputs: lasco-inputs.html
   lasco-outputs: lasco-outputs.html
+  lasco-phasing: lasco-phasing.html
   lasco: lasco.html
-last_built: 2026-12-17T10:04Z
+last_built: 2026-12-17T10:09Z
 urls:
   reference: https://ljwharbers.github.io/lasco/reference
   article: https://ljwharbers.github.io/lasco/articles

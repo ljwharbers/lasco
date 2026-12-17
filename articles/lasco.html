@@ -33,8 +33,12 @@
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="../articles/lasco-inputs.html">Inputs: from a SPLONGGET BAM to the extraction directory</a></li>
-    <li><a class="dropdown-item" href="../articles/lasco-outputs.html">Outputs: the result object and tables</a></li>
+<li><a class="dropdown-item" href="../articles/lasco-inputs.html">Preparing inputs</a></li>
+    <li><a class="dropdown-item" href="../articles/lasco-outputs.html">Output files and columns</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Background</h6></li>
+    <li><a class="dropdown-item" href="../articles/lasco-phasing.html">Phasing: routes, measurements and limits</a></li>
+    <li><a class="dropdown-item" href="../articles/lasco-calling-details.html">Calling details</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -74,9 +78,8 @@ combines two channels:</p>
 <ul>
 <li>
 <strong>depth</strong>: fragments per region against an expected
-count from a reference (cells of the same cell type in normal tissue, a
-GC / mappability model in tumours), scored as a z against a Student-t
-null;</li>
+count (cells of the same type in normal tissue, a GC / mappability model
+in tumours), scored as a z against a Student-t null;</li>
 <li>
 <strong>read-phased alleles</strong>: every molecule that covers a
 phased heterozygous SNP votes for one haplotype; allelic imbalance is
@@ -86,49 +89,41 @@ scored with beta-binomial likelihood ratios.</li>
 <ul>
 <li>
 <strong>normal tissue</strong> (<code>mode = "normal"</code>): rare,
-cell-private events. Thresholds come from null cells (cells the caller
-selects as copy-number neutral, or that you give), cross-validated at 1
-false call per 1,000 null cell-regions; cells are also called in pools
-(random pools within a cell type, chromatin-kNN pools). Named events
-(<code>events</code>) are called per cell; their pooled calls are off by
-default (<code>pool_events</code>: experimental, not calibrated per
-event).</li>
+cell-private events, per cell and in pools (random pools within a cell
+type, chromatin-kNN pools). Thresholds come from null cells (cells the
+caller selects as copy-number neutral, or that you give),
+cross-validated at 1 false call per 1,000 null cell-regions. Pooled
+calls of named events (<code>pool_events</code>) are experimental (not
+calibrated per event) and off by default.</li>
 <li>
-<strong>tumour</strong> (<code>mode = "tumour"</code>): clones. The
-caller discovers clones, fits their allele-specific copy-number states,
-re-assigns every cell by likelihood and reports per-cell calls inherited
-from the clone or confirmed by the cell.</li>
+<strong>tumour</strong> (<code>mode = "tumour"</code>): clones,
+their allele-specific copy-number states, the assignment of every cell
+by likelihood, and per-cell calls inherited from the clone or confirmed
+by the cell.</li>
 </ul>
 <div class="section level2">
 <h2 id="the-workflow">The workflow<a class="anchor" aria-label="anchor" href="#the-workflow"></a>
 </h2>
 <ol style="list-style-type: decimal">
 <li>
-<strong>Phase</strong> heterozygous SNPs of the sample (e.g. Clair3
-+ longphase on the pooled BAM) and select them with
+<strong>Phase</strong> the heterozygous SNPs of the sample
+(e.g. Clair3 + longphase on the pooled BAM) and select them with
 <code>lasco select-hets</code>. For normal tissue, one phase set per
-chromosome is recommended, from a read-aware population phase of the
-same sample (WhatsHap and SHAPEIT4; or the read-backed blocks oriented
-against a population phase with <code>lasco hybrid-phase</code>). Its
-switch error rate decides how many per-cell losses and copy-neutral LOH
-normal mode finds, and no route is correct along a whole chromosome; see
-<code><a href="../articles/lasco-inputs.html">vignette("lasco-inputs")</a></code> for measured routes. Tumour mode
-can use the blocks as they are.</li>
+chromosome is recommended, and its switch error rate decides how many
+per-cell losses and copy-neutral LOH normal mode finds; tumour mode can
+use the blocks as they are. The recipe is in
+<code><a href="../articles/lasco-inputs.html">vignette("lasco-inputs")</a></code>, the measured routes and limits in
+<code><a href="../articles/lasco-phasing.html">vignette("lasco-phasing")</a></code>.</li>
 <li>
-<strong>Extract</strong> with the Python package <code>lasco</code>
-(<code>lasco run</code>): per-cell 100 kb bin counts, a fragment table
-with the haplotype of every fragment, and per-cell QC. A sample of
-several libraries is extracted one library at a time and joined with
-<code>lasco combine</code>.</li>
+<strong>Extract</strong> with <code>lasco run</code>: per-cell 100
+kb bin counts, a fragment table with the haplotype of every fragment,
+and per-cell QC. Several libraries of one sample are extracted one at a
+time and joined with <code>lasco combine</code>.</li>
 <li>
-<strong>Call</strong> on the command line (<code>call_scn.R</code>,
-a script shipped with the package) or in R (<code><a href="../reference/call_scn.html">call_scn()</a></code>);
-both write the same run (see <a href="#two-routes-command-line-or-r">Two
-routes</a>).</li>
+<strong>Call</strong> on the command line (<code>call_scn.R</code>)
+or in R (<code><a href="../reference/call_scn.html">call_scn()</a></code>); both write the same run (see <a href="#two-routes-command-line-or-r">Two routes</a>). The result tables
+are described in <code><a href="../articles/lasco-outputs.html">vignette("lasco-outputs")</a></code>.</li>
 </ol>
-<p><code><a href="../articles/lasco-inputs.html">vignette("lasco-inputs")</a></code> describes steps 1 and 2, the
-input files and the cell metadata;
-<code><a href="../articles/lasco-outputs.html">vignette("lasco-outputs")</a></code> the result tables.</p>
 </div>
 <div class="section level2">
 <h2 id="a-run-on-simulated-data">A run on simulated data<a class="anchor" aria-label="anchor" href="#a-run-on-simulated-data"></a>
@@ -139,7 +134,7 @@ three cell types, a few cells carrying private events (a chr1p loss, a
 chr8 gain), and one phase block per chromosome (chromosome-scale phasing
 without switch errors; real population phasing has them, and none is
 correct along a whole chromosome, see
-<code><a href="../articles/lasco-inputs.html">vignette("lasco-inputs")</a></code>).</p>
+<code><a href="../articles/lasco-phasing.html">vignette("lasco-phasing")</a></code>).</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/ljwharbers/lasco" class="external-link">lasco</a></span><span class="op">)</span></span>
 <span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://r-datatable.com" class="external-link">data.table</a></span><span class="op">)</span></span>
@@ -343,15 +338,14 @@ written run (one PDF per clone or depth stratum, see
 <h2 id="two-routes-command-line-or-r">Two routes: command line or R<a class="anchor" aria-label="anchor" href="#two-routes-command-line-or-r"></a>
 </h2>
 <p>Phasing site selection and extraction run on the command line; from
-the cell metadata to the track plots every step runs either on the
-command line or in R, and the MEDICC2 input is written in R. The package
-ships two command-line scripts, <code>call_scn.R</code>
-(<code><a href="../reference/call_scn.html">call_scn()</a></code> + <code><a href="../reference/write_lasco.html">write_lasco()</a></code>) and
-<code>plot_cells.R</code> (<code><a href="../reference/cell_tracks.html">cell_tracks()</a></code> +
-<code><a href="../reference/plot_cells_pdf.html">plot_cells_pdf()</a></code>). They are on the PATH in the container,
-and in a conda environment built from a checkout with the
-<code>install</code> line of the README. Otherwise run them with
-<code>Rscript &lt;path&gt;</code>, the path being</p>
+the cell metadata to the track plots every step runs on the command line
+or in R, and the MEDICC2 input is written in R. The package ships two
+scripts, <code>call_scn.R</code> (<code><a href="../reference/call_scn.html">call_scn()</a></code> +
+<code><a href="../reference/write_lasco.html">write_lasco()</a></code>) and <code>plot_cells.R</code>
+(<code><a href="../reference/cell_tracks.html">cell_tracks()</a></code> + <code><a href="../reference/plot_cells_pdf.html">plot_cells_pdf()</a></code>). They are
+on the PATH in the container and in a conda environment built from a
+checkout with the <code>install</code> line of the README; otherwise run
+them with <code>Rscript &lt;path&gt;</code>, the path being</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"scripts"</span>, <span class="st">"call_scn.R"</span>, package <span class="op">=</span> <span class="st">"lasco"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] "/home/runner/work/_temp/Library/lasco/scripts/call_scn.R"</span></span></code></pre></div>
@@ -492,45 +486,29 @@ deeper or shallower data, move them.</p>
 <p>Tumour mode needs read-phased alleles (the allele votes drive the
 clone discovery). Phase blocks of longphase are not oriented between
 blocks; the caller orients them per clone. Optional inputs: cells known
-to be normal (<code>flat</code> in the cell metadata: they set the input
-depth and allelic null; the reference pool is always the normal clone
-the caller finds), groups for the block orientation
-(<code>groups</code>, e.g. spatial regions), known events
-(<code>events</code>, reported as their own regions) and multiplet
-probabilities (<code>multiplets</code>).</p>
-<p>The depth reference of tumour mode is the <code>model</code>
-normalisation (<code><a href="../reference/normalise_depth.html">normalise_depth()</a></code>): a robust Poisson GLM of
-the bin counts on GC and mappability proxies shared by all cells, then a
-per-cell GC trend. By default that trend is a lowess of the per-bin log
-ratios, which at low depth (most 100 kb bins holding 0 or 1 fragments)
-adds a GC bias that depends on the cell’s depth;
-<code>gc_method: "ratio"</code> in the caller parameters estimates it
-instead from summed counts in GC quantile groups, which is unbiased at
-every depth. The trend is fixed when the features are built, so features
-computed before the change must be recomputed.</p>
-<p>The run below flags no normal cells. The input null is then fitted on
-the cells that <code><a href="../reference/tumour_null_fit.html">tumour_null_fit()</a></code> finds without a call on
-the null rows, the run warns that flagged cells give a better null, and
-its notes (<code>res_t$notes</code>) say which null was used. Those
-cells are the normal cells only when the sample has some and the null
-rows separate them from the tumour: in a tumour whose cells share clonal
-events on the null rows, the selection can settle on tumour cells, and
-the run also warns when it keeps more than two thirds of the cells. When
-no stable set exists the null is fitted on all cells, tumour cells
-included, so it absorbs the tumour’s events (a note says so). When you
-know the normal cells (e.g. from a matched RNA annotation), flag them as
-<code>flat</code>.</p>
+to be normal (<code>flat</code> in the cell metadata), groups for the
+block orientation (<code>groups</code>, e.g. spatial regions), known
+events (<code>events</code>, reported as their own regions) and
+multiplet probabilities (<code>multiplets</code>).</p>
+<p>When you know the normal cells (e.g. from a matched RNA annotation),
+flag them as <code>flat</code>: they set the input depth and allelic
+null (the reference pool is always the normal clone the caller finds).
+Without them, as in the run below, the null is fitted on cells the
+caller selects, which is weaker (the run warns; see
+<code><a href="../articles/lasco-calling-details.html">vignette("lasco-calling-details")</a></code>).</p>
 <div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">res_t</span> <span class="op">=</span> <span class="fu"><a href="../reference/call_scn.html">call_scn</a></span><span class="op">(</span><span class="st">"results/tumour/extract"</span>, mode <span class="op">=</span> <span class="st">"tumour"</span>, sex <span class="op">=</span> <span class="st">"male"</span>,</span>
 <span>                 events <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>`20q_gain` <span class="op">=</span> <span class="st">"chr20:28000000-"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">res_t</span><span class="op">$</span><span class="va">clones</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">res_t</span><span class="op">$</span><span class="va">segments</span><span class="op">)</span></span></code></pre></div>
-<p>MEDICC2 trees of the clones: <code><a href="../reference/medicc2_pieces.html">medicc2_pieces()</a></code> cuts the
-clone segments into common pieces, <code><a href="../reference/orient_clone_states.html">orient_clone_states()</a></code>
-assigns each clone’s allele-specific copy numbers (<code>cn_a</code>,
-<code>cn_b</code>) from the molecule votes of the features, and
-<code><a href="../reference/medicc2_table.html">medicc2_table()</a></code> makes MEDICC2’s input table (write it
-yourself):</p>
+<p>The clone tables (<code>clones</code>, <code>segments</code>,
+<code>assignments</code>) are described in
+<code><a href="../articles/lasco-outputs.html">vignette("lasco-outputs")</a></code>. MEDICC2 trees of the clones:
+<code><a href="../reference/medicc2_pieces.html">medicc2_pieces()</a></code> cuts the clone segments into common
+pieces, <code><a href="../reference/orient_clone_states.html">orient_clone_states()</a></code> assigns each clone’s
+allele-specific copy numbers (<code>cn_a</code>, <code>cn_b</code>) from
+the molecule votes of the features, and <code><a href="../reference/medicc2_table.html">medicc2_table()</a></code>
+makes MEDICC2’s input table (write it yourself):</p>
 <div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">feat</span> <span class="op">=</span> <span class="fu"><a href="../reference/cell_features.html">cell_features</a></span><span class="op">(</span><span class="st">"results/tumour/extract"</span>, method <span class="op">=</span> <span class="st">"model"</span>, sex <span class="op">=</span> <span class="st">"male"</span><span class="op">)</span></span>
 <span><span class="va">res_t</span> <span class="op">=</span> <span class="fu"><a href="../reference/call_scn.html">call_scn</a></span><span class="op">(</span><span class="st">"results/tumour/extract"</span>, mode <span class="op">=</span> <span class="st">"tumour"</span>, features <span class="op">=</span> <span class="va">feat</span><span class="op">)</span></span>

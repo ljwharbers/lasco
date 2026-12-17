@@ -223,7 +223,7 @@ call_scn(
   (false per-cell events) and cannot show allelic events carried by few
   cells, so chromosome-scale phasing is recommended
   (`lasco hybrid-phase`;
-  [`vignette("lasco-inputs")`](https://ljwharbers.github.io/lasco/articles/lasco-inputs.md)
+  [`vignette("lasco-phasing")`](https://ljwharbers.github.io/lasco/articles/lasco-phasing.md)
   for its limits). `chromosome` on block phasing (overall, or on a
   chromosome with votes) and, in normal mode, `mirrored` (a diagnostic
   orientation) also give a warning and a run note; so does tumour mode
@@ -294,7 +294,7 @@ regime); the features object given is not changed and the capped votes
 are not stored. The cap is for a chromosome-scale (hybrid) phase in
 tumour mode, whose population phase has switch errors that make clone
 discovery collapse; see
-[`vignette("lasco-inputs")`](https://ljwharbers.github.io/lasco/articles/lasco-inputs.md).
+[`vignette("lasco-phasing")`](https://ljwharbers.github.io/lasco/articles/lasco-phasing.md).
 The run notes give the span, the chromosomes (with `"auto"`) and the
 regime before and after the cap; normal mode ignores `phase_span` (an
 explicit number with a run note).

@@ -35,8 +35,12 @@
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="articles/lasco-inputs.html">Inputs: from a SPLONGGET BAM to the extraction directory</a></li>
-    <li><a class="dropdown-item" href="articles/lasco-outputs.html">Outputs: the result object and tables</a></li>
+<li><a class="dropdown-item" href="articles/lasco-inputs.html">Preparing inputs</a></li>
+    <li><a class="dropdown-item" href="articles/lasco-outputs.html">Output files and columns</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><h6 class="dropdown-header" data-toc-skip>Background</h6></li>
+    <li><a class="dropdown-item" href="articles/lasco-phasing.html">Phasing: routes, measurements and limits</a></li>
+    <li><a class="dropdown-item" href="articles/lasco-calling-details.html">Calling details</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="news/index.html">Changelog</a></li>
@@ -97,47 +101,54 @@
 <p>Container (Docker / Apptainer / Singularity; R, Python, both packages and htslib):</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="ex">apptainer</span> pull docker://ghcr.io/ljwharbers/lasco:0.2.0</span>
 <span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="ex">apptainer</span> exec lasco_0.2.0.sif lasco <span class="at">--help</span></span></code></pre></div>
-<p>Releases up to 0.1.1 were made under the previous package name (e.g. <code>ghcr.io/ljwharbers/scphasedcn:0.1.1</code>; see NEWS). This README and the documentation site describe the development version on <code>main</code>, which may have options that are newer than the latest release (here 0.2.0); the <a href="https://github.com/ljwharbers/lasco/blob/main/NEWS.md" class="external-link">NEWS</a> file lists what changed since each release.</p>
+<p>This README and the documentation site describe the development version on <code>main</code>, which may have options newer than the latest release (here 0.2.0; see <a href="https://github.com/ljwharbers/lasco/blob/main/NEWS.md" class="external-link">NEWS</a>).</p>
 <p>Conda (from a checkout):</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="fu">git</span> clone https://github.com/ljwharbers/lasco <span class="kw">&amp;&amp;</span> <span class="bu">cd</span> lasco</span>
 <span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a><span class="ex">conda</span> env create <span class="at">-f</span> environment.yml <span class="kw">&amp;&amp;</span> <span class="ex">conda</span> activate lasco      <span class="co"># or micromamba</span></span>
 <span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a><span class="ex">pip</span> install ./python <span class="kw">&amp;&amp;</span> <span class="ex">R</span> CMD INSTALL .</span>
 <span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a><span class="fu">install</span> <span class="at">-m</span> 0755 inst/scripts/call_scn.R inst/scripts/plot_cells.R <span class="st">"</span><span class="va">$CONDA_PREFIX</span><span class="st">/bin/"</span>   <span class="co"># call_scn.R, plot_cells.R on the PATH</span></span>
 <span id="cb2-5"><a href="#cb2-5" tabindex="-1"></a><span class="fu">bash</span> tools/smoke_test.sh                                            <span class="co"># end-to-end check (tiny BAM, simulated data)</span></span></code></pre></div>
-<p>The <code>install</code> line copies the two command-line scripts into the environment; repeat it after every new <code>R CMD INSTALL .</code> (the copy does not update itself). The container has them on the PATH already.</p>
-<p>To reproduce results exactly, use the container of the release: per-cell calls are identical across installations, but the chromatin-kNN pooled calls depend slightly on the BLAS and <code>irlba</code> versions.</p>
-<p>From source into existing installations: <code>pip install ./python</code> (Python &gt;= 3.10) and, in R (&gt;= 4.2), <code>install.packages("pak"); pak::pak("ljwharbers/lasco")</code> (Bioconductor dependencies: rhdf5, Rsamtools). A <code>tabix</code> on the PATH speeds up reading the fragment table. There the scripts are not on the PATH: their path is <code>system.file("scripts", "call_scn.R", package = "lasco")</code> (and <code>"plot_cells.R"</code>); run them with <code>Rscript &lt;path&gt;</code>.</p>
+<p>The <code>install</code> line copies the two scripts and does not update itself: repeat it after every new <code>R CMD INSTALL .</code>.</p>
+<p>Into an existing Python (&gt;= 3.10) and R (&gt;= 4.2): <code>pip install ./python</code> and <code>install.packages("pak"); pak::pak("ljwharbers/lasco")</code> (Bioconductor dependencies: rhdf5, Rsamtools; a <code>tabix</code> on the PATH speeds up reading the fragment table). How the scripts are then reached: <a href="https://ljwharbers.github.io/lasco/articles/lasco.html#two-routes-command-line-or-r">Getting started</a>.</p>
 </div>
 <div class="section level2">
 <h2 id="quick-start">Quick start<a class="anchor" aria-label="anchor" href="#quick-start"></a>
 </h2>
-<div class="sourceCode" id="cb3"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a><span class="co"># 1. phased heterozygous SNPs (Clair3 + longphase on the pooled BAM; see vignette("lasco-inputs"))</span></span>
-<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a><span class="ex">lasco</span> select-hets <span class="at">--vcf</span> sample.longphase.vcf.gz <span class="at">--loci</span> 1kGP_autosomes.sites.vcf.gz <span class="at">--out</span> het_phased.vcf.gz</span>
-<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a><span class="co">#    normal tissue: one phase set per chromosome with the lowest switch error rate you can get; the vignette's</span></span>
-<span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a><span class="co">#    recommended route (WhatsHap, SHAPEIT4 with the read phase sets, WhatsHap) gives het_chromscale.vcf.gz.</span></span>
-<span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a><span class="co">#    Alternatively orient the blocks against a population phase of the sample (one file per chromosome):</span></span>
-<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a><span class="ex">lasco</span> hybrid-phase <span class="at">--blocks</span> het_phased.vcf.gz <span class="at">--population</span> <span class="st">'shapeit4_{chrom}.phased.vcf.gz'</span> <span class="at">--out</span> het_hybrid.vcf.gz</span>
-<span id="cb3-7"><a href="#cb3-7" tabindex="-1"></a><span class="co">#    No route is correct along a whole chromosome (see the vignette for the measured switch error rates).</span></span>
-<span id="cb3-8"><a href="#cb3-8" tabindex="-1"></a></span>
-<span id="cb3-9"><a href="#cb3-9" tabindex="-1"></a><span class="co"># 2. extraction (all chromosomes in parallel, then merge; tumour mode: --snps het_phased.vcf.gz)</span></span>
-<span id="cb3-10"><a href="#cb3-10" tabindex="-1"></a><span class="ex">lasco</span> run <span class="at">--bam</span> sample.bam <span class="at">--barcodes</span> barcodes.tsv.gz <span class="at">--fasta</span> GRCh38.fa <span class="dt">\</span></span>
-<span id="cb3-11"><a href="#cb3-11" tabindex="-1"></a>    <span class="at">--snps</span> het_chromscale.vcf.gz <span class="at">--phased</span> <span class="at">--out</span> results/sample/extract <span class="at">--jobs</span> 8</span>
-<span id="cb3-12"><a href="#cb3-12" tabindex="-1"></a></span>
-<span id="cb3-13"><a href="#cb3-13" tabindex="-1"></a><span class="co">#    a sample of several libraries: extract each, then join them (cells &lt;barcode&gt;-&lt;label&gt;; cell_meta.tsv with the</span></span>
-<span id="cb3-14"><a href="#cb3-14" tabindex="-1"></a><span class="co">#    normal library's cells flat, for --cell-meta)</span></span>
-<span id="cb3-15"><a href="#cb3-15" tabindex="-1"></a><span class="co">#    lasco combine extract/rep1 extract/rep2 extract/normal --labels R1,R2,N --normal N --out extract/joint</span></span></code></pre></div>
-<p>3a. calling on the command line (then the track plots of every cell):</p>
-<div class="sourceCode" id="cb4"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a><span class="ex">call_scn.R</span> <span class="at">--dir</span> results/sample/extract <span class="at">--out</span> results/sample/caller <span class="at">--sex</span> female <span class="at">--mode</span> normal <span class="at">--null-cells</span> select</span>
-<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a><span class="ex">plot_cells.R</span> <span class="at">--run</span> results/sample/caller</span></code></pre></div>
-<p>3b. or in R:</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb3"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a><span class="co"># 1. phase the heterozygous SNPs of the sample on the pooled BAM (recipe: Preparing inputs), then select them</span></span>
+<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a><span class="ex">lasco</span> select-hets <span class="at">--vcf</span> sample.phased.vcf.gz <span class="at">--loci</span> 1kGP_autosomes.sites.vcf.gz <span class="at">--out</span> het.vcf.gz</span>
+<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a><span class="co"># 2. extract: every chromosome in parallel, then merge</span></span>
+<span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a><span class="ex">lasco</span> run <span class="at">--bam</span> sample.bam <span class="at">--barcodes</span> barcodes.tsv.gz <span class="at">--fasta</span> GRCh38.fa <span class="dt">\</span></span>
+<span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a>    <span class="at">--snps</span> het.vcf.gz <span class="at">--phased</span> <span class="at">--out</span> results/sample/extract <span class="at">--jobs</span> 8</span>
+<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a><span class="co"># 3. call (tumour: --mode tumour, without --null-cells), then the track plots of every cell</span></span>
+<span id="cb3-7"><a href="#cb3-7" tabindex="-1"></a><span class="ex">call_scn.R</span> <span class="at">--dir</span> results/sample/extract <span class="at">--out</span> results/sample/caller <span class="at">--sex</span> female <span class="at">--mode</span> normal <span class="at">--null-cells</span> select</span>
+<span id="cb3-8"><a href="#cb3-8" tabindex="-1"></a><span class="ex">plot_cells.R</span> <span class="at">--run</span> results/sample/caller</span></code></pre></div>
+<ul>
+<li>Step 1 needs Clair3 and longphase (tumour), plus WhatsHap and SHAPEIT4 with a reference panel (normal tissue: one phase set per chromosome, with the lowest switch error rate you can get). They are not in the container or <code>environment.yml</code>; the commands are in <a href="https://ljwharbers.github.io/lasco/articles/lasco-inputs.html">Preparing inputs</a>.</li>
+<li>
+<code>--null-cells select</code> lets the caller select the copy-number neutral cells that set the thresholds.</li>
+<li>Results are in the <code>--out</code> directory (<code>events.tsv</code>, <code>calls.tsv</code>, …; see <a href="https://ljwharbers.github.io/lasco/articles/lasco-outputs.html">Output files and columns</a>), the plots in its <code>cell_plots/</code>.</li>
+</ul>
+<p>Step 3 in R writes the same run (read back with <code><a href="reference/read_lasco.html">read_lasco()</a></code>), so you can switch between the two at step 3 or later:</p>
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/ljwharbers/lasco" class="external-link">lasco</a></span><span class="op">)</span></span>
 <span><span class="va">res</span> <span class="op">=</span> <span class="fu"><a href="reference/call_scn.html">call_scn</a></span><span class="op">(</span><span class="st">"results/sample/extract"</span>, mode <span class="op">=</span> <span class="st">"normal"</span>, sex <span class="op">=</span> <span class="st">"female"</span>, null_cells <span class="op">=</span> <span class="st">"select"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="reference/write_lasco.html">write_lasco</a></span><span class="op">(</span><span class="va">res</span>, <span class="st">"results/sample/caller"</span><span class="op">)</span></span>
-<span><span class="co"># track plots: cell_features() + cell_tracks() + plot_cells_pdf(), see vignette("lasco")</span></span></code></pre></div>
-<p>Both write the same run (read back with <code><a href="reference/read_lasco.html">read_lasco()</a></code>), so you can switch between them at any step; the section “Two routes: command line or R” of <code><a href="articles/lasco.html">vignette("lasco")</a></code> lists every step with its command and its R function.</p>
-<p>Documentation: <a href="https://ljwharbers.github.io/lasco/" class="uri">https://ljwharbers.github.io/lasco/</a>, or in R <code><a href="articles/lasco.html">vignette("lasco")</a></code> (overview and a run on simulated data), <code><a href="articles/lasco-inputs.html">vignette("lasco-inputs")</a></code> (input requirements, phasing recipe, extraction, cell metadata), <code><a href="articles/lasco-outputs.html">vignette("lasco-outputs")</a></code> (result tables).</p>
+<span><span class="fu"><a href="reference/write_lasco.html">write_lasco</a></span><span class="op">(</span><span class="va">res</span>, <span class="st">"results/sample/caller"</span><span class="op">)</span></span></code></pre></div>
+<p>More:</p>
+<ul>
+<li>
+<code>lasco combine</code>: <a href="https://ljwharbers.github.io/lasco/articles/lasco-inputs.html#several-libraries-of-one-sample">several libraries of one sample</a>
+</li>
+<li>
+<code>lasco hybrid-phase</code>: <a href="https://ljwharbers.github.io/lasco/articles/lasco-phasing.html#orienting-longphase-blocks-with-hybrid-phase">orienting longphase blocks</a>
+</li>
+</ul>
+</div>
+<div class="section level2">
+<h2 id="documentation">Documentation<a class="anchor" aria-label="anchor" href="#documentation"></a>
+</h2>
+<p>At <a href="https://ljwharbers.github.io/lasco/" class="uri">https://ljwharbers.github.io/lasco/</a> (in R: <code><a href="articles/lasco.html">vignette("lasco")</a></code>, <code><a href="articles/lasco-inputs.html">vignette("lasco-inputs")</a></code>, …): <a href="https://ljwharbers.github.io/lasco/articles/lasco.html">Getting started</a>, <a href="https://ljwharbers.github.io/lasco/articles/lasco-inputs.html">Preparing inputs</a>, <a href="https://ljwharbers.github.io/lasco/articles/lasco-outputs.html">Output files and columns</a>; background: <a href="https://ljwharbers.github.io/lasco/articles/lasco-phasing.html">Phasing: routes, measurements and limits</a>, <a href="https://ljwharbers.github.io/lasco/articles/lasco-calling-details.html">Calling details</a>. Every extractor option: <a href="https://github.com/ljwharbers/lasco/blob/main/python/README.md" class="external-link">python/README.md</a>.</p>
 <p>Scope: GRCh38 / hg38 with <code>chr</code> names; Linux and macOS.</p>
+<p>Releases up to 0.1.1 were made under the previous package name (e.g. <code>ghcr.io/ljwharbers/scphasedcn:0.1.1</code>). Per-cell calls are identical across installations, but the chromatin-kNN pooled calls depend slightly on the BLAS and <code>irlba</code> versions: to reproduce results exactly, use the container of the release.</p>
 </div>
 <div class="section level2">
 <h2 id="citation">Citation<a class="anchor" aria-label="anchor" href="#citation"></a>
@@ -147,12 +158,12 @@
 <div class="section level2">
 <h2 id="contributing">Contributing<a class="anchor" aria-label="anchor" href="#contributing"></a>
 </h2>
-<p>Development setup, tests, continuous integration and the release checklist: <code>CONTRIBUTING.md</code>.</p>
+<p>Development setup, tests, continuous integration and the release checklist: <a href="https://github.com/ljwharbers/lasco/blob/main/CONTRIBUTING.md" class="external-link">CONTRIBUTING.md</a>.</p>
 </div>
 <div class="section level2">
 <h2 id="license">License<a class="anchor" aria-label="anchor" href="#license"></a>
 </h2>
-<p>MIT (<code>LICENSE.md</code>). The bundled ENCODE blacklist (Amemiya et al. 2019) and centromere coordinates (Battenberg) are credited in <code>python/src/lasco/resources/README.md</code>.</p>
+<p>MIT (<a href="https://github.com/ljwharbers/lasco/blob/main/LICENSE.md" class="external-link">LICENSE.md</a>). The bundled ENCODE blacklist (Amemiya et al. 2019) and centromere coordinates (Battenberg) are credited in <a href="https://github.com/ljwharbers/lasco/blob/main/python/src/lasco/resources/README.md" class="external-link">python/src/lasco/resources/README.md</a>.</p>
 </div>
 </div>
   </main><aside class="col-md-3"><div class="links">

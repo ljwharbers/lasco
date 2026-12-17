@@ -124,7 +124,7 @@ cell_features(
   [`detect_phasing()`](https://ljwharbers.github.io/lasco/reference/detect_phasing.md)
   finds chromosome-wide phase sets, else `loo`. Chromosome-wide phasing
   is recommended for normal tissue (`lasco hybrid-phase`;
-  [`vignette("lasco-inputs")`](https://ljwharbers.github.io/lasco/articles/lasco-inputs.md)
+  [`vignette("lasco-phasing")`](https://ljwharbers.github.io/lasco/articles/lasco-phasing.md)
   for its limits): `loo` orients each block by the other cells, cannot
   show allelic events carried by few cells and aligns allelic bias
   shared by all cells

@@ -141,6 +141,13 @@
     the null, so a sample with about two million pool rows has about two
     thousand pooled calls without any shared event. Pooled rows carry no
     `p` or `q`.
+- **Documentation: shorter and reorganised.** The README, the vignettes
+  and the extractor README were shortened, with one home per topic. Two
+  new vignettes hold the measurements and the method detail:
+  [`vignette("lasco-phasing")`](https://ljwharbers.github.io/lasco/articles/lasco-phasing.md)
+  (phasing routes, measured switch error rates, limits) and
+  [`vignette("lasco-calling-details")`](https://ljwharbers.github.io/lasco/articles/lasco-calling-details.md)
+  (the rules and nulls of the caller).
 
 ## lasco 0.2.0
 

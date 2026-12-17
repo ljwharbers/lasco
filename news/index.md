@@ -1,6 +1,6 @@
 # Changelog
 
-## lasco (development version)
+## lasco 0.2.1
 
 - Documentation:
   [`vignette("lasco-outputs")`](https://ljwharbers.github.io/lasco/articles/lasco-outputs.md)

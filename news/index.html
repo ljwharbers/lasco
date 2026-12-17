@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">LASCO</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -43,7 +43,7 @@
     </div>
 
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="development version" id="lasco-development-version">lasco (development version)<a class="anchor" aria-label="anchor" href="#lasco-development-version"></a></h2>
+<h2 class="pkg-version" data-toc-text="0.2.1" id="lasco-021">lasco 0.2.1<a class="anchor" aria-label="anchor" href="#lasco-021"></a></h2>
 <ul><li>Documentation: <code><a href="../articles/lasco-outputs.html">vignette("lasco-outputs")</a></code> explains the output columns that were only listed or not named: a per-cell table for <code>cells.tsv</code>, the pool-row columns (<code>n</code>, <code>s_comb</code>, <code>s_loo</code>, <code>s_comb_llr</code>) and <code>fold</code> / <code>f_state</code> of the calls, the feature and score columns of <code>features.tsv.gz</code> / <code>scores.tsv.gz</code>, <code>hstratum</code>, the depth null columns of <code>null_fit.tsv</code>, <code>clone_profiles.tsv.gz</code>, an <code>assignments.tsv</code> table, every column of <code>cdna_support.tsv</code>, and <code>summary.tsv</code>. <code>events.tsv</code> merges nested, not overlapping, regions (the text said overlapping). <code><a href="../reference/write_lasco.html">?write_lasco</a></code> names every row kind of <code>null_fit.tsv</code>. No change to the results.</li>
 <li>
 <code><a href="../reference/parse_region.html">parse_region()</a></code> reads each coordinate as a whole non-negative number: plain digits, digits with thousands commas or scientific notation (<code>chr20:28e6-</code> is 28,000,000, <code>chr1:0-1.22e+08</code> ends at 122,000,000). Before, it dropped every character but the digits, so these read as 286 and 12208, and <code>chr1:5Mb-</code> as 5, without a word. A string that is not <code>chrom</code>, <code>chrom:start-end</code> or <code>chrom:start-</code> (an empty chromosome or start, a negative, fractional or unreadable coordinate, an <code>NA</code> or empty string, a start not below the end) now stops with an error naming it. The result of every string that was read correctly is unchanged. <code><a href="../reference/call_scn.html">call_scn()</a></code> (events given as region strings) and <code>call_scn.R</code> (<code>--events</code> or the sample yaml’s <code>events</code>) check the event strings before the feature step, so a malformed one stops at once instead of after the depth is read.</li>

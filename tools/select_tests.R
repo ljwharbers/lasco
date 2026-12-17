@@ -19,7 +19,7 @@
 #                                       that name it; none: ALL
 #   ALL: DESCRIPTION, NAMESPACE, R/lasco-package.R, anything else under R/, tests/testthat.R, other files under
 #        tests/testthat/ (helpers, setup, fixtures), tests/test-map.tsv, tools/select_tests.R, tools/build_test_map.R,
-#        .github/workflows/check.yaml, src/**
+#        tools/tests/** (the selector's own tests), .github/workflows/check.yaml, src/**
 #   anything else (documentation, python/, man/, vignettes/, README) selects nothing on its own.
 # A selection also runs the test files that the map does not know (added after the map was built).
 
@@ -159,7 +159,7 @@ select_tests = function(base_ref) {
     snap = sub("^tests/testthat/_snaps/([^/.]+).*$", "\\1", p)
     if (snap != p && snap %in% head_tests) {
       add(snap, "snapshot changed")
-    } else if (p %in% ALL_FILES || grepl("^src/", p) || (grepl("^R/", p) && !grepl("^R/[^/]+\\.R$", p)) ||
+    } else if (p %in% ALL_FILES || grepl("^(src|tools/tests)/", p) || (grepl("^R/", p) && !grepl("^R/[^/]+\\.R$", p)) ||
         (grepl("^tests/testthat/", p) && !grepl("^tests/testthat/test-[^/]+\\.R$", p))) {
       go_all(sprintf("`%s` changed", p))
     } else if (grepl("^R/[^/]+\\.R$", p)) {

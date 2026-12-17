@@ -153,11 +153,12 @@ test_that("a changed function absent from the map that exists on the base runs e
   expect_identical(one(lines = list(list("R/c.R", "w = function() 0", "w = function() 1"))), "ALL")
 })
 
-test_that("helpers, DESCRIPTION, the map and the selector itself run everything", {
+test_that("helpers, DESCRIPTION, the map, the selector and its tests run everything", {
   expect_identical(one(edits = list("tests/testthat/helper-x.R" = "x = 2")), "ALL")
   expect_identical(one(edits = list("DESCRIPTION" = c("Package: fake", "Version: 1"))), "ALL")
   expect_identical(one(edits = list("tests/test-map.tsv" = c(base_files[["tests/test-map.tsv"]], "R/c.R\tw\ta"))), "ALL")
   expect_identical(one(edits = list("tools/select_tests.R" = "# x")), "ALL")
+  expect_identical(one(edits = list("tools/tests/test-select-tests.R" = "# x")), "ALL")
   expect_identical(one(edits = list("R/sysdata.rda" = "x")), "ALL")
 })
 

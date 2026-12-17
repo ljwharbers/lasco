@@ -1,5 +1,7 @@
 # lasco (development version)
 
+* Documentation: the name is spelled out as LASCO, **L**ong-read **A**llele-specific **S**ingle-cell **CO**py
+  number, in the README, the package help page, `DESCRIPTION`, the getting-started vignette and the extractor README.
 * `plot_cells.R --centromeres <tsv>`: the centromere table of the recomputed feature step. Without it the script
   recomputed the features with the hg38 arms whatever table the run used. `call_scn()` now records a
   `centromeres: <path>` run note (the absolute path; `centromeres: table` for a table given in R) when its feature

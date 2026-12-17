@@ -16,7 +16,8 @@ pass or fail.
   to the extractor's output that no R test reads).
 - On pull requests `r-cmd-check` runs without tests, and `r-tests` runs only the R test files
   that `tools/select_tests.R` selects from the coverage map `tests/test-map.tsv` (the test
-  files that execute each changed function). So a new or changed R function must be
+  files that execute each changed function), split over four runners by `tests/test-times.tsv`.
+  So a new or changed R function must be
   exercised by a test file, and a new test belongs in the topical file of the code it tests.
   Flag a PR that adds a function no test calls, or that moves tests between files or splits
   an `R/` file without rebuilding the map (`Rscript tools/build_test_map.R`).

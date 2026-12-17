@@ -71,11 +71,14 @@ its jobs and is the status check required for merging; a job skipped by the path
   test files that name the changed file. Changes to the test helpers, `DESCRIPTION`, `NAMESPACE`, the map, the
   selector or its tests (`tools/tests/`) or `check.yaml`, or a changed function the map does not know, run every test
   file. A changed function that no test runs (new, or listed in the map without a test file) selects nothing and gets a
-  warning in the job summary: add a test for it. Pushes to `main` run the full R CMD check with every test, on Ubuntu
-  and macOS.
+  warning in the job summary: add a test for it. The selected files are split over four runners, longest first onto
+  the least loaded one, by the run times in `tests/test-times.tsv`; a test file that takes more than about 4 min
+  bounds the job, so split a slow file along its fixtures (shared fixtures go in a `helper-*.R` file). Pushes to
+  `main` run the full R CMD check with every test, on Ubuntu and macOS.
 - The map comes from covr (`Rscript tools/build_test_map.R`, which also writes the line coverage per file to
-  `tests/coverage-summary.tsv`). The weekly run rebuilds it and opens a pull request when it changed; rebuild it by
-  hand after moving tests between files or splitting a file in `R/`.
+  `tests/coverage-summary.tsv` and the run time per test file to `tests/test-times.tsv`). The weekly run rebuilds them
+  and opens a pull request when they changed; rebuild the map by hand after moving tests between files or splitting a
+  file in `R/` (until then a test file the map does not know runs with every selection).
 - Only in the weekly scheduled run and manual runs (`gh workflow run check.yaml`): every job regardless of the paths
   filter, with R CMD check also on R oldrel-1 (Ubuntu) and macOS, pytest also on Python 3.11 and 3.13, and `test-map`.
 

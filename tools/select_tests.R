@@ -1,9 +1,11 @@
 # select_tests.R: the R test files a pull request needs to run, from the functions it changes and tests/test-map.tsv.
-# usage (from the repository root): Rscript tools/select_tests.R <base-ref> [--summary FILE]
+# usage (from the repository root): Rscript tools/select_tests.R <base-ref> [--summary FILE] [--shard K/N]
 # Compares <base-ref>...HEAD (from their merge base; the working tree is not read except tests/ and R/ for grepping)
 # and prints one line on stdout: ALL, NONE, or a testthat filter regex such as ^(caller|event-fdr)$. Messages go to
 # stderr, with a GitHub `::warning::` line per changed function that no test file runs. --summary appends a Markdown
 # account of the decision to FILE (e.g. $GITHUB_STEP_SUMMARY). Base R and git only. Any error prints ALL.
+# --shard K/N prints the filter of the K-th of N shards of the selection (of every test file for ALL), or NONE when the
+# shard is empty: longest first onto the least loaded shard, by tests/test-times.tsv (a file without a time: the median).
 # Rules, per changed file:
 #   R/<x>.R                top-level functions whose lines a hunk touches (head side for added lines, base side for
 #                          removed ones, so removed and renamed functions count): every test file the map lists for
@@ -24,6 +26,7 @@
 # A selection also runs the test files that the map does not know (added after the map was built).
 
 MAP_FILE = "tests/test-map.tsv"
+TIMES_FILE = "tests/test-times.tsv"
 TEST_DIR = "tests/testthat"
 ALL_FILES = c("DESCRIPTION", "NAMESPACE", "R/lasco-package.R", "tests/testthat.R", MAP_FILE, "tools/select_tests.R",
               "tools/build_test_map.R", ".github/workflows/check.yaml")
@@ -213,10 +216,42 @@ select_tests = function(base_ref) {
 
 re_escape = function(x) gsub("([][{}()+*^$|\\\\?.])", "\\\\\\1", x)
 
+filter_of = function(tests) paste0("^(", paste(re_escape(sort(tests, method = "radix")), collapse = "|"), ")$")
+
 decide = function(st) {
   if (length(st$all)) return("ALL")
   if (!length(st$sel)) return("NONE")
-  paste0("^(", paste(re_escape(sort(names(st$sel), method = "radix")), collapse = "|"), ")$")
+  filter_of(names(st$sel))
+}
+
+# ---- shards -------------------------------------------------------------------------------------------------------------
+
+# seconds per test file from TIMES_FILE (test_file, seconds); a file without a time gets the median of the others; no
+# readable times file: every file the same
+test_times = function(tests) {
+  t = tryCatch(suppressWarnings(read.delim(TIMES_FILE, colClasses = "character")), error = function(e) NULL)
+  if (!all(c("test_file", "seconds") %in% names(t))) t = NULL
+  t = data.frame(test_file = as.character(t$test_file), seconds = suppressWarnings(as.numeric(t$seconds)))
+  t = t[!is.na(t$seconds) & t$seconds >= 0, ]
+  if (file.exists(TIMES_FILE) && !NROW(t)) message("::warning file=", TIMES_FILE, "::no run times read; shards by file count")
+  s = if (NROW(t)) t$seconds[match(tests, t$test_file)] else rep(NA_real_, length(tests))
+  s[is.na(s)] = if (NROW(t)) stats::median(t$seconds) else 60
+  stats::setNames(s, tests)
+}
+
+# the test files of shard k of n: longest first, each to the shard with the least time so far (ties: lowest shard)
+shard_tests = function(tests, k, n) {
+  if (!length(tests)) return(structure(character(), seconds = 0))
+  s = test_times(tests)
+  o = order(-s, names(s), method = "radix")
+  load = numeric(n)
+  to = integer(length(s))
+  for (i in o) {
+    j = which.min(load)
+    to[i] = j
+    load[j] = load[j] + s[i]
+  }
+  structure(sort(names(s)[to == k], method = "radix"), seconds = load[k])
 }
 
 summary_md = function(st, decision, n_tests) {
@@ -237,12 +272,21 @@ summary_md = function(st, decision, n_tests) {
 }
 
 main = function(args) {
-  i = match("--summary", args)
-  summary_file = if (!is.na(i)) args[i + 1] else NULL
-  rest = if (!is.na(i)) args[-c(i, i + 1)] else args
+  opt = function(name) {
+    i = match(name, args)
+    if (is.na(i)) return(NULL)
+    v = args[i + 1]
+    args <<- args[-c(i, i + 1)]
+    v
+  }
+  summary_file = opt("--summary")
+  shard = opt("--shard")
+  kn = if (!is.null(shard)) suppressWarnings(as.integer(strsplit(shard, "/", fixed = TRUE)[[1]]))
+  bad_shard = !is.null(shard) && (length(kn) != 2 || anyNA(kn) || kn[1] < 1 || kn[1] > kn[2])
   st = tryCatch({
-    if (length(rest) != 1 || anyNA(rest)) stop("usage: Rscript tools/select_tests.R <base-ref> [--summary FILE]")
-    select_tests(rest[1])
+    if (length(args) != 1 || anyNA(args) || bad_shard)
+      stop("usage: Rscript tools/select_tests.R <base-ref> [--summary FILE] [--shard K/N]")
+    select_tests(args[1])
   }, error = function(e) {
     s = new.env()
     s$all = sprintf("the selection failed (%s)", conditionMessage(e))
@@ -252,12 +296,25 @@ main = function(args) {
     s
   })
   decision = decide(st)
-  for (w in st$warn) message(w)
+  first = is.null(shard) || bad_shard || kn[1] == 1  # the other shards leave the warnings and the summary to shard 1
+  if (first) for (w in st$warn) message(w)
   if (length(st$all)) message("ALL: ", paste(unique(st$all), collapse = "; "))
-  writeLines(decision)
+  out = decision
+  shard_md = NULL
+  if (!is.null(shard) && !bad_shard) {
+    tests = if (decision == "ALL") sub("^test-(.*)\\.R$", "\\1", list.files(TEST_DIR, pattern = "^test-.*\\.R$"))
+            else if (decision == "NONE") character() else names(st$sel)
+    mine = shard_tests(tests, kn[1], kn[2])
+    out = if (length(mine)) filter_of(mine) else "NONE"
+    shard_md = c(sprintf("Shard %d of %d: %d of the %d selected test files (%.1f min by `%s`)%s", kn[1], kn[2], length(mine),
+                         length(tests), attr(mine, "seconds") / 60, TIMES_FILE, if (length(mine)) ":" else "."),
+                 if (length(mine)) c("", paste0("- ", mine)), "")
+  }
+  writeLines(out)
   if (!is.null(summary_file) && !is.na(summary_file)) tryCatch({
     n_tests = length(list.files(TEST_DIR, pattern = "^test-.*\\.R$"))
-    cat(summary_md(st, decision, n_tests), file = summary_file, sep = "\n", append = TRUE)
+    md = if (first) summary_md(st, decision, n_tests) else c("## R test selection", "", "The selection: summary of shard 1.", "")
+    cat(c(md, shard_md), file = summary_file, sep = "\n", append = TRUE)
   }, error = function(e) message("could not write the summary: ", conditionMessage(e)),
      warning = function(w) message("could not write the summary: ", conditionMessage(w)))
 }

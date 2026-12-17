@@ -246,3 +246,84 @@ test_that("the summary names the decision and the reason of each test file", {
   r2 = select(d2, summary = TRUE)
   expect_true(any(grepl("`DESCRIPTION` changed", r2$summary, fixed = TRUE)))
 })
+
+shards = function(d, n, times = NULL, base = "base") {
+  old = setwd(d)
+  on.exit(setwd(old))
+  unlink("tests/test-times.tsv")
+  if (!is.null(times)) writeLines(c("test_file\tseconds", paste0(names(times), "\t", times)), "tests/test-times.tsv")
+  vapply(seq_len(n), function(k) {
+    out = suppressWarnings(system2(rscript, c(shQuote(selector), base, "--shard", paste0(k, "/", n)), stdout = TRUE, stderr = FALSE))
+    expect_length(out, 1)
+    out
+  }, character(1))
+}
+
+test_that("--shard K/N splits the selection by tests/test-times.tsv, longest first, onto the least loaded shard", {
+  d = make_repo()
+  commit(d, edits = list("DESCRIPTION" = "Package: fake2"))
+  # ALL: every test file once; a 100, cfg 50 -> shard 2, cli 40 -> shard 2 (90), b 10 -> shard 2 (100)
+  expect_identical(shards(d, 2, c(a = 100, b = 10, cfg = 50, cli = 40)), c("^(a)$", "^(b|cfg|cli)$"))
+  # a file without a time takes the median of the others: b 50; a 100 | b 50, cfg 50 (100) | cli 40 to the first shard
+  expect_identical(shards(d, 2, c(a = 100, cfg = 50, cli = 40)), c("^(a|cli)$", "^(b|cfg)$"))
+  # more shards than files: the empty ones print NONE
+  expect_identical(shards(d, 5, c(a = 100, b = 10, cfg = 50, cli = 40)), c("^(a)$", "^(cfg)$", "^(cli)$", "^(b)$", "NONE"))
+  # without a times file every file counts the same: ties go to the lowest shard in name order
+  expect_identical(shards(d, 2), c("^(a|cfg)$", "^(b|cli)$"))
+})
+
+test_that("--shard splits a selection, keeps NONE, and a bad --shard prints ALL", {
+  d = make_repo()
+  commit(d, lines = list(list("R/a.R", "  y = x + K", "  y = x + K + 0")))
+  expect_identical(shards(d, 1), "^(a|b)$")
+  expect_identical(shards(d, 3, c(a = 5, b = 20)), c("^(b)$", "^(a)$", "NONE"))
+  d2 = make_repo()
+  commit(d2, edits = list("README.md" = "fake 2"))
+  expect_identical(shards(d2, 2), c("NONE", "NONE"))
+  old = setwd(d)
+  on.exit(setwd(old))
+  run = function(...) suppressWarnings(system2(rscript, c(shQuote(selector), ...), stdout = TRUE, stderr = FALSE))
+  for (bad in c("0/2", "3/2", "x", "1/2/3")) expect_identical(run("base", "--shard", bad), "ALL", info = bad)
+  expect_identical(run("base", "--shard"), "ALL")
+})
+
+test_that("a change to tests/test-times.tsv alone runs nothing", {
+  expect_identical(one(edits = list("tests/test-times.tsv" = c("test_file\tseconds", "a\t3"))), "NONE")
+})
+
+test_that("an unreadable tests/test-times.tsv shards by file count with a warning; only shard 1 repeats the selection", {
+  d = make_repo()
+  commit(d, edits = list("DESCRIPTION" = "Package: fake2"))
+  old = setwd(d)
+  on.exit(setwd(old))
+  for (bad in list(c("file\tsecs", "a\t3"), c("test_file\tseconds", "a\tslow"), "\001")) {
+    writeLines(bad, "tests/test-times.tsv")
+    err = tempfile()
+    out = suppressWarnings(system2(rscript, c(shQuote(selector), "base", "--shard", "1/2"), stdout = TRUE, stderr = err))
+    expect_identical(out, "^(a|cfg)$", info = bad[1])
+    expect_true(any(grepl("::warning file=tests/test-times.tsv::no run times read", readLines(err), fixed = TRUE)))
+  }
+  unlink("tests/test-times.tsv")
+  setwd(old)
+  d2 = make_repo()
+  commit(d2, lines = list(list("R/b.R", "untested = function() 2", "untested = function() 3"),
+                          list("R/a.R", "  y = x + K", "  y = x + K + 0")))
+  setwd(d2)
+  run = function(k) {
+    err = tempfile()
+    sfile = tempfile(fileext = ".md")
+    out = suppressWarnings(system2(rscript, c(shQuote(selector), "base", "--shard", paste0(k, "/2"), "--summary", sfile),
+                                   stdout = TRUE, stderr = err))
+    list(out = out, err = readLines(err), summary = readLines(sfile))
+  }
+  r1 = run(1)
+  r2 = run(2)
+  expect_identical(c(r1$out, r2$out), c("^(a)$", "^(b)$"))
+  expect_true(any(grepl("untested() changed, but no test file runs it", r1$err, fixed = TRUE)))
+  expect_false(any(grepl("::warning", r2$err, fixed = TRUE)))
+  expect_true(any(grepl("| a | `f()` in R/a.R |", r1$summary, fixed = TRUE)))
+  expect_true(any(grepl("Shard 1 of 2: 1 of the 2 selected test files", r1$summary, fixed = TRUE)))
+  expect_false(any(grepl("| a |", r2$summary, fixed = TRUE)))
+  expect_true(any(grepl("summary of shard 1", r2$summary, fixed = TRUE)))
+  expect_true(any(grepl("Shard 2 of 2: 1 of the 2 selected test files", r2$summary, fixed = TRUE)))
+})

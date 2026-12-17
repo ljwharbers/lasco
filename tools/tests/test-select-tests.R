@@ -246,3 +246,47 @@ test_that("the summary names the decision and the reason of each test file", {
   r2 = select(d2, summary = TRUE)
   expect_true(any(grepl("`DESCRIPTION` changed", r2$summary, fixed = TRUE)))
 })
+
+shards = function(d, n, times = NULL, base = "base") {
+  old = setwd(d)
+  on.exit(setwd(old))
+  unlink("tests/test-times.tsv")
+  if (!is.null(times)) writeLines(c("test_file\tseconds", paste0(names(times), "\t", times)), "tests/test-times.tsv")
+  vapply(seq_len(n), function(k) {
+    out = suppressWarnings(system2(rscript, c(shQuote(selector), base, "--shard", paste0(k, "/", n)), stdout = TRUE, stderr = FALSE))
+    expect_length(out, 1)
+    out
+  }, character(1))
+}
+
+test_that("--shard K/N splits the selection by tests/test-times.tsv, longest first, onto the least loaded shard", {
+  d = make_repo()
+  commit(d, edits = list("DESCRIPTION" = "Package: fake2"))
+  # ALL: every test file once; a 100, cfg 50 -> shard 2, cli 40 -> shard 2 (90), b 10 -> shard 2 (100)
+  expect_identical(shards(d, 2, c(a = 100, b = 10, cfg = 50, cli = 40)), c("^(a)$", "^(b|cfg|cli)$"))
+  # a file without a time takes the median of the others: b 50; a 100 | b 50, cfg 50 (100) | cli 40 to the first shard
+  expect_identical(shards(d, 2, c(a = 100, cfg = 50, cli = 40)), c("^(a|cli)$", "^(b|cfg)$"))
+  # more shards than files: the empty ones print NONE
+  expect_identical(shards(d, 5, c(a = 100, b = 10, cfg = 50, cli = 40)), c("^(a)$", "^(cfg)$", "^(cli)$", "^(b)$", "NONE"))
+  # without a times file every file counts the same: ties go to the lowest shard in name order
+  expect_identical(shards(d, 2), c("^(a|cfg)$", "^(b|cli)$"))
+})
+
+test_that("--shard splits a selection, keeps NONE, and a bad --shard prints ALL", {
+  d = make_repo()
+  commit(d, lines = list(list("R/a.R", "  y = x + K", "  y = x + K + 0")))
+  expect_identical(shards(d, 1), "^(a|b)$")
+  expect_identical(shards(d, 3, c(a = 5, b = 20)), c("^(b)$", "^(a)$", "NONE"))
+  d2 = make_repo()
+  commit(d2, edits = list("README.md" = "fake 2"))
+  expect_identical(shards(d2, 2), c("NONE", "NONE"))
+  old = setwd(d)
+  on.exit(setwd(old))
+  run = function(...) suppressWarnings(system2(rscript, c(shQuote(selector), ...), stdout = TRUE, stderr = FALSE))
+  for (bad in c("0/2", "3/2", "x", "1/2/3")) expect_identical(run("base", "--shard", bad), "ALL", info = bad)
+  expect_identical(run("base", "--shard"), "ALL")
+})
+
+test_that("a change to tests/test-times.tsv alone runs nothing", {
+  expect_identical(one(edits = list("tests/test-times.tsv" = c("test_file\tseconds", "a\t3"))), "NONE")
+})

@@ -3,7 +3,8 @@ name: check
 # Pull requests run the jobs whose inputs changed (paths filter in `changes`):
 #   - R CMD check on Ubuntu (R release) without the tests, and `r-tests`: the R test files that exercise the R functions
 #     the pull request changes (tools/select_tests.R, from the coverage map tests/test-map.tsv; changes to helpers,
-#     DESCRIPTION, NAMESPACE, the map or this file run every test file);
+#     DESCRIPTION, NAMESPACE, the map or this file run every test file), split over four runners by their run times
+#     (tests/test-times.tsv);
 #   - pytest on Python 3.10 and 3.12 (with line coverage on 3.12);
 #   - `integration`: real extractor output read by the R package, and tools/smoke_test.sh (BAM -> extractor -> caller
 #     command line).
@@ -228,11 +229,16 @@ jobs:
           error-on: '"warning"'
 
   r-tests:
-    # pull requests only: the R test files that exercise what the pull request changes (tools/select_tests.R). The
+    # pull requests only: the R test files that exercise what the pull request changes (tools/select_tests.R), split over
+    # the matrix's runners by run time (tests/test-times.tsv; a shard without files stops after the selection). The
     # package is installed, so the inst/scripts tests (LASCO_TEST_CLI) run too.
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.r == 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       NOT_CRAN: true
@@ -250,14 +256,15 @@ jobs:
       - uses: r-lib/actions/setup-r@v2
         with:
           use-public-rspm: true
-      - name: select the test files
+      - name: select the test files of this shard
         id: select
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: |
-          sel=$(Rscript tools/select_tests.R "$BASE_SHA" --summary "$RUNNER_TEMP/selection.md")
+          sel=$(Rscript tools/select_tests.R "$BASE_SHA" --shard "$SHARD" --summary "$RUNNER_TEMP/selection.md")
           cat "$RUNNER_TEMP/selection.md" >> "$GITHUB_STEP_SUMMARY"
-          echo "selection: $sel"
+          echo "shard $SHARD: $sel"
           echo "filter=$sel" >> "$GITHUB_OUTPUT"
       - name: tabix (fast fragment reads, used by the tests)
         if: steps.select.outputs.filter != 'NONE'
@@ -267,7 +274,7 @@ jobs:
         with:
           extra-packages: local::.
       - name: the selector's own tests
-        if: steps.select.outputs.filter != 'NONE'
+        if: steps.select.outputs.filter != 'NONE' && matrix.shard == 1
         run: Rscript -e 'testthat::test_dir("tools/tests", stop_on_failure = TRUE)'
       - name: run the selected test files on the installed package
         if: steps.select.outputs.filter != 'NONE'

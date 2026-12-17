@@ -74,6 +74,8 @@
 </ul></li>
 <li>
 <strong>Documentation: shorter and reorganised.</strong> The README, the vignettes and the extractor README were shortened, with one home per topic. Two new vignettes hold the measurements and the method detail: <code><a href="../articles/lasco-phasing.html">vignette("lasco-phasing")</a></code> (phasing routes, measured switch error rates, limits) and <code><a href="../articles/lasco-calling-details.html">vignette("lasco-calling-details")</a></code> (the rules and nulls of the caller).</li>
+<li>
+<strong><code><a href="../reference/read_lasco.html">read_lasco()</a></code> restores the data.tables it reads.</strong> <code><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS()</a></code> leaves data.tables without their internal self-reference, so the tables of a read result were not <code><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical()</a></code> to the written ones and a <code>:=</code> on one inside a function added the column to a copy only. <code><a href="../reference/read_lasco.html">read_lasco()</a></code> now restores the self-reference of every data.table in the result, nested ones and those kept as attributes included; the files <code><a href="../reference/write_lasco.html">write_lasco()</a></code> writes are unchanged.</li>
 </ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0" id="lasco-020">lasco 0.2.0<a class="anchor" aria-label="anchor" href="#lasco-020"></a></h2>

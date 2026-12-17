@@ -148,6 +148,18 @@
   (phasing routes, measured switch error rates, limits) and
   [`vignette("lasco-calling-details")`](https://ljwharbers.github.io/lasco/articles/lasco-calling-details.md)
   (the rules and nulls of the caller).
+- **[`read_lasco()`](https://ljwharbers.github.io/lasco/reference/read_lasco.md)
+  restores the data.tables it reads.**
+  [`readRDS()`](https://rdrr.io/r/base/readRDS.html) leaves data.tables
+  without their internal self-reference, so the tables of a read result
+  were not [`identical()`](https://rdrr.io/r/base/identical.html) to the
+  written ones and a `:=` on one inside a function added the column to a
+  copy only.
+  [`read_lasco()`](https://ljwharbers.github.io/lasco/reference/read_lasco.md)
+  now restores the self-reference of every data.table in the result,
+  nested ones and those kept as attributes included; the files
+  [`write_lasco()`](https://ljwharbers.github.io/lasco/reference/write_lasco.md)
+  writes are unchanged.
 
 ## lasco 0.2.0
 

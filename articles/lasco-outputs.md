@@ -318,7 +318,7 @@ out = file.path(tempdir(), "out_caller")
 invisible(write_lasco(res, out))
 res2 = read_lasco(out)
 identical(res2$calls, res$calls)
-#> [1] FALSE
+#> [1] TRUE
 ```
 
 The components of the object:

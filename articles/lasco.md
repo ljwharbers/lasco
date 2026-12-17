@@ -338,8 +338,13 @@ extraction directory, the sex and the centromere table from the `dir:`,
 records and
 [`write_lasco()`](https://ljwharbers.github.io/lasco/reference/write_lasco.md)
 writes (a centromere table given in R as a table, not a path, is passed
-with `--centromeres`). So you can switch from the command line to R at
-any step.
+with `--centromeres`). A run given the path of a features .rds reads
+that file again (its `features:` line), as long as the file is unchanged
+since the run (size and modification time, the `features_file:` line); a
+run given a features object in R records `features: computed`, and its
+features are recomputed (with `centromeres: table`, give
+`--centromeres`). So you can switch from the command line to R at any
+step.
 
 ## Parameters
 

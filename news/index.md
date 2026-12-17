@@ -29,6 +29,24 @@
   sample yaml’s `events`) check the event strings before the feature
   step, so a malformed one stops at once instead of after the depth is
   read.
+- `plot_cells.R` on a run made on a features .rds
+  (`call_scn.R --features`) reads that file again (the `features:` line
+  of the run’s `NOTES.md`; the log names the file) instead of
+  recomputing the feature step with the hg38 arms, when the file is
+  unchanged since the run:
+  [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
+  now records its size and modification time in a `features_file:` run
+  note, and the `features:` path as an absolute path. A file that
+  changed, is gone or is not usable, a run without the `features_file:`
+  line (every run written before this change), and `--dir`, `--sex` or
+  `--centromeres` give the recompute as before.
+  [`cell_features()`](https://ljwharbers.github.io/lasco/reference/cell_features.md)
+  records its centromere table in the features (element `centromeres`:
+  the absolute path, or `"table"`; absent for the hg38 default) and
+  [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
+  writes its `centromeres:` note from it, for precomputed features too.
+  A recompute for a run on features that record no table uses hg38 and
+  says so. Calls are unchanged.
 - Documentation: the name is spelled out as LASCO, **L**ong-read
   **A**llele-specific **S**ingle-cell **CO**py number, in the README,
   the package help page, `DESCRIPTION`, the getting-started vignette and
@@ -43,9 +61,7 @@
   does for `dir:` and `sex:`; a recorded path that is gone, or a table
   given in R, stops with a request for `--centromeres`. Runs without the
   line (the hg38 default, and runs written before this change) use hg38
-  as before. A run made on precomputed features records no table: give
-  `--centromeres` when the features were built on another table. Calls
-  are unchanged.
+  as before. Calls are unchanged.
 - `caller_params(file)` and `call_scn.R --caller-config` stop when the
   given caller config does not exist; before, a mistyped path ran with
   the package defaults without a word. `file = NULL` still means the

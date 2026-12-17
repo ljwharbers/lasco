@@ -445,8 +445,13 @@ centromere table from the <code>dir:</code>, <code>sex:</code> and
 <code>centromeres:</code> lines of the run’s <code>NOTES.md</code>,
 which <code><a href="../reference/call_scn.html">call_scn()</a></code> records and <code><a href="../reference/write_lasco.html">write_lasco()</a></code>
 writes (a centromere table given in R as a table, not a path, is passed
-with <code>--centromeres</code>). So you can switch from the command
-line to R at any step.</p>
+with <code>--centromeres</code>). A run given the path of a features
+.rds reads that file again (its <code>features:</code> line), as long as
+the file is unchanged since the run (size and modification time, the
+<code>features_file:</code> line); a run given a features object in R
+records <code>features: computed</code>, and its features are recomputed
+(with <code>centromeres: table</code>, give <code>--centromeres</code>).
+So you can switch from the command line to R at any step.</p>
 </div>
 <div class="section level2">
 <h2 id="parameters">Parameters<a class="anchor" aria-label="anchor" href="#parameters"></a>

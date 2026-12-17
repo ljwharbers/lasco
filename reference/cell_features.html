@@ -195,7 +195,9 @@ the votes' cell index), <code>votes</code>, <code>atoms</code>, <code>win</code>
 (<code>detected</code>, <code>orientation</code>), <code>phasing_chrom</code> (the per-chromosome regimes, <code><a href="phasing_by_chrom.html">phasing_by_chrom()</a></code>; the notes name
 chromosomes whose regime differs from <code>detected</code>), <code>win_allelic</code> (the windowed allele term, when computed: <code>rho</code>,
 <code>f_grid</code>, <code>windows</code>, <code>note</code>, and <code>f_gain</code> with <code>params$win_f_gain</code> (by default 2/3, 3/4, 0.8), whose columns
-<code>wag_f&lt;fff&gt;</code> are then in <code>long</code>), <code>use_y</code> (the chrY bins of the one-copy model; absent without it)</p>
+<code>wag_f&lt;fff&gt;</code> are then in <code>long</code>), <code>use_y</code> (the chrY bins of the one-copy model; absent without it),
+<code>centromeres</code> (the centromere table the features were built on: its absolute path when <code>centromeres</code> is a path,
+<code>"table"</code> when it is a table; absent for the hg38 default, as in features built before this element existed)</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>

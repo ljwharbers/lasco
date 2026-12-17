@@ -184,7 +184,10 @@ the notes name chromosomes whose regime differs from `detected`),
 `win_allelic` (the windowed allele term, when computed: `rho`, `f_grid`,
 `windows`, `note`, and `f_gain` with `params$win_f_gain` (by default
 2/3, 3/4, 0.8), whose columns `wag_f<fff>` are then in `long`), `use_y`
-(the chrY bins of the one-copy model; absent without it)
+(the chrY bins of the one-copy model; absent without it), `centromeres`
+(the centromere table the features were built on: its absolute path when
+`centromeres` is a path, `"table"` when it is a table; absent for the
+hg38 default, as in features built before this element existed)
 
 ## Details
 

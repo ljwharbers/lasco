@@ -238,8 +238,10 @@ call_scn(
 
 ## Value
 
-`lasco` with `features` (the long table), `feature_info` (path, cells,
-phasing, phasing_chrom (the per-chromosome phasing regimes,
+`lasco` with `features` (the long table), `feature_info` (path, file
+(size and modification time of a features .rds, as in the
+`features_file:` run note), cells, phasing, phasing_chrom (the
+per-chromosome phasing regimes,
 [`phasing_by_chrom()`](https://ljwharbers.github.io/lasco/reference/phasing_by_chrom.md)),
 notes; tumour mode with a phase-set cap: `phase_span`, a list of the
 span, the value asked for (`requested`: `"auto"` or the number), the

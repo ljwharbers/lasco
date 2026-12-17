@@ -305,24 +305,17 @@ jobs:
         shell: Rscript {0}
 
   test-map-shard:
-    # weekly and manual runs: covr over each R test file (tools/build_test_map.R), in shards balanced on measured run
-    # times (about 85 min serially); the last shard takes every test file the others do not name, new ones included
+    # weekly and manual runs: covr over each R test file (tools/build_test_map.R, one process per file; about 85 min
+    # serially), in shards balanced on tests/test-times.tsv (a test file without a time, e.g. a new one, counts as the
+    # median)
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard:
-          - call-scn
-          - clones,loh-label,normalise,bins
-          - phase-span,window-gain,window-allelic,pool-window,event-fdr,caller-core,allelic
-          - multi-seed,robust-cli-io,plot-cells,features,nested-labels,robust-tumour,simulate,medicc2,utils
-          - rest
+        shard: [1, 2, 3, 4, 5, 6]
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
-      SHARDS: >-
-        call-scn clones loh-label normalise bins phase-span window-gain window-allelic pool-window event-fdr caller-core
-        allelic multi-seed robust-cli-io plot-cells features nested-labels robust-tumour simulate medicc2 utils
     steps:
       - uses: actions/checkout@v7
       - uses: r-lib/actions/setup-r@v2
@@ -334,28 +327,20 @@ jobs:
         with:
           extra-packages: any::covr, local::.
       - name: coverage of the shard's test files
-        env:
-          SHARD: ${{ matrix.shard }}
         run: |
-          if [ "$SHARD" = rest ]; then
-            files=$(Rscript tools/build_test_map.R --list | grep -vxF -f <(tr ' ' '\n' <<< "$SHARDS" | grep -v '^$') | paste -sd, -)
-          else
-            files=$SHARD
-          fi
-          echo "test files: $files"
-          Rscript tools/build_test_map.R --files "$files" --out-dir "$RUNNER_TEMP/map"
-      - id: name
-        run: echo "name=map-$(echo '${{ matrix.shard }}' | cut -d, -f1)" >> "$GITHUB_OUTPUT"
+          Rscript tools/build_test_map.R --shard "${{ matrix.shard }}/${{ strategy.job-total }}" \
+            --out-dir "$RUNNER_TEMP/map"
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ steps.name.outputs.name }}
+          name: map-${{ matrix.shard }}
           path: ${{ runner.temp }}/map
           if-no-files-found: error
 
   test-map:
-    # merges the shards into tests/test-map.tsv and tests/coverage-summary.tsv; when they changed, opens (or updates) a
-    # pull request with them. A pull request opened with GITHUB_TOKEN starts no workflow: close and reopen it (or push
-    # to it) to run CI. Needs "Allow GitHub Actions to create and approve pull requests" in the repository settings.
+    # merges the shards into tests/test-map.tsv, tests/coverage-summary.tsv and tests/test-times.tsv; when they changed,
+    # opens (or updates) a pull request with them. A pull request opened with GITHUB_TOKEN starts no workflow: close and
+    # reopen it (or push to it) to run CI. Needs "Allow GitHub Actions to create and approve pull requests" in the
+    # repository settings.
     needs: test-map-shard
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
@@ -376,7 +361,7 @@ jobs:
         run: |
           Rscript tools/build_test_map.R --merge "$RUNNER_TEMP/map"
           { echo "### R line coverage per file"; echo; echo '```'; cat tests/coverage-summary.tsv; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          git diff --stat -- tests/test-map.tsv tests/coverage-summary.tsv
+          git diff --stat -- tests/test-map.tsv tests/coverage-summary.tsv tests/test-times.tsv
       - uses: peter-evans/create-pull-request@v7
         if: github.ref == 'refs/heads/main'
         with:
@@ -384,11 +369,13 @@ jobs:
           add-paths: |
             tests/test-map.tsv
             tests/coverage-summary.tsv
+            tests/test-times.tsv
           commit-message: "tests: rebuild the coverage test map"
           title: "Rebuild the coverage test map"
           body: |
             The weekly `test-map` job rebuilt `tests/test-map.tsv` (which R test files run each function; read by
-            `tools/select_tests.R`) and `tests/coverage-summary.tsv` (line coverage per R file) from covr.
+            `tools/select_tests.R`), `tests/coverage-summary.tsv` (line coverage per R file) and `tests/test-times.tsv`
+            (run time per test file, to balance the shards) from covr.
             This pull request was opened with GITHUB_TOKEN, so no CI ran on it: close and reopen it to run CI.
           delete-branch: true
 

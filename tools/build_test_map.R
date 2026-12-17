@@ -3,13 +3,16 @@
 #   Rscript tools/build_test_map.R                             every test file, one after the other, then --merge
 #   Rscript tools/build_test_map.R --list                      the test file names (testthat filter names), one per line
 #   Rscript tools/build_test_map.R --files a,b --out-dir DIR   coverage of test files a and b into DIR
-#   Rscript tools/build_test_map.R --shard K/N --out-dir DIR   the same for every N-th test file, starting at the K-th
-#   Rscript tools/build_test_map.R --merge DIR                 combine the shard outputs in DIR into the two tables
+#   Rscript tools/build_test_map.R --shard K/N --out-dir DIR   the same for the K-th of N shards (by tests/test-times.tsv)
+#   Rscript tools/build_test_map.R --merge DIR                 combine the shard outputs in DIR into the three tables
 # Outputs of --merge (sorted, so a rebuild on the same code gives the same files):
 #   tests/test-map.tsv           r_file, function, test_file: the test file runs at least one line of the function. A
 #                                function that no test file runs has one row with an empty test_file (so the selector
 #                                can tell "not tested" from "added after the map was built").
 #   tests/coverage-summary.tsv   r_file, lines, covered, percent: line coverage of the whole suite, plus a TOTAL row.
+#   tests/test-times.tsv         test_file, seconds: run time of each test file under covr. tools/select_tests.R --shard
+#                                and --shard here balance the test files on it (longest first onto the least loaded
+#                                shard).
 # Each test file runs on its own instrumented install (covr::package_coverage), so the simulations the helpers cache
 # count towards every test file that uses them. Functions are top-level: a function defined inside another one counts
 # as its enclosing function. The tests run with NOT_CRAN=true and LASCO_TEST_CLI=true, one process per file (no
@@ -63,6 +66,24 @@ run_files = function(names, out_dir) {
   for (n in names) cover_one(n, out_dir)
 }
 
+# the test files of shard k of n: longest first (tests/test-times.tsv; a file without a time takes the median), each to
+# the shard with the least time so far (as tools/select_tests.R --shard)
+shard_files = function(tests, k, n) {
+  f = "tests/test-times.tsv"
+  t = if (file.exists(f)) read.delim(f, colClasses = c("character", "numeric"))
+      else data.frame(test_file = character(), seconds = numeric())
+  s = t$seconds[match(tests, t$test_file)]
+  s[is.na(s)] = if (nrow(t)) stats::median(t$seconds) else 60
+  load = numeric(n)
+  to = integer(length(tests))
+  for (i in order(-s, tests, method = "radix")) {
+    j = which.min(load)
+    to[i] = j
+    load[j] = load[j] + s[i]
+  }
+  tests[to == k]
+}
+
 # ---- merge ------------------------------------------------------------------------------------------------------------
 
 read_tsv = function(f) read.delim(f, colClasses = "character", check.names = FALSE, na.strings = character())
@@ -103,6 +124,10 @@ merge_dir = function(dir) {
   summ$percent = sprintf("%.1f", 100 * summ$covered / summ$lines)
   write.table(summ, "tests/coverage-summary.tsv", sep = "\t", quote = FALSE, row.names = FALSE)
 
+  times = data.frame(test_file = st$test_file, seconds = st$seconds)
+  times = times[order(times$test_file, method = "radix"), ]
+  write.table(times, "tests/test-times.tsv", sep = "\t", quote = FALSE, row.names = FALSE)
+
   message(sprintf("tests/test-map.tsv: %d rows, %d functions (%d run by no test file), %d test files",
                   nrow(map), nrow(fns), nrow(untested), length(all_tests)))
   message(sprintf("tests/coverage-summary.tsv: %s %% of %d lines", summ$percent[nrow(summ)], summ$lines[nrow(summ)]))
@@ -122,7 +147,7 @@ if ("--list" %in% args) {
   } else {
     kn = as.integer(strsplit(opt("--shard"), "/", fixed = TRUE)[[1]])
     if (length(kn) != 2 || anyNA(kn) || kn[1] < 1 || kn[1] > kn[2]) stop("--shard takes K/N with 1 <= K <= N")
-    names = all_tests[seq(kn[1], length(all_tests), by = kn[2])]
+    names = shard_files(all_tests, kn[1], kn[2])
   }
   run_files(names, out_dir)
 } else if (!length(args)) {

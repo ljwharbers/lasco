@@ -123,13 +123,29 @@ scale, and its states can be off by one copy))
 The baseline B is 2 by default (the diploid baseline of 0.1.x: a
 near-triploid clone is then fitted on a compressed scale). With
 `baseline = "fit"` every clone is fitted at each of `baselines` on the
-grid `baseline_grid(B)` (all states up to 2 B + 1 copies without the
-near-balanced imbalanced ones, prior centred on B and normalised, so the
-baselines compare on one likelihood scale; a coarse (c, a) grid, no
-refinement). A clone whose best attenuation `a` is above the floor of
-`atten` has allelic information on the scale and takes its best
-baseline, or half of it when that is within `ploidy_tol` x windows (a
-whole-genome doubling of the same profile fits as well); the sample
-baseline is the cell-weighted median of these clones; the other clones
-take the better of 2 and the sample baseline. Each clone is then fitted
-at its baseline (B = 2: `grid`, exactly as before).
+grid `baseline_grid(B)` (all states up to max(M, 2 B + 1) copies, M the
+most copies of `grid`, without the near-balanced imbalanced ones, prior
+centred on B and normalised, so the baselines compare on one likelihood
+scale; a coarse (c, a) grid, no refinement). A clone whose best
+attenuation `a` is above the floor of `atten` has allelic information on
+the scale and takes its best baseline, or half of it when that is within
+`ploidy_tol` x windows (a whole-genome doubling of the same profile fits
+as well); the sample baseline is the cell-weighted median of these
+clones; the other clones take the better of 2 and the sample baseline.
+Each clone is then fitted at its baseline (B = 2: `grid`).
+
+The parameters (c, a, rho, and the baseline scan) are fitted at B = 2 on
+the ten states of
+[`cn_grid()`](https://ljwharbers.github.io/lasco/reference/cn_grid.md)
+when `grid` is a `cn_grid(max_cn)` grid (else on the states of `grid` up
+to 5 copies), at other baselines on the states up to max(5, 2 B + 1)
+copies (prior renormalised, the baseline grids of earlier versions); the
+emissions of the returned fit cover the whole grid. With
+`grid = cn_grid()` (the default) and `baseline = 2` nothing changes from
+earlier versions; the tumour caller passes `cn_grid(max_cn)`. On the
+8-copy grid alone a clone could take a low contrast and inflated states
+(6:2 for 3:1) whose likelihood is close; fitting the scale on the
+smaller grid keeps the parameters of earlier versions and only adds the
+high states to the calls. A clone with much of its genome above the
+parameter grid can be fitted on a compressed scale, as in earlier
+versions.

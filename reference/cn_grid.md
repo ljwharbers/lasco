@@ -7,6 +7,14 @@ log weight used by
 [`fit_clone_states()`](https://ljwharbers.github.io/lasco/reference/fit_clone_states.md)
 (mixture over states) and by the Viterbi transitions of
 [`segment_clone()`](https://ljwharbers.github.io/lasco/reference/segment_clone.md).
+With `max_cn` above 5 the diploid grid also holds the amplified states
+of 5 to `max_cn` copies that it lacks (every nA \>= nB except the
+near-balanced imbalanced ones, \|f - 0.5\| \< 0.1: 3:2, 3:3 and 5:3
+stay, 4:3 goes), label amp, prior weight 0.02 for 5:0 and 3:2, 0.015 at
+6 copies, halved for every further copy (all below the weights of the
+ten states). The tumour caller uses `cn_grid(max_cn)` (default 8, see
+[`clone_defaults()`](https://ljwharbers.github.io/lasco/reference/clone_defaults.md));
+the default `max_cn = 5` is the grid of earlier versions.
 
 ## Usage
 

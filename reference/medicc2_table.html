@@ -91,7 +91,7 @@ diploid and 1:0 on haploid pieces (male chrX), so it is the root of the tree. Ch
 
 <dt id="arg-cap">cap<a class="anchor" aria-label="anchor" href="#arg-cap"></a></dt>
 <dd><p>maximal copy number (cn_a, cn_b and their total; MEDICC2's default maximum is 8). Clone states can exceed
-it (the state grid of a clone at baseline B reaches 2 B + 1 copies, amplicons more): clipped values are counted in
+it (the tumour state grid of a clone reaches max(<code>max_cn</code>, 2 B + 1) copies at baseline B, default <code>max_cn</code> 8): clipped values are counted in
 the attribute <code>n_capped</code> and a warning says so; raise <code>cap</code> (and MEDICC2's maximum) to keep them</p></dd>
 
 

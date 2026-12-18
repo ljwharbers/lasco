@@ -127,9 +127,13 @@ in \[1, 8\] fixes B for every clone; `2` is the diploid baseline of
 compressed scale: 2:2 as 1:1, 2:0 as 1:0). `ploidy_tol` (log-likelihood
 per window, finite, \>= 0) is the tolerance within which a baseline of
 half the best one (a whole-genome doubling of the same profile) is
-preferred. Labels stay relative to the diploid normal (2:1 is a gain at
-any baseline, 1:1 neutral), so a clone with a baseline above 2 has
-non-neutral segments, and per-cell calls, over most of its genome.
+preferred. `max_cn` (whole number in \[5, 20\], default 8) is the most
+copies in total of a clone state at baseline 2
+([`cn_grid()`](https://ljwharbers.github.io/lasco/reference/cn_grid.md);
+a baseline B grid reaches max(`max_cn`, 2 B + 1)); 5 gives the state
+grids up to 0.2.1. Labels stay relative to the diploid normal (2:1 is a
+gain at any baseline, 1:1 neutral), so a clone with a baseline above 2
+has non-neutral segments, and per-cell calls, over most of its genome.
 `clones` reports `baseline` and `ploidy` (the mean autosomal copy
 number); the run notes list the fitted baselines and name every clone
 whose depth contrast `c` sits at the lower bound of its grid (its states

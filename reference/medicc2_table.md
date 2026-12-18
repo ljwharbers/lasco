@@ -45,10 +45,11 @@ medicc2_table(
 - cap:
 
   maximal copy number (cn_a, cn_b and their total; MEDICC2's default
-  maximum is 8). Clone states can exceed it (the state grid of a clone
-  at baseline B reaches 2 B + 1 copies, amplicons more): clipped values
-  are counted in the attribute `n_capped` and a warning says so; raise
-  `cap` (and MEDICC2's maximum) to keep them
+  maximum is 8). Clone states can exceed it (the tumour state grid of a
+  clone reaches max(`max_cn`, 2 B + 1) copies at baseline B, default
+  `max_cn` 8): clipped values are counted in the attribute `n_capped`
+  and a warning says so; raise `cap` (and MEDICC2's maximum) to keep
+  them
 
 - chroms:
 

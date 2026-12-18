@@ -11,9 +11,8 @@ LOH-gain subclone inside a 2:1 clone, fitted 3:1). For each clone with
 scored on the discovery halves (`win_disc`, `votes_disc`) under the
 clone state and under each alternative of
 [`split_alt_states()`](https://ljwharbers.github.io/lasco/reference/split_alt_states.md)
-on the clone's state grid (the diploid
-[`cn_grid()`](https://ljwharbers.github.io/lasco/reference/cn_grid.md)
-at baseline 2, else the grid of its fitted baseline `par$base`, as
+on the clone's state grid (the diploid `cn_grid(opts$max_cn)` at
+baseline 2, else the grid of its fitted baseline `par$base`, as
 [`fit_clone_states()`](https://ljwharbers.github.io/lasco/reference/fit_clone_states.md)
 uses it). Depth: the cell's segment log2 ratio, centred on the members'
 median (the clone state; clone profiles are relative to the clone
@@ -132,8 +131,8 @@ split_disagree(
   checks them (`min_size`, `split_sep`, `split_max`, `split_cand`,
   `split_min_len`, `split_min_df`, `split_min_excess`, `q`, `n_perm`,
   `max_cells`, `depth_delta`, `same_dist`, `small_clone`, `size_small`,
-  `min_ref`, `p_switch`, `min_win`, `ploidy`, `ploidy_tol`, `min_llr`
-  and the
+  `min_ref`, `p_switch`, `min_win`, `ploidy`, `ploidy_tol`, `max_cn`
+  (the state grid: `cn_grid(max_cn)` at baseline 2), `min_llr` and the
   [`segment_clone()`](https://ljwharbers.github.io/lasco/reference/segment_clone.md)
   rules `min_excess`, `bal_frac`, `min_bal_len`, `max_contra`,
   `gain_support`)

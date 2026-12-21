@@ -1,0 +1,127 @@
+# Plot the copy-number heatmap
+
+One row per clone or per cell on a concatenated genome axis.
+
+- Fill: the total copy number relative to the chromosome's baseline (2
+  copies, 1 on haploid chromosomes): baseline grey, one copy below light
+  blue, two or more below dark blue, above the baseline a light-to-dark
+  red ramp with one step per copy up to `max_cn` (more copies are drawn
+  as `max_cn`). The legend names the copies at the diploid baseline.
+
+- LOH layer (`loh`): the copies of the minor allele relative to the
+  baseline's (1; on haploid chromosomes there is none and the layer
+  stays neutral): 0 copies (loss of heterozygosity) black, 2 or more
+  green. `"strip"` draws it in the lower 30 % of each row, only where
+  the minor allele differs from the baseline; `"panel"` as a second
+  heatmap to the right, with the same rows and genome axis; `"none"`
+  leaves it out; `"auto"` is `"strip"` up to 60 rows and `"panel"` above
+  (a strip needs about 3 pixels per row).
+
+- Calls that are not confirmed (`faded`: the inherited calls at cell
+  level) are drawn 60 % toward white (`inherited = "faded"`; a call at
+  the baseline of its layer stays grey), like the others (`"full"`), or
+  not at all (`"hide"`).
+
+## Usage
+
+``` r
+plot_cn_heatmap(
+  x,
+  loh = c("auto", "strip", "panel", "none"),
+  inherited = c("faded", "full", "hide"),
+  max_cn = 8,
+  chroms = NULL,
+  annotate = NULL,
+  row_labels = NULL,
+  base_size = 11,
+  raster = TRUE,
+  ...
+)
+```
+
+## Arguments
+
+- x:
+
+  a
+  [`cn_heatmap_data()`](https://ljwharbers.github.io/lasco/reference/cn_heatmap_data.md)
+  object, or anything
+  [`cn_heatmap_data()`](https://ljwharbers.github.io/lasco/reference/cn_heatmap_data.md)
+  takes (a tumour-mode result, a caller run directory, a table of
+  segments)
+
+- loh:
+
+  the minor-allele layer: "auto", "strip", "panel" or "none"
+
+- inherited:
+
+  drawing of calls that are not confirmed: "faded", "full" or "hide"
+
+- max_cn:
+
+  copies at the top of the colour scale (\>= 3)
+
+- chroms:
+
+  chromosomes on the axis, in this order (default: all of the data,
+  chr1..chr22, chrX, chrY)
+
+- annotate:
+
+  optional data.frame with a `row` column and further columns, each
+  drawn as a bar of discrete colours left of the heatmap
+
+- row_labels:
+
+  label the rows on the y axis (NULL: at clone and table level with up
+  to 60 rows)
+
+- base_size:
+
+  base font size
+
+- raster:
+
+  rasterise the cell-level rectangles (ggrastr)
+
+- ...:
+
+  passed to
+  [`cn_heatmap_data()`](https://ljwharbers.github.io/lasco/reference/cn_heatmap_data.md)
+  when `x` is not a `cn_heatmap_data` object (e.g. `level = "cell"`,
+  `min_frag`, `haploid`)
+
+## Value
+
+a ggplot (a single panel) or a patchwork object
+
+## Details
+
+Rows sit at y = n, n - 1, ..., 1 from the top (n rows; the first row of
+`rows` at y = n) on a continuous y axis with limits `c(0.5, n + 0.5)`
+and no expansion, so that a panel with the same convention (e.g. a
+ggtree tree whose tip order matches) aligns with it when patchwork puts
+it to the left. Clone and table rows are labelled on the y axis
+(`row_labels`, default up to 60 rows). Cell rows carry no labels but an
+annotation bar on the left coloured by their group (clone), with thin
+lines at the group boundaries; a table with a `group` column gets the
+same bar. Chromosome labels drop the "chr" prefix and skip labels that
+would overlap.
+
+A table of segments has columns `row`, `chrom`, `start`, `end` and the
+copy numbers: `major` + `minor`, `cn_a` + `cn_b` (either order), or
+`state` ("a:b"); optionally `ploidy` (1 or 2; default 2, or `haploid`
+passed in `...`), `faded` and `group`. Its rows are drawn in the order
+of the factor levels of `row`, else in order of first appearance; levels
+without segments are neutral rows.
+
+Needs ggplot2 and patchwork; with `raster = TRUE` and ggrastr installed
+and working
+([`plot_cell_tracks()`](https://ljwharbers.github.io/lasco/reference/plot_cell_tracks.md)
+checks it the same way), the rectangles of the cell level (and of tables
+with more than 60 rows) are rasterised.
+
+## See also
+
+[`cn_heatmap_data()`](https://ljwharbers.github.io/lasco/reference/cn_heatmap_data.md)

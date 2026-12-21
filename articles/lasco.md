@@ -282,7 +282,28 @@ plot_cells_pdf(tr, file.path(tempdir(), "cells.pdf"), cells = unique(res$events$
 ```
 
 On the command line, `plot_cells.R --run <output dir>` does the same for
-a written run (one PDF per clone or depth stratum, see `--help`).
+a written run (one PDF per clone or depth stratum, see `--help`). For a
+tumour-mode run it also writes the copy-number heatmaps of the clones
+and of all cells, `cn_heatmap_clones.pdf` and `cn_heatmap_cells.pdf`
+(`--heatmap off` leaves them out).
+
+## Copy-number heatmap
+
+[`plot_cn_heatmap()`](https://ljwharbers.github.io/lasco/reference/plot_cn_heatmap.md)
+draws a tumour-mode result with one row per clone or per cell: the total
+copy number relative to the chromosome’s baseline, and the copies of the
+minor allele as a strip under each row or as a second panel
+(`loh = "strip"`, `"panel"`, `"none"`; `"auto"` picks the strip up to 60
+rows). Calls inherited from the clone but not confirmed in the cell are
+drawn lighter. It needs ggplot2 and patchwork.
+
+``` r
+
+tum = read_lasco("results/tumour/caller")                   # a tumour-mode run
+plot_cn_heatmap(tum)                                        # clones, minor-allele strip
+plot_cn_heatmap(tum, level = "cell", min_frag = 50000)      # cells, minor-allele panel
+hd = cn_heatmap_data(tum, level = "cell")                   # the segments and row order behind it
+```
 
 ## Two routes: command line or R
 
@@ -317,6 +338,7 @@ system.file("scripts", "call_scn.R", package = "lasco")
 | caller parameters | `--caller-config` and the override flags (`--seed`, `--phase-span`, …) | [`caller_params()`](https://ljwharbers.github.io/lasco/reference/caller_params.md) |
 | cDNA support of clone events | `call_scn.R --cdna` | [`cdna_support()`](https://ljwharbers.github.io/lasco/reference/cdna_support.md) |
 | track plots | `plot_cells.R --run <dir>` | [`cell_tracks()`](https://ljwharbers.github.io/lasco/reference/cell_tracks.md) + [`plot_cells_pdf()`](https://ljwharbers.github.io/lasco/reference/plot_cells_pdf.md) |
+| copy-number heatmaps (tumour mode) | `plot_cells.R --run <dir>` | [`plot_cn_heatmap()`](https://ljwharbers.github.io/lasco/reference/plot_cn_heatmap.md) |
 | reading a written run | – | [`read_lasco()`](https://ljwharbers.github.io/lasco/reference/read_lasco.md) |
 | MEDICC2 input | R only | [`medicc2_pieces()`](https://ljwharbers.github.io/lasco/reference/medicc2_pieces.md), [`orient_clone_states()`](https://ljwharbers.github.io/lasco/reference/orient_clone_states.md), [`medicc2_table()`](https://ljwharbers.github.io/lasco/reference/medicc2_table.md) |
 

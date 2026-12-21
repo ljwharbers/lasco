@@ -2,6 +2,29 @@
 
 ## lasco (development version)
 
+- **Copy-number heatmap of a tumour-mode run (new
+  [`cn_heatmap_data()`](https://ljwharbers.github.io/lasco/reference/cn_heatmap_data.md)
+  and
+  [`plot_cn_heatmap()`](https://ljwharbers.github.io/lasco/reference/plot_cn_heatmap.md)).**
+  One row per clone or per cell on a concatenated genome axis. The fill
+  is the total copy number relative to the chromosome’s baseline (2
+  copies, 1 on haploid chromosomes): grey at the baseline, blue below, a
+  red ramp above with one step per copy up to `max_cn` (default 8). Loss
+  of heterozygosity shows in a second layer, the copies of the minor
+  allele (black for none, green for two or more), chosen with `loh`: a
+  strip in the lower part of each row (`"strip"`), a second heatmap with
+  the same rows (`"panel"`), or none (`"none"`); `"auto"` draws the
+  strip up to 60 rows and the panel above. At cell level the rows are
+  the reportable per-cell calls with the state of their clone segment,
+  grouped by clone (then unassigned and doublet-like cells) and ordered
+  within a clone by Ward.D2 clustering of their distinct call profiles;
+  inherited calls are drawn lighter (`inherited`). A plain table of
+  segments works too, with its row order taken from the factor levels of
+  `row`, so that a tree can be put to its left with patchwork.
+  `plot_cells.R` writes `cn_heatmap_clones.pdf` and
+  `cn_heatmap_cells.pdf` for a tumour-mode run (new option `--heatmap`,
+  default `auto`; `off` leaves them out). Nothing else changes.
+
 - **Tumour mode: clone states up to 8 copies (new option `max_cn`,
   default 8).** The clone state grids stopped at 5 copies in total at
   baseline 2 (the diploid grid’s 4:1 / 4:0) and at max(5, 2 B + 1)
@@ -29,6 +52,7 @@
   (contrast, attenuation, overdispersion) and the baseline scan are
   still fitted on the grids of 0.2.1 (the ten diploid states at baseline
   2, the baseline grids up to max(5, 2 B +
+
   1.  copies with their prior at other baselines), so the fitted
       baselines and parameters do not change; only the state emissions
       use the larger grid (fitted on the 8-copy grid directly, the

@@ -276,6 +276,10 @@ Single-cell depth and B-allele fraction tracks.
   : Plot the tracks of one cell
 - [`plot_cells_pdf()`](https://ljwharbers.github.io/lasco/reference/plot_cells_pdf.md)
   : Write the tracks of many cells to a multi-page PDF
+- [`cn_heatmap_data()`](https://ljwharbers.github.io/lasco/reference/cn_heatmap_data.md)
+  : Data of the copy-number heatmap
+- [`plot_cn_heatmap()`](https://ljwharbers.github.io/lasco/reference/plot_cn_heatmap.md)
+  : Plot the copy-number heatmap
 
 ## Simulation
 

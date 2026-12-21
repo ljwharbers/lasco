@@ -332,7 +332,26 @@ rasterises the 1 Mb points).</p>
 <p>On the command line,
 <code>plot_cells.R --run &lt;output dir&gt;</code> does the same for a
 written run (one PDF per clone or depth stratum, see
-<code>--help</code>).</p>
+<code>--help</code>). For a tumour-mode run it also writes the
+copy-number heatmaps of the clones and of all cells,
+<code>cn_heatmap_clones.pdf</code> and <code>cn_heatmap_cells.pdf</code>
+(<code>--heatmap off</code> leaves them out).</p>
+</div>
+<div class="section level2">
+<h2 id="copy-number-heatmap">Copy-number heatmap<a class="anchor" aria-label="anchor" href="#copy-number-heatmap"></a>
+</h2>
+<p><code><a href="../reference/plot_cn_heatmap.html">plot_cn_heatmap()</a></code> draws a tumour-mode result with one
+row per clone or per cell: the total copy number relative to the
+chromosome’s baseline, and the copies of the minor allele as a strip
+under each row or as a second panel (<code>loh = "strip"</code>,
+<code>"panel"</code>, <code>"none"</code>; <code>"auto"</code> picks the
+strip up to 60 rows). Calls inherited from the clone but not confirmed
+in the cell are drawn lighter. It needs ggplot2 and patchwork.</p>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">tum</span> <span class="op">=</span> <span class="fu"><a href="../reference/read_lasco.html">read_lasco</a></span><span class="op">(</span><span class="st">"results/tumour/caller"</span><span class="op">)</span>                   <span class="co"># a tumour-mode run</span></span>
+<span><span class="fu"><a href="../reference/plot_cn_heatmap.html">plot_cn_heatmap</a></span><span class="op">(</span><span class="va">tum</span><span class="op">)</span>                                        <span class="co"># clones, minor-allele strip</span></span>
+<span><span class="fu"><a href="../reference/plot_cn_heatmap.html">plot_cn_heatmap</a></span><span class="op">(</span><span class="va">tum</span>, level <span class="op">=</span> <span class="st">"cell"</span>, min_frag <span class="op">=</span> <span class="fl">50000</span><span class="op">)</span>      <span class="co"># cells, minor-allele panel</span></span>
+<span><span class="va">hd</span> <span class="op">=</span> <span class="fu"><a href="../reference/cn_heatmap_data.html">cn_heatmap_data</a></span><span class="op">(</span><span class="va">tum</span>, level <span class="op">=</span> <span class="st">"cell"</span><span class="op">)</span>                   <span class="co"># the segments and row order behind it</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="two-routes-command-line-or-r">Two routes: command line or R<a class="anchor" aria-label="anchor" href="#two-routes-command-line-or-r"></a>
@@ -346,7 +365,7 @@ scripts, <code>call_scn.R</code> (<code><a href="../reference/call_scn.html">cal
 on the PATH in the container and in a conda environment built from a
 checkout with the <code>install</code> line of the README; otherwise run
 them with <code>Rscript &lt;path&gt;</code>, the path being</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"scripts"</span>, <span class="st">"call_scn.R"</span>, package <span class="op">=</span> <span class="st">"lasco"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] "/home/runner/work/_temp/Library/lasco/scripts/call_scn.R"</span></span></code></pre></div>
 <p>(and <code>"plot_cells.R"</code> for the other).</p>
@@ -418,11 +437,16 @@ them with <code>Rscript &lt;path&gt;</code>, the path being</p>
 </td>
 </tr>
 <tr class="odd">
+<td>copy-number heatmaps (tumour mode)</td>
+<td><code>plot_cells.R --run &lt;dir&gt;</code></td>
+<td><code><a href="../reference/plot_cn_heatmap.html">plot_cn_heatmap()</a></code></td>
+</tr>
+<tr class="even">
 <td>reading a written run</td>
 <td>–</td>
 <td><code><a href="../reference/read_lasco.html">read_lasco()</a></code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>MEDICC2 input</td>
 <td>R only</td>
 <td>
@@ -432,12 +456,12 @@ them with <code>Rscript &lt;path&gt;</code>, the path being</p>
 </tr>
 </tbody>
 </table>
-<div class="sourceCode" id="cb9"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a><span class="ex">call_scn.R</span> <span class="at">--dir</span> results/sample/extract <span class="at">--out</span> results/sample/caller <span class="at">--sex</span> female <span class="at">--mode</span> normal <span class="dt">\</span></span>
-<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a>    <span class="at">--cell-meta</span> cell_meta.tsv <span class="at">--null-cells</span> select</span>
-<span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a><span class="ex">call_scn.R</span> <span class="at">--dir</span> results/tumour/extract <span class="at">--out</span> results/tumour/caller <span class="at">--sex</span> male <span class="at">--mode</span> tumour <span class="dt">\</span></span>
-<span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a>    <span class="at">--events</span> <span class="st">"20q_gain=chr20:28000000-;3p_loss=chr3:1-90000000"</span></span>
-<span id="cb9-5"><a href="#cb9-5" tabindex="-1"></a><span class="ex">plot_cells.R</span> <span class="at">--run</span> results/tumour/caller</span>
-<span id="cb9-6"><a href="#cb9-6" tabindex="-1"></a><span class="ex">call_scn.R</span> <span class="at">--help</span></span></code></pre></div>
+<div class="sourceCode" id="cb10"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" tabindex="-1"></a><span class="ex">call_scn.R</span> <span class="at">--dir</span> results/sample/extract <span class="at">--out</span> results/sample/caller <span class="at">--sex</span> female <span class="at">--mode</span> normal <span class="dt">\</span></span>
+<span id="cb10-2"><a href="#cb10-2" tabindex="-1"></a>    <span class="at">--cell-meta</span> cell_meta.tsv <span class="at">--null-cells</span> select</span>
+<span id="cb10-3"><a href="#cb10-3" tabindex="-1"></a><span class="ex">call_scn.R</span> <span class="at">--dir</span> results/tumour/extract <span class="at">--out</span> results/tumour/caller <span class="at">--sex</span> male <span class="at">--mode</span> tumour <span class="dt">\</span></span>
+<span id="cb10-4"><a href="#cb10-4" tabindex="-1"></a>    <span class="at">--events</span> <span class="st">"20q_gain=chr20:28000000-;3p_loss=chr3:1-90000000"</span></span>
+<span id="cb10-5"><a href="#cb10-5" tabindex="-1"></a><span class="ex">plot_cells.R</span> <span class="at">--run</span> results/tumour/caller</span>
+<span id="cb10-6"><a href="#cb10-6" tabindex="-1"></a><span class="ex">call_scn.R</span> <span class="at">--help</span></span></code></pre></div>
 <p>Both routes write the same files, which read back with
 <code><a href="../reference/read_lasco.html">read_lasco()</a></code>. <code>plot_cells.R</code> also works on a run
 written from R: it takes the extraction directory, the sex and the
@@ -464,7 +488,7 @@ and pass it with <code>--caller-config</code> (or
 <code>caller_params(file = ...)</code> in R). Every run writes the
 values it used to <code>params.yaml</code>, which reads back with
 <code><a href="../reference/caller_params.html">caller_params()</a></code>.</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">p</span> <span class="op">=</span> <span class="fu"><a href="../reference/caller_params.html">caller_params</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="va">p</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"null_q"</span>, <span class="st">"eps"</span>, <span class="st">"mol_gap"</span>, <span class="st">"strata_breaks"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt; $null_q</span></span>
@@ -501,7 +525,7 @@ null (the reference pool is always the normal clone the caller finds).
 Without them, as in the run below, the null is fitted on cells the
 caller selects, which is weaker (the run warns; see
 <code><a href="../articles/lasco-calling-details.html">vignette("lasco-calling-details")</a></code>).</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">res_t</span> <span class="op">=</span> <span class="fu"><a href="../reference/call_scn.html">call_scn</a></span><span class="op">(</span><span class="st">"results/tumour/extract"</span>, mode <span class="op">=</span> <span class="st">"tumour"</span>, sex <span class="op">=</span> <span class="st">"male"</span>,</span>
 <span>                 events <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>`20q_gain` <span class="op">=</span> <span class="st">"chr20:28000000-"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">res_t</span><span class="op">$</span><span class="va">clones</span></span>
@@ -514,7 +538,7 @@ pieces, <code><a href="../reference/orient_clone_states.html">orient_clone_state
 allele-specific copy numbers (<code>cn_a</code>, <code>cn_b</code>) from
 the molecule votes of the features, and <code><a href="../reference/medicc2_table.html">medicc2_table()</a></code>
 makes MEDICC2’s input table (write it yourself):</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">feat</span> <span class="op">=</span> <span class="fu"><a href="../reference/cell_features.html">cell_features</a></span><span class="op">(</span><span class="st">"results/tumour/extract"</span>, method <span class="op">=</span> <span class="st">"model"</span>, sex <span class="op">=</span> <span class="st">"male"</span><span class="op">)</span></span>
 <span><span class="va">res_t</span> <span class="op">=</span> <span class="fu"><a href="../reference/call_scn.html">call_scn</a></span><span class="op">(</span><span class="st">"results/tumour/extract"</span>, mode <span class="op">=</span> <span class="st">"tumour"</span>, features <span class="op">=</span> <span class="va">feat</span><span class="op">)</span></span>
 <span><span class="va">pcs</span> <span class="op">=</span> <span class="fu"><a href="../reference/medicc2_pieces.html">medicc2_pieces</a></span><span class="op">(</span><span class="va">res_t</span><span class="op">$</span><span class="va">segments</span>, <span class="va">res_t</span><span class="op">$</span><span class="va">clones</span><span class="op">)</span></span>

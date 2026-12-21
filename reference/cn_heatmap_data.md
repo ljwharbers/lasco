@@ -79,8 +79,9 @@ object of class `cn_heatmap_data`: a list with `segments` (data.table
 row, chrom, start, end, major, minor, ploidy, faded), `rows` (data.table
 row, group, in drawing order from the top; at clone level also
 `n_cells`, the assigned cells), `genome` (chrom, len, offset, mid,
-shade: a concatenated genome axis) and `level` ("clone", "cell" or
-"table")
+shade: a concatenated genome axis), `level` ("clone", "cell" or "table")
+and `haploid` (the chromosomes on which all clone or table segments have
+ploidy 1)
 
 ## Details
 

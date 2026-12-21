@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">LASCO</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.2.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -39,9 +39,12 @@
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Changelog</h1>
-      <small>Source: <a href="https://github.com/ljwharbers/lasco/blob/v0.2.2/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/ljwharbers/lasco/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="development version" id="lasco-development-version">lasco (development version)<a class="anchor" aria-label="anchor" href="#lasco-development-version"></a></h2>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.2" id="lasco-022">lasco 0.2.2<a class="anchor" aria-label="anchor" href="#lasco-022"></a></h2>
 <ul><li><p><strong>Copy-number heatmap of a tumour-mode run (new <code><a href="../reference/cn_heatmap_data.html">cn_heatmap_data()</a></code> and <code><a href="../reference/plot_cn_heatmap.html">plot_cn_heatmap()</a></code>).</strong> One row per clone or per cell on a concatenated genome axis. The fill is the total copy number relative to the chromosome’s baseline (2 copies, 1 on haploid chromosomes): grey at the baseline, blue below, a red ramp above with one step per copy up to <code>max_cn</code> (default 8). Loss of heterozygosity shows in a second layer, the copies of the minor allele (black for none, green for two or more), chosen with <code>loh</code>: a strip in the lower part of each row (<code>"strip"</code>), a second heatmap with the same rows (<code>"panel"</code>), or none (<code>"none"</code>); <code>"auto"</code> draws the strip up to 60 rows and the panel above. At cell level the rows are the reportable per-cell calls with the state of their clone segment, grouped by clone (then unassigned and doublet-like cells) and ordered within a clone by Ward.D2 clustering of their distinct call profiles; inherited calls are drawn lighter (<code>inherited</code>). A plain table of segments works too, with its row order taken from the factor levels of <code>row</code>, so that a tree can be put to its left with patchwork. <code>plot_cells.R</code> writes <code>cn_heatmap_clones.pdf</code> and <code>cn_heatmap_cells.pdf</code> for a tumour-mode run (new option <code>--heatmap</code>, default <code>auto</code>; <code>off</code> leaves them out). Nothing else changes.</p></li>

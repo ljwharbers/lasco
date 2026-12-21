@@ -29,13 +29,13 @@ Container (Docker / Apptainer / Singularity; R, Python, both packages
 and htslib):
 
 ``` bash
-apptainer pull docker://ghcr.io/ljwharbers/lasco:0.2.1
-apptainer exec lasco_0.2.1.sif lasco --help
+apptainer pull docker://ghcr.io/ljwharbers/lasco:0.2.2
+apptainer exec lasco_0.2.2.sif lasco --help
 ```
 
 This README and the documentation site describe the development version
 on `main`, which may have options newer than the latest release (here
-0.2.1; see
+0.2.2; see
 [NEWS](https://github.com/ljwharbers/lasco/blob/main/NEWS.md)).
 
 Conda (from a checkout):

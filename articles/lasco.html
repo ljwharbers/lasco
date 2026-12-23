@@ -314,28 +314,44 @@ chr1p loss):</p>
 <h2 id="single-cell-track-plots">Single-cell track plots<a class="anchor" aria-label="anchor" href="#single-cell-track-plots"></a>
 </h2>
 <p><code><a href="../reference/cell_tracks.html">cell_tracks()</a></code> collects, per cell, the data behind the
-calls: the depth log2 ratio (1 Mb and 5 Mb windows), the phased B-allele
-fraction and the fitted copy-number segments (the cell’s events in
-normal mode, its clone’s segments in tumour mode).
-<code><a href="../reference/plot_cell_tracks.html">plot_cell_tracks()</a></code> plots one cell and
-<code><a href="../reference/plot_cells_pdf.html">plot_cells_pdf()</a></code> writes many cells to a multi-page PDF.
-They need the features with their allele votes
+calls: the depth log2 ratio (1 Mb and <code>agg</code> windows, plus the
+sizes of <code>bins</code>), the phased B-allele fraction and the fitted
+copy-number segments (the cell’s events in normal mode, its clone’s
+segments in tumour mode). <code><a href="../reference/plot_cell_tracks.html">plot_cell_tracks()</a></code> plots one cell
+and <code><a href="../reference/plot_cells_pdf.html">plot_cells_pdf()</a></code> writes many cells to a multi-page PDF,
+with one legend per page. The figure shows the depth on the copy-number
+scale (each window’s log2 ratio converted to copies with the clone’s
+baseline and contrast) in one window size chosen by the cell’s fragment
+count (1 Mb from 100,000 fragments, 5 Mb from 20,000, else 10 Mb, among
+the sizes the tracks have; <code>bin</code> overrides it), the B-allele
+fraction, the fitted copy number and a strip of the copies of the minor
+allele; points are coloured by the call as in the copy-number heatmap,
+lighter where the cell inherits the call from its clone without
+confirming it. <code>style = "classic"</code> draws the log2 figure of
+lasco 0.2.2. They need the features with their allele votes
 (<code><a href="../reference/cell_features.html">cell_features()</a></code>; the result does not keep them) and the
 suggested packages ggplot2 and patchwork (ggrastr, when installed,
-rasterises the 1 Mb points).</p>
+rasterises the points). For a tumour-mode run,
+<code><a href="../reference/clone_tracks.html">clone_tracks()</a></code> and <code><a href="../reference/plot_clone_tracks.html">plot_clone_tracks()</a></code> draw
+the same figure for each clone pseudobulk from the result alone.</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">feat</span> <span class="op">=</span> <span class="fu"><a href="../reference/cell_features.html">cell_features</a></span><span class="op">(</span><span class="va">dir</span>, cells <span class="op">=</span> <span class="va">res</span><span class="op">$</span><span class="va">cells</span><span class="op">$</span><span class="va">cell</span>, cell_meta <span class="op">=</span> <span class="va">res</span><span class="op">$</span><span class="va">cells</span><span class="op">[</span>, <span class="fu">.</span><span class="op">(</span><span class="va">cell</span>, <span class="va">cell_type</span><span class="op">)</span><span class="op">]</span>, method <span class="op">=</span> <span class="st">"celltype"</span>,</span>
 <span>                     sex <span class="op">=</span> <span class="st">"female"</span>, centromeres <span class="op">=</span> <span class="va">cen</span><span class="op">)</span></span>
-<span><span class="va">tr</span> <span class="op">=</span> <span class="fu"><a href="../reference/cell_tracks.html">cell_tracks</a></span><span class="op">(</span><span class="va">feat</span>, <span class="va">res</span><span class="op">)</span></span>
+<span><span class="va">tr</span> <span class="op">=</span> <span class="fu"><a href="../reference/cell_tracks.html">cell_tracks</a></span><span class="op">(</span><span class="va">feat</span>, <span class="va">res</span>, bins <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1e6</span>, <span class="fl">5e6</span>, <span class="fl">1e7</span><span class="op">)</span><span class="op">)</span>   <span class="co"># 10 Mb windows too, for shallow cells</span></span>
 <span><span class="fu"><a href="../reference/plot_cell_tracks.html">plot_cell_tracks</a></span><span class="op">(</span><span class="va">tr</span>, <span class="va">res</span><span class="op">$</span><span class="va">events</span><span class="op">$</span><span class="va">cell</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/plot_cells_pdf.html">plot_cells_pdf</a></span><span class="op">(</span><span class="va">tr</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"cells.pdf"</span><span class="op">)</span>, cells <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unique.html" class="external-link">unique</a></span><span class="op">(</span><span class="va">res</span><span class="op">$</span><span class="va">events</span><span class="op">$</span><span class="va">cell</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu"><a href="../reference/plot_cells_pdf.html">plot_cells_pdf</a></span><span class="op">(</span><span class="va">tr</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"cells.pdf"</span><span class="op">)</span>, cells <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unique.html" class="external-link">unique</a></span><span class="op">(</span><span class="va">res</span><span class="op">$</span><span class="va">events</span><span class="op">$</span><span class="va">cell</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/plot_cell_tracks.html">plot_cell_tracks</a></span><span class="op">(</span><span class="va">tr</span>, <span class="va">res</span><span class="op">$</span><span class="va">events</span><span class="op">$</span><span class="va">cell</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span>, style <span class="op">=</span> <span class="st">"classic"</span><span class="op">)</span>   <span class="co"># the log2 figure of lasco 0.2.2</span></span></code></pre></div>
 <p>On the command line,
 <code>plot_cells.R --run &lt;output dir&gt;</code> does the same for a
 written run (one PDF per clone or depth stratum, see
-<code>--help</code>). For a tumour-mode run it also writes the
-copy-number heatmaps of the clones and of all cells,
-<code>cn_heatmap_clones.pdf</code> and <code>cn_heatmap_cells.pdf</code>
-(<code>--heatmap off</code> leaves them out).</p>
+<code>--help</code>; <code>--style classic</code> for the figure of
+0.2.2, <code>--bin</code> for a fixed window size). For a tumour-mode
+run it also writes the copy-number heatmaps of the clones and of all
+cells, <code>cn_heatmap_clones.pdf</code> and
+<code>cn_heatmap_cells.pdf</code> (<code>--heatmap off</code> leaves
+them out), and the tracks of every clone pseudobulk,
+<code>clone_profiles.pdf</code> (<code>--clone-profiles off</code>
+leaves it out).</p>
 </div>
 <div class="section level2">
 <h2 id="copy-number-heatmap">Copy-number heatmap<a class="anchor" aria-label="anchor" href="#copy-number-heatmap"></a>
@@ -437,16 +453,23 @@ them with <code>Rscript &lt;path&gt;</code>, the path being</p>
 </td>
 </tr>
 <tr class="odd">
+<td>clone track plots (tumour mode)</td>
+<td><code>plot_cells.R --run &lt;dir&gt;</code></td>
+<td>
+<code><a href="../reference/clone_tracks.html">clone_tracks()</a></code> + <code><a href="../reference/plot_clones_pdf.html">plot_clones_pdf()</a></code>
+</td>
+</tr>
+<tr class="even">
 <td>copy-number heatmaps (tumour mode)</td>
 <td><code>plot_cells.R --run &lt;dir&gt;</code></td>
 <td><code><a href="../reference/plot_cn_heatmap.html">plot_cn_heatmap()</a></code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>reading a written run</td>
 <td>–</td>
 <td><code><a href="../reference/read_lasco.html">read_lasco()</a></code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>MEDICC2 input</td>
 <td>R only</td>
 <td>

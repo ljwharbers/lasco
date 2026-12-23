@@ -8,7 +8,13 @@ cairo or [`cairo_pdf()`](https://rdrr.io/r/grDevices/cairo.html) opens
 no device (a warning or an error counts as that). The cells are checked
 before the file is opened; only `file` (and its directory) is written.
 Only the device opened here is closed, also when plotting fails, and the
-device that was current before is made current again.
+device that was current before is made current again. In the copy-number
+style (`style = "cn"`, the default of
+[`plot_cell_tracks()`](https://ljwharbers.github.io/lasco/reference/plot_cell_tracks.md))
+every page ends with one legend for its cells: the total copy-number
+colours and the minor-allele strip (and, in tumour mode, what the
+lighter colours mean); the classic style draws its pages as lasco 0.2.2
+did.
 
 ## Usage
 
@@ -51,6 +57,7 @@ plot_cells_pdf(
 
   passed to
   [`plot_cell_tracks()`](https://ljwharbers.github.io/lasco/reference/plot_cell_tracks.md)
+  (e.g. `style`, `bin`, `min_hap`)
 
 ## Value
 

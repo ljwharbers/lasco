@@ -260,32 +260,50 @@ lasco_summary(res)
 
 [`cell_tracks()`](https://ljwharbers.github.io/lasco/reference/cell_tracks.md)
 collects, per cell, the data behind the calls: the depth log2 ratio (1
-Mb and 5 Mb windows), the phased B-allele fraction and the fitted
-copy-number segments (the cell’s events in normal mode, its clone’s
-segments in tumour mode).
+Mb and `agg` windows, plus the sizes of `bins`), the phased B-allele
+fraction and the fitted copy-number segments (the cell’s events in
+normal mode, its clone’s segments in tumour mode).
 [`plot_cell_tracks()`](https://ljwharbers.github.io/lasco/reference/plot_cell_tracks.md)
 plots one cell and
 [`plot_cells_pdf()`](https://ljwharbers.github.io/lasco/reference/plot_cells_pdf.md)
-writes many cells to a multi-page PDF. They need the features with their
-allele votes
+writes many cells to a multi-page PDF, with one legend per page. The
+figure shows the depth on the copy-number scale (each window’s log2
+ratio converted to copies with the clone’s baseline and contrast) in one
+window size chosen by the cell’s fragment count (1 Mb from 100,000
+fragments, 5 Mb from 20,000, else 10 Mb, among the sizes the tracks
+have; `bin` overrides it), the B-allele fraction, the fitted copy number
+and a strip of the copies of the minor allele; points are coloured by
+the call as in the copy-number heatmap, lighter where the cell inherits
+the call from its clone without confirming it. `style = "classic"` draws
+the log2 figure of lasco 0.2.2. They need the features with their allele
+votes
 ([`cell_features()`](https://ljwharbers.github.io/lasco/reference/cell_features.md);
 the result does not keep them) and the suggested packages ggplot2 and
-patchwork (ggrastr, when installed, rasterises the 1 Mb points).
+patchwork (ggrastr, when installed, rasterises the points). For a
+tumour-mode run,
+[`clone_tracks()`](https://ljwharbers.github.io/lasco/reference/clone_tracks.md)
+and
+[`plot_clone_tracks()`](https://ljwharbers.github.io/lasco/reference/plot_clone_tracks.md)
+draw the same figure for each clone pseudobulk from the result alone.
 
 ``` r
 
 feat = cell_features(dir, cells = res$cells$cell, cell_meta = res$cells[, .(cell, cell_type)], method = "celltype",
                      sex = "female", centromeres = cen)
-tr = cell_tracks(feat, res)
+tr = cell_tracks(feat, res, bins = c(1e6, 5e6, 1e7))   # 10 Mb windows too, for shallow cells
 plot_cell_tracks(tr, res$events$cell[1])
 plot_cells_pdf(tr, file.path(tempdir(), "cells.pdf"), cells = unique(res$events$cell))
+plot_cell_tracks(tr, res$events$cell[1], style = "classic")   # the log2 figure of lasco 0.2.2
 ```
 
 On the command line, `plot_cells.R --run <output dir>` does the same for
-a written run (one PDF per clone or depth stratum, see `--help`). For a
-tumour-mode run it also writes the copy-number heatmaps of the clones
-and of all cells, `cn_heatmap_clones.pdf` and `cn_heatmap_cells.pdf`
-(`--heatmap off` leaves them out).
+a written run (one PDF per clone or depth stratum, see `--help`;
+`--style classic` for the figure of 0.2.2, `--bin` for a fixed window
+size). For a tumour-mode run it also writes the copy-number heatmaps of
+the clones and of all cells, `cn_heatmap_clones.pdf` and
+`cn_heatmap_cells.pdf` (`--heatmap off` leaves them out), and the tracks
+of every clone pseudobulk, `clone_profiles.pdf` (`--clone-profiles off`
+leaves it out).
 
 ## Copy-number heatmap
 
@@ -338,6 +356,7 @@ system.file("scripts", "call_scn.R", package = "lasco")
 | caller parameters | `--caller-config` and the override flags (`--seed`, `--phase-span`, …) | [`caller_params()`](https://ljwharbers.github.io/lasco/reference/caller_params.md) |
 | cDNA support of clone events | `call_scn.R --cdna` | [`cdna_support()`](https://ljwharbers.github.io/lasco/reference/cdna_support.md) |
 | track plots | `plot_cells.R --run <dir>` | [`cell_tracks()`](https://ljwharbers.github.io/lasco/reference/cell_tracks.md) + [`plot_cells_pdf()`](https://ljwharbers.github.io/lasco/reference/plot_cells_pdf.md) |
+| clone track plots (tumour mode) | `plot_cells.R --run <dir>` | [`clone_tracks()`](https://ljwharbers.github.io/lasco/reference/clone_tracks.md) + [`plot_clones_pdf()`](https://ljwharbers.github.io/lasco/reference/plot_clones_pdf.md) |
 | copy-number heatmaps (tumour mode) | `plot_cells.R --run <dir>` | [`plot_cn_heatmap()`](https://ljwharbers.github.io/lasco/reference/plot_cn_heatmap.md) |
 | reading a written run | – | [`read_lasco()`](https://ljwharbers.github.io/lasco/reference/read_lasco.md) |
 | MEDICC2 input | R only | [`medicc2_pieces()`](https://ljwharbers.github.io/lasco/reference/medicc2_pieces.md), [`orient_clone_states()`](https://ljwharbers.github.io/lasco/reference/orient_clone_states.md), [`medicc2_table()`](https://ljwharbers.github.io/lasco/reference/medicc2_table.md) |

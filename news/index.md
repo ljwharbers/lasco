@@ -2,6 +2,60 @@
 
 ## lasco (development version)
 
+- **Track plots: depth on the copy-number scale by default (new
+  arguments `style`, `bin` and `cn_max` of
+  [`plot_cell_tracks()`](https://ljwharbers.github.io/lasco/reference/plot_cell_tracks.md);
+  new
+  [`clone_tracks()`](https://ljwharbers.github.io/lasco/reference/clone_tracks.md),
+  [`plot_clone_tracks()`](https://ljwharbers.github.io/lasco/reference/plot_clone_tracks.md)
+  and
+  [`plot_clones_pdf()`](https://ljwharbers.github.io/lasco/reference/plot_clones_pdf.md)).**
+  This changes the default figure of
+  [`plot_cell_tracks()`](https://ljwharbers.github.io/lasco/reference/plot_cell_tracks.md),
+  [`plot_cells_pdf()`](https://ljwharbers.github.io/lasco/reference/plot_cells_pdf.md)
+  and `plot_cells.R`. The new figure (`style = "cn"`) has three panels:
+  the depth of each window converted to copies (`base * 2^(log2 / c)`,
+  with the baseline of the fitted segment under the window and the
+  clone’s depth contrast) with light lines at every whole copy number
+  and the fitted copy number as a thin dark line, labelled with its
+  nA:nB state off the baseline; the B-allele fraction with the expected
+  major and minor fractions; and a strip of the copies of the minor
+  allele in the heatmap’s colours (black LOH, grey one copy, green two
+  or more). One window size per figure instead of 1 Mb and 5 Mb points
+  on top of each other: by default 1 Mb for a cell with at least 100,000
+  fragments, 5 Mb from 20,000, else 10 Mb, among the window sizes the
+  tracks have (`bin` sets one; the BAF never goes below the `agg`
+  windows). Points are coloured by the call’s total copy number relative
+  to the chromosome’s baseline with the colours of
+  [`plot_cn_heatmap()`](https://ljwharbers.github.io/lasco/reference/plot_cn_heatmap.md)
+  (a mid grey at the baseline), lighter where the call is not confirmed
+  in the cell. The copy-number axis ends at the highest total copy
+  number called in the run (at least 4, at most 8), so a sample that
+  reaches 4 copies does not get an axis to 8; points above it sit on its
+  top edge. The panels have no legend;
+  [`plot_cells_pdf()`](https://ljwharbers.github.io/lasco/reference/plot_cells_pdf.md)
+  puts one under each page. `style = "classic"` draws the figure of
+  0.2.2 exactly, also from tracks saved by earlier versions, which plot
+  in the new style too (each clone’s contrast recovered from the
+  expected log2 of its segments).
+  [`cell_tracks()`](https://ljwharbers.github.io/lasco/reference/cell_tracks.md)
+  has a new argument `bins` (default none, so its tables have the rows
+  of 0.2.2: depth at 1 Mb and `agg`, BAF at `agg`): further window sizes
+  of the depth, and of the BAF above `agg`; `bins = c(1e6, 5e6, 1e7)`
+  adds the 10 Mb windows that the figure draws for shallow cells. `baf`
+  has a new column `size`, `fit` new columns `contrast` and `baseline`
+  (the clone’s depth contrast and ploidy baseline); new attributes
+  `agg`, `bins` and `cn_max`. The rows and columns it returned before
+  are unchanged. `plot_cells.R` asks for 1, 5 and 10 Mb.
+  [`clone_tracks()`](https://ljwharbers.github.io/lasco/reference/clone_tracks.md)
+  draws the same figure for each clone pseudobulk of a tumour-mode run
+  from the result alone (its clone profiles and segments; BAF points
+  with at least 50 molecule votes, the expected major fraction of each
+  segment as a single line). `plot_cells.R` has new options
+  `--style cn|classic` and `--bin auto|<bp>`, and in tumour mode also
+  writes `clone_profiles.pdf`, the tracks of every clone
+  (`--clone-profiles off` leaves it out).
+
 - **Copy-number heatmap: optional white space between rows and a full
   minor-allele strip under a line (new arguments `row_gap` and
   `strip_line` of

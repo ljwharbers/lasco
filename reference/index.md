@@ -268,7 +268,8 @@ for MEDICC2 trees.
 
 ## Plots
 
-Single-cell depth and B-allele fraction tracks.
+Single-cell and clone depth and B-allele fraction tracks, copy-number
+heatmaps.
 
 - [`cell_tracks()`](https://ljwharbers.github.io/lasco/reference/cell_tracks.md)
   : Single-cell depth and B-allele fraction tracks
@@ -276,6 +277,12 @@ Single-cell depth and B-allele fraction tracks.
   : Plot the tracks of one cell
 - [`plot_cells_pdf()`](https://ljwharbers.github.io/lasco/reference/plot_cells_pdf.md)
   : Write the tracks of many cells to a multi-page PDF
+- [`clone_tracks()`](https://ljwharbers.github.io/lasco/reference/clone_tracks.md)
+  : Clone pseudobulk depth and B-allele fraction tracks
+- [`plot_clone_tracks()`](https://ljwharbers.github.io/lasco/reference/plot_clone_tracks.md)
+  : Plot the tracks of one clone pseudobulk
+- [`plot_clones_pdf()`](https://ljwharbers.github.io/lasco/reference/plot_clones_pdf.md)
+  : Write the tracks of every clone to a PDF
 - [`cn_heatmap_data()`](https://ljwharbers.github.io/lasco/reference/cn_heatmap_data.md)
   : Data of the copy-number heatmap
 - [`plot_cn_heatmap()`](https://ljwharbers.github.io/lasco/reference/plot_cn_heatmap.md)

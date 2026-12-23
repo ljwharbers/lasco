@@ -66,6 +66,7 @@
 <url><loc>https://ljwharbers.github.io/lasco/reference/clone_feature_matrix.html</loc></url>
 <url><loc>https://ljwharbers.github.io/lasco/reference/clone_profiles.html</loc></url>
 <url><loc>https://ljwharbers.github.io/lasco/reference/clone_state_distance.html</loc></url>
+<url><loc>https://ljwharbers.github.io/lasco/reference/clone_tracks.html</loc></url>
 <url><loc>https://ljwharbers.github.io/lasco/reference/clone_trunks.html</loc></url>
 <url><loc>https://ljwharbers.github.io/lasco/reference/cn_grid.html</loc></url>
 <url><loc>https://ljwharbers.github.io/lasco/reference/cn_heatmap_data.html</loc></url>
@@ -121,6 +122,8 @@
 <url><loc>https://ljwharbers.github.io/lasco/reference/phasing_by_chrom.html</loc></url>
 <url><loc>https://ljwharbers.github.io/lasco/reference/plot_cell_tracks.html</loc></url>
 <url><loc>https://ljwharbers.github.io/lasco/reference/plot_cells_pdf.html</loc></url>
+<url><loc>https://ljwharbers.github.io/lasco/reference/plot_clone_tracks.html</loc></url>
+<url><loc>https://ljwharbers.github.io/lasco/reference/plot_clones_pdf.html</loc></url>
 <url><loc>https://ljwharbers.github.io/lasco/reference/plot_cn_heatmap.html</loc></url>
 <url><loc>https://ljwharbers.github.io/lasco/reference/pool_scale.html</loc></url>
 <url><loc>https://ljwharbers.github.io/lasco/reference/pool_scores.html</loc></url>

@@ -340,6 +340,31 @@ test_that("caller_normal: the default tier 2 reports the planted gains; Inf or g
   expect_error(t2_run(gain_rule = "window", gain_window_min2 = c(1, 2)), "gain_window_min2")
 })
 
+test_that("caller_normal(gain_at_arm = FALSE): second-tier gains stay chromosome gains, the calls and events of 0.2.2", {
+  skip_on_cran()
+  # the planted chr8 gain on the q arm too (windowed gain LLR 8 on both rows, p balanced)
+  rg = t2_fake()$rg
+  car = sprintf("cell_%04d", 1:12)
+  ff = wg_null_columns(fake_features(300, rg, events = CJ(cell = 1:12, region = c("chr8", "chr8q"))[, state := "gain"], seed = 3,
+                                     hap_frac = 0.1), rg)
+  ff[cell %in% car & region %in% c("chr8", "chr8q"), wag_f667 := 8]
+  run = function(...) suppressWarnings(caller_normal(ff, regions = rg, n_draws = 500, pool_classes = character(), gain_rule = "window", ...))
+  r1 = run(gain_at_arm = TRUE); r0 = run(gain_at_arm = FALSE)
+  at_arm = r1$calls[grepl("second-tier gain of chr8 at this arm", resolved), cell]
+  expect_length(at_arm, 6L)
+  # the reference: the same run without any extent step (no gain here has a passing arm, so 0.2.2 narrows nothing)
+  rn = local({
+    local_mocked_bindings(window_gain_extent = function(calls, ...) calls)
+    run()
+  })
+  for (k in c("calls", "events", "scores", "thresholds", "cells")) expect_identical(t2_noidx(r0[[k]]), t2_noidx(rn[[k]]), info = k)
+  # and values of lasco 0.2.2 on this input: the nine second-tier gains, reported as the chromosome
+  g = r0$calls[called & reportable]
+  expect_identical(g[, .(cell, region, state)], data.table(cell = car[c(1, 2, 4:10)], region = "chr8", state = "gain"))
+  expect_equal(sum(g$score), 181.5764454595, tolerance = 1e-9)
+  expect_identical(r0$events[, .(cell, state, top_region)], g[, .(cell, state, top_region = region)])
+})
+
 test_that("event_fdr: a second-tier gain is tested as a score call, a first-tier gain by the model p-value", {
   skip_on_cran()
   rd = t2_run(gain_rule = "window")
@@ -417,7 +442,7 @@ test_that("gain_rule 'auto': window rule on chromosome orientation, score rule o
 
 test_that("gain_window_min2: default 3 in the code and caller.yaml; Inf round-trips through the yaml readers and params.yaml", {
   expect_identical(formals(caller_normal)$gain_window_min2, 3)
-  expect_identical(utils::tail(names(formals(caller_normal)), 1), "gain_window_min2")
+  expect_identical(utils::tail(names(formals(caller_normal)), 1), "gain_at_arm")
   expect_identical(caller_params()$normal$gain_window_min2, 3)
   expect_identical(normal_arg_defaults()$gain_window_min2, 3)
   tf = tempfile(fileext = ".yaml")
@@ -433,6 +458,20 @@ test_that("gain_window_min2: default 3 in the code and caller.yaml; Inf round-tr
   expect_identical(caller_params(tf)$normal$gain_window_min2, 8)
   expect_error(caller_normal(data.table(), gain_window_min2 = -1), "gain_window_min2")
   expect_error(caller_normal(data.table(), gain_window_min2 = NA_real_), "gain_window_min2")
+})
+
+test_that("gain_at_arm: default TRUE in the code and caller.yaml, read from a yaml, anything but TRUE / FALSE stops", {
+  expect_identical(formals(caller_normal)$gain_at_arm, TRUE)
+  expect_identical(caller_params()$normal$gain_at_arm, TRUE)
+  tf = tempfile(fileext = ".yaml")
+  writeLines(c("normal:", "  gain_at_arm: false"), tf)
+  p = caller_params(tf)
+  expect_identical(p$normal$gain_at_arm, FALSE)
+  tf2 = tempfile(fileext = ".yaml")                             # params.yaml of a run reads back
+  writeLines(yaml_lines(p), tf2)
+  expect_identical(caller_params(tf2)$normal$gain_at_arm, FALSE)
+  for (v in list(NA, "no", 1, c(TRUE, FALSE), NULL))
+    expect_error(caller_normal(data.table(), gain_at_arm = v), "gain_at_arm must be TRUE or FALSE")
 })
 
 # ---- allelic mask: the gain columns keep the unmasked window rho ---------------------------------------------------

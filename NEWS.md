@@ -15,7 +15,8 @@
   `consolidate_calls()` called without `min_overlap` keep the nested-only rule. The label inheritance of nested LOH
   rows stays nested-only.
 
-* **Normal mode: a second-tier chromosome gain is reported at the arm that carries it.** Arms have no second tier of
+* **Normal mode: a second-tier chromosome gain is reported at the arm that carries it (new parameter `gain_at_arm`,
+  default `TRUE`).** Arms have no second tier of
   the window gain rule, so a one-arm gain whose windowed gain LLR is below `gain_window_min` on the arm but that
   passes the second tier on its chromosome was reported as a gain of the whole chromosome, also when the other arm
   shows no depth gain. Now, for a second-tier chromosome gain without a passing arm, an arm carries the gain when its z
@@ -28,7 +29,8 @@
   gain with depth on both arms stays a chromosome event. The gain stays one event, but other rows of the chromosome
   can become events of their own where they lay in the chromosome's event and not in the arm's; with
   `loh_label: "score"`, where no row takes another's label, so can a CN-LOH tile within an arm that was called CN-LOH
-  (as with an arm that passes the first tier). No new parameter.
+  (as with an arm that passes the first tier). `gain_at_arm: false` (`normal:` block of `caller.yaml`, argument of
+  `caller_normal()`) gives the calls and events of 0.2.2 for these gains; the second tier does not depend on it.
   `event_fdr()` tests the arm by the p-value of its combined score, as the second-tier gains. The run note of the
   window rule counts these gains, and `null_false_calls()` (`false_calls.tsv`, `false_events.tsv`) counts one in a null
   cell as a window gain of the arm, not of the chromosome.

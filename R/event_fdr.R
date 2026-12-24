@@ -584,8 +584,8 @@ utils::globalVariables(c("fin_", "top_null", "N", "score", "called", "thr"))
 #'   `params$states_normal = "auto"` and by `gain_rule = "auto"` (the reportable calls)
 #' @param call_args named list of the [caller_normal()] arguments that decide the label and the reportable flag of a
 #'   call (`resolve_gains`, `gain_min_dl`, `gain_gate`, `gain_gate_q`, `loh_label`, `loh_label_q`, `gain_rule`,
-#'   `gain_window_q`, `gain_window_min`, `gain_window_min2`), for the table by state; default: those of
-#'   [caller_normal()]. The exceedances do not depend on them ([call_scn()] passes those of the run)
+#'   `gain_window_q`, `gain_window_min`, `gain_window_min2`, `gain_at_arm`), for the table by state; default: those
+#'   of [caller_normal()]. The exceedances do not depend on them ([call_scn()] passes those of the run)
 #' @return data.table class, stratum (`all` = over the strata), n_rows (measured rows), n_exceed, per_1000 (null and
 #'   real-event exceedances per 1,000 measured rows: an upper bound of the null rate),
 #'   lo_per_1000, hi_per_1000, nominal_per_1000, insample_rows, insample_exceed, insample_per_1000 (the
@@ -704,7 +704,7 @@ null_selection_check = function(feat, params = caller_defaults(), multiplets = N
 # the arguments of caller_normal() that null_selection_check(call_args = ) takes: those that decide the label and the
 # reportable flag of a call, none that changes a score or threshold
 NULL_CHECK_CALL_ARGS = c("resolve_gains", "gain_min_dl", "gain_gate", "gain_gate_q", "loh_label", "loh_label_q", "gain_rule",
-                         "gain_window_q", "gain_window_min", "gain_window_min2")
+                         "gain_window_q", "gain_window_min", "gain_window_min2", "gain_at_arm")
 # counts of null_selection_check() by class x state x stratum, summed over the halves, with the rows of all strata
 agg_states = function(b) {
   s = b[, .(n_exceed = sum(n_exceed), n_reportable = sum(n_reportable)), by = .(class, stratum, state)]

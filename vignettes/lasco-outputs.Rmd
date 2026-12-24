@@ -99,7 +99,7 @@ Values of `resolved`, appended with `; ` when a row gets more than one:
   `score gain, window support` (a chromosome gain of the combined score confirmed by the rule's second tier),
   `no window gain` (a called gain that neither tier confirms: not reportable) and `extent <arm>` (a chromosome window
   gain, or a tile across the arm boundary, reported at an arm's extent: not reportable) and
-  `second-tier gain of <chromosome> at this arm` (the arm that reports a second-tier chromosome gain); see
+  `second-tier gain of <chromosome> at this arm` (the arm that reports a second-tier chromosome gain, `gain_at_arm`); see
   [Window gain rule](lasco-calling-details.html#window-gain-rule-normal-mode).
 
 Values of `config`: `1:0` loss, `2:0` cnloh, `3:0` a gain relabelled from an LOH row or a window gain with complete

@@ -31,7 +31,8 @@ window_gain_extent(
 
 \item{w2}{the second-tier threshold of \code{\link[=resolve_window_gain]{resolve_window_gain()}}: the rule's verdicts when \code{scores} has no
 \code{window_gain} column, and the windowed gain LLR an arm needs to carry a second-tier chromosome gain (\code{Inf}, the
-default here: second-tier gains are not narrowed)}
+default here: second-tier gains are not narrowed; \code{\link[=caller_normal]{caller_normal()}} passes \code{gain_window_min2}, or \code{Inf} with
+\code{gain_at_arm = FALSE})}
 }
 \value{
 \code{calls} with \code{reportable} and \code{resolved} updated on the rows reported at an arm's extent, and the arm rows

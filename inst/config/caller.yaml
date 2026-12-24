@@ -82,6 +82,7 @@ normal:                     # normal mode: caller_normal() arguments (CLI --n-dr
   gain_window_q: 0.99       # null quantile of the depth condition of the "window" gain rule
   gain_window_min: 15       # threshold of the windowed gain LLR (max over win_f_gain) of the "window" gain rule
   gain_window_min2: 3       # second tier of the "window" gain rule: a chromosome gain called by the combined score (oriented allele term) whose z passes the same depth bound is reportable when its windowed gain LLR is above this value (weak orientation-free support that artefacts of the oriented term mostly lack; lower recovers more small 2:1 chromosome gains on a correct phase and admits more score-called gains without such support, 5 is stricter); gain_window_min or more, or Inf, = tier off
+  gain_at_arm: true         # a second-tier chromosome gain that exactly one arm carries (depth bound passed, windowed gain LLR above gain_window_min2; no depth gain on the other arm) is reported at that arm; false = as a gain of the whole chromosome (0.2.2)
   pool_loo: true            # pools are called on the leave-one-out robust score s_rob
   pool_standardize: true    # pooled best LLR standardised per region by the null pools of the same construction
 tumour:                     # tumour mode: clone_defaults() options (CLI --confirm-null / --split-pass override)

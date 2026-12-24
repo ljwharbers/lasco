@@ -180,7 +180,9 @@ when it shows no gain in the sense above. When exactly one arm carries it, the g
 chromosome row is not reportable (`extent <arm>`), and the arm row becomes a called, reportable gain with its own
 score and threshold, window columns and configuration (`resolved` `second-tier gain of <chromosome> at this arm`). A
 gain with depth on both arms stays a chromosome event. In `event_fdr()` the arm is tested by the p-value of its
-combined score, as the second-tier gains are.
+combined score, as the second-tier gains are. `gain_at_arm: false` (default `true`) switches this step off: the gain
+is then reported as the whole chromosome, as in lasco 0.2.2, and the second tier and the extent of gains with a
+passing arm stay the same.
 
 An arm that was called loss or CN-LOH, also when its z has relabelled it gain, gets `config` `3:0`; with
 `loh_label: "z"` the LOH tiles within it then take its label and are part of its event. The gain stays one event, but

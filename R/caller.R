@@ -2043,7 +2043,8 @@ resolve_window_gain = function(calls, scores, q = 0.99, w = 15, tpar = NULL, par
 #' @param regions optional regions table for the coordinates of an arm that is not in the calls
 #' @param w2 the second-tier threshold of [resolve_window_gain()]: the rule's verdicts when `scores` has no
 #'   `window_gain` column, and the windowed gain LLR an arm needs to carry a second-tier chromosome gain (`Inf`, the
-#'   default here: second-tier gains are not narrowed)
+#'   default here: second-tier gains are not narrowed; [caller_normal()] passes `gain_window_min2`, or `Inf` with
+#'   `gain_at_arm = FALSE`)
 #' @return `calls` with `reportable` and `resolved` updated on the rows reported at an arm's extent, and the arm rows
 #'   that report a second-tier gain
 #' @keywords internal
@@ -2229,8 +2230,9 @@ window_gain_rows = function(sc, q, w, tpar, params, w2 = Inf) {
 }
 
 # run note of the window gain rule in caller_normal(): the rule, the window gains by class, the second-tier chromosome
-# gains and the score-based reportable gains it switched off (cell-level calls before and after resolve_window_gain())
-window_gain_note = function(before, after, q, w, fr, w2 = Inf) {
+# gains and the score-based reportable gains it switched off (cell-level calls before and after resolve_window_gain());
+# at_arm: gain_at_arm of caller_normal()
+window_gain_note = function(before, after, q, w, fr, w2 = Inf, at_arm = TRUE) {
   b = as.data.table(before); a = as.data.table(after)
   wgain = a[level == "cell" & called %in% TRUE & !is.na(resolved) & grepl("(^|; )window gain", resolved)]
   bys = wgain[, .N, by = class][order(match(class, region_classes()))]
@@ -2246,15 +2248,15 @@ window_gain_note = function(before, after, q, w, fr, w2 = Inf) {
   n2a = a[level == "cell" & called %in% TRUE & !is.na(resolved) & grepl(ARM_TIER2_RE, resolved), .N]
   sprintf(paste("per-cell gains by the window rule (gain_rule \"window\": z above the larger of the gain midpoint and the %g",
                 "null quantile, and the windowed gain LLR over f %s above %g): %d window gains%s; %s; %d reportable",
-                "score-based gains switched off; %d chromosome window gains reported at arm level (one arm passes, or for a",
-                "second-tier gain one arm carries it (%d), the other arm shows no gain; with them %d tiles across the arm",
-                "boundary)"),
+                "score-based gains switched off; %d chromosome window gains reported at arm level (one arm passes,%s the",
+                "other arm shows no gain; with them %d tiles across the arm boundary)"),
           q, paste(round(fr, 3), collapse = "/"), w, nrow(wgain),
           if (nrow(bys)) paste0(" (", paste(sprintf("%s %d", bys$class, bys$N), collapse = ", "), ")") else "",
           if (is.finite(w2) && w2 < w) sprintf(paste("%d chromosome gains of the second tier (called by the combined score,",
                                                     "the same depth condition, windowed gain LLR above gain_window_min2 %g)"), n2, w2) else
             "second tier off (gain_window_min2 not below gain_window_min)",
-          sum(!kk(rb) %in% kk(ra)), nt("chrom"), n2a, sum(ne$N) - nt("chrom"))
+          sum(!kk(rb) %in% kk(ra)), nt("chrom"),
+          if (at_arm) sprintf(" or for a second-tier gain one arm carries it (%d),", n2a) else "", sum(ne$N) - nt("chrom"))
 }
 # `resolved` text of an arm row that reports a second-tier chromosome gain (window_gain_extent())
 ARM_TIER2_RE = "(^|; )second-tier gain of [^;]* at this arm"
@@ -2915,7 +2917,8 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #' rows are called, reportable gains (also rows whose best state was neutral, loss or CN-LOH); called gains in scope
 #' that pass neither tier are no longer reportable. A chromosome window gain with exactly one passing arm, whose other arm
 #' shows no gain, is reported at the arm's extent ([window_gain_extent()]: the chromosome row stays called,
-#' not reportable; the run note counts them). Scores, thresholds, null cells and pools are not changed; chrX,
+#' not reportable; the run note counts them), and so is, with `gain_at_arm = TRUE`, a second-tier gain that one arm
+#' carries without passing. Scores, thresholds, null cells and pools are not changed; chrX,
 #' depth-only rows and named events keep the score rule. The calls then carry `wg`, `wg_f`, `gate_z`, `gate_thr` and
 #' `config` (as with `loh_label = "z"`; a window gain is `3:0` when its LOH window term is above `win_min`, else the
 #' configuration of the best gain fraction), the scores `wg`, `wg_f` and `window_gain` (the rule's verdict, NA out of
@@ -2980,6 +2983,9 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #'   small 2:1 chromosome gains when the population phase is right and admits more score-called gains without
 #'   orientation-free support (the null windowed LLR of such rows exceeds 3 about four times as often as 5); 5 is the
 #'   stricter setting. `gain_window_min` or more, or `Inf`, switches the tier off
+#' @param gain_at_arm report a second-tier chromosome gain that one arm carries at that arm ([window_gain_extent()];
+#'   default `TRUE`). `FALSE` leaves it a gain of the whole chromosome, as in lasco 0.2.2; the second tier itself and
+#'   the extent of the gains with a passing arm do not depend on it
 #' @return `lasco` (mode normal) with `scores`, `thresholds` (column `level`:
 #'   cell (folds 0 to `n_folds`), pool_type, pool_knn (fold 0 only)), `calls` (cell and pool level; `resolved`
 #'   for gains changed by [resolve_nested()]; with `gain_gate = "z"` also its `gate_z`, `gate_thr`; with
@@ -2998,7 +3004,7 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
                          sex = NULL, resolve_gains = TRUE, gain_min_dl = 0, gain_gate = "dl", gain_gate_q = 0.95,
                          pool_loo = TRUE, pool_standardize = TRUE, null_chroms = paste0("chr", 1:22), phasing = NULL,
                          loh_label = "z", loh_label_q = 0.80, gain_rule = "auto", gain_window_q = 0.99,
-                         gain_window_min = 15, gain_window_min2 = 3) {
+                         gain_window_min = 15, gain_window_min2 = 3, gain_at_arm = TRUE) {
   rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   params = fill_params(params)                                 # a partial list means the defaults for the rest
   check_params(params, "caller_normal")
@@ -3033,6 +3039,8 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
   if (gain_rule != "score" && (!is.numeric(gain_window_min2) || length(gain_window_min2) != 1 || is.na(gain_window_min2) ||
                                gain_window_min2 < 0))
     stop("caller_normal: gain_window_min2 must be one number >= 0 (Inf: no second tier)", call. = FALSE)
+  if (gain_rule != "score" && (!is.logical(gain_at_arm) || length(gain_at_arm) != 1 || is.na(gain_at_arm)))
+    stop("caller_normal: gain_at_arm must be TRUE or FALSE", call. = FALSE)
   # state set (params$states_normal): validated before any work; "auto" needs to know whether there are votes
   ss = normal_state_set(params, phasing, votes = any(as.data.table(feat)$n_hap > 0, na.rm = TRUE))
   states = caller_states(ss$set, params)
@@ -3238,8 +3246,8 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
   # can show a depth gain of the other arm)
   if (gain_win) {
     calls = window_gain_extent(calls, sc, q = gain_window_q, w = gain_window_min, tpar = tpar, params = params,
-                               regions = regions, w2 = gain_window_min2)
-    gain_note = window_gain_note(pre, calls, gain_window_q, gain_window_min, gf, gain_window_min2)
+                               regions = regions, w2 = if (gain_at_arm) gain_window_min2 else Inf)
+    gain_note = window_gain_note(pre, calls, gain_window_q, gain_window_min, gf, gain_window_min2, gain_at_arm)
   }
   if (loh_label == "z" || gain_win) calls = label_config(calls, sc, states, if (has_win) win_score else "none", params)
   # with loh_label "z": nested rows of the LOH family take the label of the larger called row they lie in

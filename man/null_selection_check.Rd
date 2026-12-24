@@ -44,8 +44,8 @@ cross-validated rate on all null rows)}
 
 \item{call_args}{named list of the \code{\link[=caller_normal]{caller_normal()}} arguments that decide the label and the reportable flag of a
 call (\code{resolve_gains}, \code{gain_min_dl}, \code{gain_gate}, \code{gain_gate_q}, \code{loh_label}, \code{loh_label_q}, \code{gain_rule},
-\code{gain_window_q}, \code{gain_window_min}, \code{gain_window_min2}), for the table by state; default: those of
-\code{\link[=caller_normal]{caller_normal()}}. The exceedances do not depend on them (\code{\link[=call_scn]{call_scn()}} passes those of the run)}
+\code{gain_window_q}, \code{gain_window_min}, \code{gain_window_min2}, \code{gain_at_arm}), for the table by state; default: those
+of \code{\link[=caller_normal]{caller_normal()}}. The exceedances do not depend on them (\code{\link[=call_scn]{call_scn()}} passes those of the run)}
 }
 \value{
 data.table class, stratum (\code{all} = over the strata), n_rows (measured rows), n_exceed, per_1000 (null and

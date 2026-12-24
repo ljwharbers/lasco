@@ -84,9 +84,11 @@ events = data.table state, n_cells, arm_calls_per_cell, frac_cells)</p>
 columns, or <code>"window"</code>; the scores' <code>window_gain</code>
 column) the rates also give <code>n_window_gain</code> and <code>window_gain_per_1000</code>, the null rows that pass the rule
 (<code><a href="resolve_window_gain.html">resolve_window_gain()</a></code>, either tier): its realised false rate per class x stratum and per 1,000 null rows
-(<code>n_called</code> and <code>per_1000</code> stay those of the combined score), and <code>n_window_gain2</code>, those of them that pass the
+(<code>n_called</code> and <code>per_1000</code> stay those of the combined score, on the row that has it), and <code>n_window_gain2</code>, those of them that pass the
 second tier (chromosome gains of the combined score with window support; from the <code>resolved</code> text of their call
-rows, so NA without <code>calls</code>); a null row passing it counts as a call in <code>events</code>, under the label
+rows, so NA without <code>calls</code>). With <code>calls</code>, a second-tier chromosome gain that is reported at the arm that carries
+it (<code><a href="window_gain_extent.html">window_gain_extent()</a></code>) counts once, on the arm's row (both columns, and as a gain in <code>events</code>), not on the
+chromosome's. A null row passing the rule counts as a call in <code>events</code>, under the label
 of its call row when <code>calls</code> are given (gain, or the label a larger LOH row of the cell gave it with
 <code>loh_label = "z"</code>, <code><a href="inherit_loh_label.html">inherit_loh_label()</a></code>), else as a gain. The null
 cells are selected on the score rule (<code><a href="select_null_cells.html">select_null_cells()</a></code>), so a cell with a real gain that the scores do not

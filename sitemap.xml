@@ -43,6 +43,7 @@
 <url><loc>https://ljwharbers.github.io/lasco/reference/caller_tumour.html</loc></url>
 <url><loc>https://ljwharbers.github.io/lasco/reference/cap_phase_span.html</loc></url>
 <url><loc>https://ljwharbers.github.io/lasco/reference/cdna_support.html</loc></url>
+<url><loc>https://ljwharbers.github.io/lasco/reference/cell_depth_noise.html</loc></url>
 <url><loc>https://ljwharbers.github.io/lasco/reference/cell_features.html</loc></url>
 <url><loc>https://ljwharbers.github.io/lasco/reference/cell_piece_candidates.html</loc></url>
 <url><loc>https://ljwharbers.github.io/lasco/reference/cell_piece_data.html</loc></url>
@@ -146,6 +147,7 @@
 <url><loc>https://ljwharbers.github.io/lasco/reference/resolve_loh_label.html</loc></url>
 <url><loc>https://ljwharbers.github.io/lasco/reference/resolve_nested.html</loc></url>
 <url><loc>https://ljwharbers.github.io/lasco/reference/resolve_window_gain.html</loc></url>
+<url><loc>https://ljwharbers.github.io/lasco/reference/retained_homolog.html</loc></url>
 <url><loc>https://ljwharbers.github.io/lasco/reference/rho_by_chrom.html</loc></url>
 <url><loc>https://ljwharbers.github.io/lasco/reference/rho_rows.html</loc></url>
 <url><loc>https://ljwharbers.github.io/lasco/reference/robust_rho.html</loc></url>

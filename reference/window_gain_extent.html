@@ -122,7 +122,7 @@ reportable.</p>
 
 
 <dt id="arg-params">params<a class="anchor" aria-label="anchor" href="#arg-params"></a></dt>
-<dd><p><code><a href="caller_defaults.html">caller_defaults()</a></code> (<code>shifts</code>, <code>sd_floor</code>)</p></dd>
+<dd><p><code><a href="caller_defaults.html">caller_defaults()</a></code> (<code>shifts</code>, <code>sd_floor</code>, <code>eps</code>, <code>win_min</code>)</p></dd>
 
 
 <dt id="arg-regions">regions<a class="anchor" aria-label="anchor" href="#arg-regions"></a></dt>
@@ -130,19 +130,44 @@ reportable.</p>
 
 
 <dt id="arg-w-">w2<a class="anchor" aria-label="anchor" href="#arg-w-"></a></dt>
-<dd><p>the second-tier threshold of <code><a href="resolve_window_gain.html">resolve_window_gain()</a></code> (used only when <code>scores</code> has no <code>window_gain</code> column)</p></dd>
+<dd><p>the second-tier threshold of <code><a href="resolve_window_gain.html">resolve_window_gain()</a></code>: the rule's verdicts when <code>scores</code> has no
+<code>window_gain</code> column, and the windowed gain LLR an arm needs to carry a second-tier chromosome gain (<code>Inf</code>, the
+default here: second-tier gains are not narrowed; <code><a href="caller_normal.html">caller_normal()</a></code> passes <code>gain_window_min2</code>, or <code>Inf</code> with
+<code>gain_at_arm = FALSE</code>)</p></dd>
 
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p><code>calls</code> with <code>reportable</code> and <code>resolved</code> updated on the rows reported at an arm's extent</p>
+    <p><code>calls</code> with <code>reportable</code> and <code>resolved</code> updated on the rows reported at an arm's extent, and the arm rows
+that report a second-tier gain</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>With the chromosome row, the passing window gains of the chromosome that overlap the passing arm without lying
-within it (50 Mb / 20 Mb tiles across the arm boundary; rows with coordinates) are switched off the same way, so
-that the gain is one event at the arm. The rule is not applied one level down (arm vs its 50 Mb tiles): the tiles
-are not aligned with the arms. Nothing else changes (<code>state</code>, <code>score</code>, <code>called</code>, other rows).</p>
+    <p><strong>Second-tier gains.</strong> Arms have no second tier, so the arm that carries a second-tier chromosome gain
+(<code><a href="resolve_window_gain.html">resolve_window_gain()</a></code>, <code>resolved</code> <code>"score gain, window support"</code>) usually passes neither tier, and the rule above
+never applies to it. For such a chromosome row with no passing arm, an arm <strong>carries</strong> the gain when it meets the
+tier-2 conditions that are measured per region, the depth condition (z above <code>up</code> at <code>q</code>) and a windowed gain LLR
+above <code>w2</code>, and the other arm <strong>does not</strong> when it shows no depth gain in the sense above (usable, z not above its
+bound, not labelled gain by its z). When exactly one arm carries the gain and the other does not (and no passing
+tile lies within the other arm), the gain is reported at that arm: the chromosome row is not reportable
+(<code>"extent &lt;arm&gt;"</code>, as above) and the arm row becomes a called, reportable gain with its own <code>score</code> and <code>thr</code> (its
+combined score and threshold; a row the calls lack, best state neutral, is added from <code>scores</code>), <code>resolved</code> gets
+<code>"second-tier gain of &lt;chromosome&gt; at this arm"</code> (<code>"... (was &lt;state&gt;)"</code> when it was called as another state), and
+<code>wg</code>, <code>wg_f</code>, <code>gate_z</code>, <code>gate_thr</code> and <code>config</code> (as for a window gain: <code>"3:0"</code> when the LOH window term is above
+<code>win_min</code> or it was called loss / CN-LOH, also when <code><a href="resolve_loh_label.html">resolve_loh_label()</a></code> has relabelled it gain since, else the
+configuration of <code>wg_f</code>) are the arm's. A whole-chromosome gain whose arms both pass the depth condition stays a
+chromosome event.</p>
+<p>The gain stays one event, but the number of events of the chromosome can change with its extent, as for a
+first-tier gain reported at an arm: a reportable gain row that lay in the chromosome's event and does not join the
+arm's (e.g. an LOH tile labelled gain by its z in the other arm) becomes an event of its own. With
+<code>loh_label = "z"</code> the LOH rows nested in a <code>"3:0"</code> arm take its label (<code><a href="inherit_loh_label.html">inherit_loh_label()</a></code>) and are part of its
+event. With <code>loh_label = "score"</code> no row takes the label of another: an arm called CN-LOH that carries the gain is
+a <code>"3:0"</code> gain (<code>"(was cnloh)"</code>, as an arm that passes the first tier) and a reportable CN-LOH tile within it, until
+then part of the arm's CN-LOH event, is an event of its own.</p>
+<p>With the chromosome row, the passing window gains of the chromosome that overlap the passing (or carrying) arm
+without lying within it (50 Mb / 20 Mb tiles across the arm boundary; rows with coordinates) are switched off the
+same way, so that the gain is one event at the arm. The rule is not applied one level down (arm vs its 50 Mb tiles):
+the tiles are not aligned with the arms. Nothing else changes (<code>state</code>, <code>score</code>, <code>called</code>, other rows).</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

@@ -3,13 +3,19 @@
 the copy-number scale (base * 2^(log2 / c) with the clone's contrast c; the windows of the profiles, 1 Mb by
 default), the split-half oriented B-allele fraction of the windows with at least min_hap molecule votes, a single
 line at the expected major fraction of each segment (the pseudobulk BAF is oriented to the major allele, so it is not
-mirrored), the called copy number as a thin dark line and the minor-allele strip. The title names the clone, the
-cells of its pseudobulk, its baseline, contrast and window size."><meta property="og:description" content="The figure of plot_cell_tracks() (style = &quot;cn&quot;) for a clone of a tumour-mode run: the clone profile's depth on
+mirrored), the called copy number as a thin dark line with its state label in the lane above the panel (on a
+haploid chromosome its copies, e.g. &quot;2 (X)&quot;) and the minor-allele strip. The title names the clone, the
+cells of its pseudobulk, its baseline, contrast and window size. The haplotype fraction of a clone is the fraction
+of the votes of each window for the haplotype that the other half of the clone's cells favour (split-half
+orientation, clone_profiles()), i.e. the major haplotype."><meta property="og:description" content="The figure of plot_cell_tracks() (style = &quot;cn&quot;) for a clone of a tumour-mode run: the clone profile's depth on
 the copy-number scale (base * 2^(log2 / c) with the clone's contrast c; the windows of the profiles, 1 Mb by
 default), the split-half oriented B-allele fraction of the windows with at least min_hap molecule votes, a single
 line at the expected major fraction of each segment (the pseudobulk BAF is oriented to the major allele, so it is not
-mirrored), the called copy number as a thin dark line and the minor-allele strip. The title names the clone, the
-cells of its pseudobulk, its baseline, contrast and window size."></head><body>
+mirrored), the called copy number as a thin dark line with its state label in the lane above the panel (on a
+haploid chromosome its copies, e.g. &quot;2 (X)&quot;) and the minor-allele strip. The title names the clone, the
+cells of its pseudobulk, its baseline, contrast and window size. The haplotype fraction of a clone is the fraction
+of the votes of each window for the haplotype that the other half of the clone's cells favour (split-half
+orientation, clone_profiles()), i.e. the major haplotype."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -58,8 +64,11 @@ cells of its pseudobulk, its baseline, contrast and window size."></head><body>
 the copy-number scale (<code>base * 2^(log2 / c)</code> with the clone's contrast <code>c</code>; the windows of the profiles, 1 Mb by
 default), the split-half oriented B-allele fraction of the windows with at least <code>min_hap</code> molecule votes, a single
 line at the expected major fraction of each segment (the pseudobulk BAF is oriented to the major allele, so it is not
-mirrored), the called copy number as a thin dark line and the minor-allele strip. The title names the clone, the
-cells of its pseudobulk, its baseline, contrast and window size.</p>
+mirrored), the called copy number as a thin dark line with its state label in the lane above the panel (on a
+haploid chromosome its copies, e.g. "2 (X)") and the minor-allele strip. The title names the clone, the
+cells of its pseudobulk, its baseline, contrast and window size. The haplotype fraction of a clone is the fraction
+of the votes of each window for the haplotype that the other half of the clone's cells favour (split-half
+orientation, <code><a href="clone_profiles.html">clone_profiles()</a></code>), i.e. the major haplotype.</p>
     </div>
 
     <div class="section level2">
@@ -70,7 +79,9 @@ cells of its pseudobulk, its baseline, contrast and window size.</p>
 <span>  min_hap <span class="op">=</span> <span class="fl">50</span>,</span>
 <span>  cn_max <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  raster <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  base_size <span class="op">=</span> <span class="fl">11</span></span>
+<span>  base_size <span class="op">=</span> <span class="fl">11</span>,</span>
+<span>  labels <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  mark_clamped <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -100,6 +111,14 @@ cells of its pseudobulk, its baseline, contrast and window size.</p>
 
 <dt id="arg-base-size">base_size<a class="anchor" aria-label="anchor" href="#arg-base-size"></a></dt>
 <dd><p>base font size</p></dd>
+
+
+<dt id="arg-labels">labels<a class="anchor" aria-label="anchor" href="#arg-labels"></a></dt>
+<dd><p>state labels as in <code><a href="plot_cell_tracks.html">plot_cell_tracks()</a></code> (TRUE, FALSE or a minimal segment length in bp)</p></dd>
+
+
+<dt id="arg-mark-clamped">mark_clamped<a class="anchor" aria-label="anchor" href="#arg-mark-clamped"></a></dt>
+<dd><p>windows above the axis as triangles on its top edge, as in <code><a href="plot_cell_tracks.html">plot_cell_tracks()</a></code></p></dd>
 
 </dl></div>
     <div class="section level2">

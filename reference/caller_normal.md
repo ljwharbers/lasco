@@ -19,8 +19,12 @@
     pooled null thresholds
     ([`pooled_thresholds()`](https://ljwharbers.github.io/lasco/reference/pooled_thresholds.md))
     and pooled calls; 7. events
-    ([`consolidate_calls()`](https://ljwharbers.github.io/lasco/reference/consolidate_calls.md)).
-    Rows with `eligible = FALSE` are dropped first.
+    ([`consolidate_calls()`](https://ljwharbers.github.io/lasco/reference/consolidate_calls.md)
+    with `min_overlap = params$event_min_overlap`: per cell or pool,
+    chromosome and state, a called region nested in a larger one, or
+    overlapping it by at least half of its own length by default, is
+    part of the larger one's event, which keeps the larger call's extent
+    and scores). Rows with `eligible = FALSE` are dropped first.
 
 ## Usage
 
@@ -51,7 +55,8 @@ caller_normal(
   gain_rule = "auto",
   gain_window_q = 0.99,
   gain_window_min = 15,
-  gain_window_min2 = 3
+  gain_window_min2 = 3,
+  gain_at_arm = TRUE
 )
 ```
 
@@ -66,7 +71,8 @@ caller_normal(
 
   [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md);
   a partial list is completed with the defaults (keys it lacks take
-  their default)
+  their default); `haploid_model = "auto"` (the default) uses the
+  one-copy model when the features carry one-copy rows (`ploidy` 1)
 
 - cell_meta:
 
@@ -219,6 +225,14 @@ caller_normal(
   orientation-free support (the null windowed LLR of such rows exceeds 3
   about four times as often as 5); 5 is the stricter setting.
   `gain_window_min` or more, or `Inf`, switches the tier off
+
+- gain_at_arm:
+
+  report a second-tier chromosome gain that one arm carries at that arm
+  ([`window_gain_extent()`](https://ljwharbers.github.io/lasco/reference/window_gain_extent.md);
+  default `TRUE`). `FALSE` leaves it a gain of the whole chromosome, as
+  in lasco 0.2.2; the second tier itself and the extent of the gains
+  with a passing arm do not depend on it
 
 ## Value
 
@@ -406,30 +420,31 @@ exactly one passing arm, whose other arm shows no gain, is reported at
 the arm's extent
 ([`window_gain_extent()`](https://ljwharbers.github.io/lasco/reference/window_gain_extent.md):
 the chromosome row stays called, not reportable; the run note counts
-them). Scores, thresholds, null cells and pools are not changed; chrX,
-depth-only rows and named events keep the score rule. The calls then
-carry `wg`, `wg_f`, `gate_z`, `gate_thr` and `config` (as with
-`loh_label = "z"`; a window gain is `3:0` when its LOH window term is
-above `win_min`, else the configuration of the best gain fraction), the
-scores `wg`, `wg_f` and `window_gain` (the rule's verdict, NA out of
-scope), `null_fit$gain_rule` records the rule and a run note counts the
-window gains by class and the score-based gains it switched off. The
-rule needs chromosome-scale phasing, and its recall is limited by the
-per-cell depth noise. `gain_rule = "auto"` (the default) applies the
-window rule when the features carry gain window columns computed on
-chromosome-scale orientation (`phasing` `orientation` `"chromosome"`,
-else the features' `orient` labels `"anchored"`; the condition under
-which `params$win_allelic = "auto"` computes the windowed term; without
-either record the columns suffice) and the score rule otherwise (block
-phasing, also with `win_allelic = TRUE` forced there, where the 1 Mb x
-phase-set units hold one or two molecules and the windowed term has
-little power; `win_allelic = FALSE`, features built with `win_f_gain`
-empty or by an earlier version), without a warning; a run note says
-which rule ran and why, and `null_fit$resolved_gain_rule` records
-`requested` ("auto"), the resolved `rule` and the `reason`
-(`null_fit$gain_rule` is there only when the window rule ran).
-`"window"` asked for explicitly falls back to the score rule with a run
-note and a warning.
+them), and so is, with `gain_at_arm = TRUE`, a second-tier gain that one
+arm carries without passing. Scores, thresholds, null cells and pools
+are not changed; chrX, depth-only rows and named events keep the score
+rule. The calls then carry `wg`, `wg_f`, `gate_z`, `gate_thr` and
+`config` (as with `loh_label = "z"`; a window gain is `3:0` when its LOH
+window term is above `win_min`, else the configuration of the best gain
+fraction), the scores `wg`, `wg_f` and `window_gain` (the rule's
+verdict, NA out of scope), `null_fit$gain_rule` records the rule and a
+run note counts the window gains by class and the score-based gains it
+switched off. The rule needs chromosome-scale phasing, and its recall is
+limited by the per-cell depth noise. `gain_rule = "auto"` (the default)
+applies the window rule when the features carry gain window columns
+computed on chromosome-scale orientation (`phasing` `orientation`
+`"chromosome"`, else the features' `orient` labels `"anchored"`; the
+condition under which `params$win_allelic = "auto"` computes the
+windowed term; without either record the columns suffice) and the score
+rule otherwise (block phasing, also with `win_allelic = TRUE` forced
+there, where the 1 Mb x phase-set units hold one or two molecules and
+the windowed term has little power; `win_allelic = FALSE`, features
+built with `win_f_gain` empty or by an earlier version), without a
+warning; a run note says which rule ran and why, and
+`null_fit$resolved_gain_rule` records `requested` ("auto"), the resolved
+`rule` and the `reason` (`null_fit$gain_rule` is there only when the
+window rule ran). `"window"` asked for explicitly falls back to the
+score rule with a run note and a warning.
 
 Results of earlier versions: `loh_label = "score"`,
 `gain_rule = "score"` and features built with

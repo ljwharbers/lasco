@@ -31,7 +31,8 @@ null_selection_check(
   null_chroms = paste0("chr", 1:22),
   false_calls = NULL,
   conf = 0.95,
-  phasing = NULL
+  phasing = NULL,
+  call_args = list()
 )
 ```
 
@@ -86,7 +87,22 @@ null_selection_check(
 
   the features' phasing record (`features$phasing`;
   [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
-  passes it) or NULL; used by `params$states_normal = "auto"` only
+  passes it) or NULL; used by `params$states_normal = "auto"` and by
+  `gain_rule = "auto"` (the reportable calls)
+
+- call_args:
+
+  named list of the
+  [`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
+  arguments that decide the label and the reportable flag of a call
+  (`resolve_gains`, `gain_min_dl`, `gain_gate`, `gain_gate_q`,
+  `loh_label`, `loh_label_q`, `gain_rule`, `gain_window_q`,
+  `gain_window_min`, `gain_window_min2`, `gain_at_arm`), for the table
+  by state; default: those of
+  [`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md).
+  The exceedances do not depend on them
+  ([`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
+  passes those of the run)
 
 ## Value
 
@@ -96,7 +112,12 @@ measured rows: an upper bound of the null rate), lo_per_1000,
 hi_per_1000, nominal_per_1000, insample_rows, insample_exceed,
 insample_per_1000 (the cross-validated rate on the selection half's null
 rows of the same passes), cv_per_1000 (with `false_calls`); attribute
-`halves` (half, select_chroms, measure_chroms, n_cells, n_null_cells)
+`halves` (half, select_chroms, measure_chroms, n_cells, n_null_cells);
+attribute `states`: data.table class, state (loss, gain, cnloh),
+stratum, n_rows, n_exceed, per_1000, lo_per_1000, hi_per_1000,
+n_reportable, reportable_per_1000, lo_reportable_per_1000,
+hi_reportable_per_1000 (the last four NA for classes without per-cell
+calls)
 
 ## Details
 
@@ -125,3 +146,20 @@ set (`params$states_normal`,
 with `phasing`), as
 [`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
 does.
+
+**By state and by reportable call** (attribute `states`;
+`null_selection_check_states.tsv` of
+[`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)):
+the same measured rows, one table row per class x state x stratum.
+`n_exceed` splits the exceedances by the label of their call row (the
+best-scoring state where a class has no per-cell calls), so the states
+add up to the table above. `n_reportable` counts the reportable calls of
+the state, those a run writes as findings: after
+[`resolve_nested()`](https://ljwharbers.github.io/lasco/reference/resolve_nested.md),
+the LOH labels, the window gain rule with its extent, and
+[`call_policy()`](https://ljwharbers.github.io/lasco/reference/call_policy.md),
+with the settings of `call_args`. A window gain can be reportable
+without an exceedance, and an exceedance (e.g. of a sub-chromosome gain)
+need not be reportable. Every measured row is a null hypothesis of each
+state, so all rates are over `n_rows`, and the rate of losses and CN-LOH
+can be given apart from that of gains; as above, they are upper bounds.

@@ -127,8 +127,16 @@ in \[1, 8\] fixes B for every clone; `2` is the diploid baseline of
 compressed scale: 2:2 as 1:1, 2:0 as 1:0). `ploidy_tol` (log-likelihood
 per window, finite, \>= 0) is the tolerance within which a baseline of
 half the best one (a whole-genome doubling of the same profile) is
-preferred. `max_cn` (whole number in \[5, 20\], default 8) is the most
-copies in total of a clone state at baseline 2
+preferred, and within which the candidate baselines are compared on
+their full fits. `baseline_rule`: `"refined"` (default) chooses, for a
+clone with allelic information, among those candidates within half a
+copy of the best one the first whole, then half, then quarter-step
+baseline whose fitted depth contrast is above the floor of its grid and
+not below that of the best candidate of the coarse scan; `"scan"` takes
+the best of the coarse scan, the rule up to 0.2.2 (see
+[`fit_clone_states()`](https://ljwharbers.github.io/lasco/reference/fit_clone_states.md)
+`baseline_rule`). `max_cn` (whole number in \[5, 20\], default 8) is the
+most copies in total of a clone state at baseline 2
 ([`cn_grid()`](https://ljwharbers.github.io/lasco/reference/cn_grid.md);
 a baseline B grid reaches max(`max_cn`, 2 B + 1)); 5 gives the state
 grids up to 0.2.1. Labels stay relative to the diploid normal (2:1 is a
@@ -161,7 +169,66 @@ same states otherwise share each cell's posterior, few cells reach
 merge, and their cells end in another clone (e.g. the normal clone).
 Reference: `ref_post`, `min_ref`. Other: `doublet_delta`,
 `multiplet_prob` (cells above it are excluded from discovery and
-pseudobulks), `control_min_len`, `repass`, `allelic_exclude`.
+pseudobulks), `control_min_len`, `allelic_exclude`, `repass` (the last
+assignment round, with the depth relative to the clean reference pool)
+and its guard `repass_max_doublet` (default 0.5): that round can fail as
+a whole, when the clone states fitted on the new depth scale fit the
+clone's own cells worse than a mixture of the clone with another one.
+When more than this share of the cells that were confidently in a clone
+become doublet-like, when a clone that stays fitted loses every
+confident cell, or when no clone with events is left, the run warns
+(console, warning and run note, with the clones and counts) and goes on
+from the round before the re-pass, as with `repass = FALSE`. 1 or `Inf`
+= no guard (the behaviour up to 0.2.2). The counts per clone are in
+`null_fit$clones$repass`. Only clones with at least `min_size` confident
+cells before the re-pass count; a clone that the re-pass dissolves (a
+doublet clone, or one without events, which becomes `N0`) while others
+stay is not a failure.
+
+Balanced segments that hide two cell groups (`mirror` of the segments; a
+flag, no state changes): when some cells of a clone gained one haplotype
+of a region and others the other one, the pooled haplotype fraction is
+balanced and the segment is called e.g. 2:2. `mirror` is TRUE when the
+haplotype fractions of a balanced segment's cells form two groups on
+opposite sides of 1/2, with or without balanced cells next to them, and
+the depth of the cells in these groups (`mirror_cn`, copies) fits
+together with their fraction an unbalanced state: some copy number
+within `mirror_depth_tol` (0.5, log2) of both groups' copies whose
+smallest imbalance is at most twice the one seen (two groups near 1/3
+and 2/3 fit 2:1 at three copies, and nothing at two copies); the two
+groups' copies must also agree within `mirror_group_tol` (0.25, log2).
+The condition on the state is weak: from about 3.6 copies on it accepts
+every fraction that the test accepts, so the flag says that two opposite
+groups of the same depth exist, not which state they have. The depth is
+that of the groups, not of the clone: with balanced cells of four copies
+among them, the pooled depth fits no odd copy number. The phase blocks
+are oriented by one half of the clone's cells for the other half, so
+that no cell is scored under an orientation its own votes made. The
+blocks are not oriented against each other, so a cell with `B` effective
+blocks on the segment is only `sqrt(B)` standard errors away from a
+balanced one, however many votes it has: with a median below
+`mirror_min_blocks` (10; short segments, or megabase-long phase blocks)
+the flag is NA, as on the balanced chrX segments of a female, which are
+not tested. `mirror_min_cells` (20) = members with at least
+`mirror_min_votes` (20) votes on the segment that the test needs, else
+NA (`Inf`: no test); `mirror_min_share` (0.1) = smallest share of the
+smaller group (`mirror_share`); `mirror_min_llr` (10) = log-likelihood
+gain of two opposite groups over at most one (below it `mirror_share` is
+0). The depth tolerance allows for a clone whose baseline or contrast is
+off. On a cell line with bulk profiles, haplotype labels shuffled within
+cells gave gains below 2, but a few cells per clone (up to 5 %,
+misassigned ones among them) gave gains in the hundreds, so it is
+`mirror_min_share` that decides in large clones. The normal clone is the
+control: `N0` is 1:1 everywhere, so opposite groups there can only be
+cells with too variable haplotype fractions (seen in tissue samples with
+uneven depth, probably damaged nuclei). When `N0` shows such groups (the
+same test without the depth condition) on more than half of its testable
+autosomal segments, `mirror` is NA for all clones and a run note gives
+the counts; `mirror_share` and `mirror_cn` are kept. Without a normal
+clone, or with fewer than 5 testable `N0` segments, this control is not
+available and the flag is given unchecked: `TRUE` can then be such
+noise. The tests of all segments, before this control, are in
+`null_fit$clones$mirror`.
 
 `checkpoint` (resume cache, "" = off): an .rds path. When the file does
 not exist the global discovery (leaves, merged clones) and the first EM

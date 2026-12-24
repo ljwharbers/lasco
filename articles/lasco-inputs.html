@@ -393,9 +393,11 @@ Normal-tissue mode uses them as its null cells with
 the data). Tumour mode fits its input depth and allelic null on them;
 without them it fits on the cells without a call on the null rows
 (<code><a href="../reference/tumour_null_fit.html">tumour_null_fit()</a></code>, with a warning; all cells when no
-stable set is found), which is the weaker null. Its normal reference
-pool is the normal clone the caller finds and cleans itself, not these
-cells.</li>
+stable set is found), which is the weaker null, and stops when these are
+more than two thirds of the cells and have the allelic rho of tumour
+cells (<code>null_max_rho</code>; <code>allow_null_share</code> goes
+on). Its normal reference pool is the normal clone the caller finds and
+cleans itself, not these cells.</li>
 <li>
 <code>group</code>: tumour mode, groups whose pseudobulk orients the
 phase blocks (<code>groups = "group"</code>), e.g. spatial regions or

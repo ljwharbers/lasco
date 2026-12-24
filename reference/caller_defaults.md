@@ -112,13 +112,33 @@ named list:
 
 - `chrx_centromere` chrX centromere (bp, hg38) for female chrX arms;
 
-- `haploid_model` opt-in one-copy model of the male sex chromosomes in
-  normal mode (FALSE; ignored for females and in tumour mode): the
-  usable chrY bins enter the features (depth only, expected depth from
-  the same-sample pseudobulk with the cell's size factor of the other
-  bins, so one copy is neutral), regions of male chrX / chrY get
-  `ploidy` 1 and are scored with `haploid_shifts` and a one-sided depth
-  term
+- `haploid_model` one-copy model of the male sex chromosomes in normal
+  mode: `"auto"` (the default; on for a male sample in normal mode, off
+  otherwise), TRUE or FALSE (FALSE, the default up to lasco 0.2.2, is
+  the two-copy model of those versions; TRUE for a female sample or in
+  tumour mode is ignored, with a note or a warning).
+  [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
+  resolves `"auto"` from the sex and the mode and records the value it
+  used (TRUE / FALSE) in the result's `params` and `params.yaml`;
+  [`cell_features()`](https://ljwharbers.github.io/lasco/reference/cell_features.md)
+  resolves it from the sex and the normalisation (on for a male sample
+  with `celltype` or `loo`),
+  [`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
+  from the features (on when they carry one-copy rows, `ploidy` 1), as
+  do the lower-level scorers
+  ([`score_cells()`](https://ljwharbers.github.io/lasco/reference/score_cells.md),
+  [`event_fdr()`](https://ljwharbers.github.io/lasco/reference/event_fdr.md)).
+  Why it is the default: a male chrX row has no allele term, so with the
+  two-copy states any positive depth LLR is a call (a call needs a score
+  above both its threshold and 0, and the null thresholds, set on
+  autosomal rows whose balanced alleles count against every state, are
+  below 0). The gain LLR turns positive at half the gain shift and the
+  loss LLR at half the larger loss shift, so depth noise on the single
+  chrX is called mostly as gains. With the model on, the usable chrY
+  bins enter the features (depth only, expected depth from the
+  same-sample pseudobulk with the cell's size factor of the other bins,
+  so one copy is neutral), regions of male chrX / chrY get `ploidy` 1
+  and are scored with `haploid_shifts` and a one-sided depth term
   ([`ll_depth_shift()`](https://ljwharbers.github.io/lasco/reference/ll_depth_shift.md)
   `one_sided`), and their per-cell thresholds come from the autosomal
   null rows scored the same way (`haploid_thr`). Loss of Y and male X
@@ -232,6 +252,19 @@ named list:
   the region scale and the threshold are estimated on pools of two
   disjoint halves of the null cells (TRUE);
 
+- `depth_noise_k` normal mode, the `noisy_depth` flag of the cells table
+  ([`cell_depth_noise()`](https://ljwharbers.github.io/lasco/reference/cell_depth_noise.md)):
+  a cell is flagged when the log of its arm-level depth noise
+  (`depth_noise`, the cell's `sd_null` of the arm class) is above the
+  median plus `depth_noise_k` robust SDs (MAD) of the log over the cells
+  of its depth stratum (3). A flag only: no cell is dropped and no call
+  changes;
+
+- `depth_noise_min_cells` the fewest cells with a measure that a depth
+  stratum needs to be its own reference (the cells of a smaller stratum
+  are compared with all cells of the run); a run with fewer gets
+  `noisy_depth` NA (30);
+
 - `win_allelic` windowed, orientation-free allele term of
   [`cell_features()`](https://ljwharbers.github.io/lasco/reference/cell_features.md)
   ([`window_allelic_features()`](https://ljwharbers.github.io/lasco/reference/window_allelic_features.md)):
@@ -312,7 +345,41 @@ named list:
   is the yaml and command-line form, since a yaml `null` keeps the
   default, and a list without the key, e.g. after
   `params$phase_span = NULL`, is filled with the default `"auto"`).
-  Normal mode ignores it (an explicit number gives a run note).
+  Normal mode ignores it (an explicit number gives a run note);
+
+- `event_min_overlap` normal mode: two called regions of one cell (or
+  pool), chromosome and state are one event when the smaller lies within
+  the larger or overlaps it by at least this fraction of its own length
+  (0.5); the event keeps the extent and scores of the larger
+  ([`consolidate_calls()`](https://ljwharbers.github.io/lasco/reference/consolidate_calls.md)
+  `min_overlap`). 1 = nested regions only (the rule of earlier
+  versions), 0 = any overlap. At 0.5 a 50 Mb tile across a centromere
+  that lies mostly in an arm called with the same state is part of the
+  arm's event, and one that lies mostly in the other arm stays an event
+  of its own; a 20 Mb tile across a 50 Mb tile boundary (half in each)
+  joins a called 50 Mb tile. Tumour mode merges nested calls only;
+
+- `retained_p` normal mode, the retained homolog of a per-cell loss or
+  CN-LOH event (`retained_hap` of `events.tsv`,
+  [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)):
+  the haplotype with more votes in the event's top region is named only
+  when the two-sided beta-binomial p-value of its vote count against a
+  balanced fraction of 0.5 (with the run's allelic rho) is below this
+  value (0.01);
+
+- `null_max_rho`, `allow_null_share` tumour mode without flagged null
+  cells, when the selection of null cells keeps more than two thirds of
+  the cells
+  ([`tumour_null_fit()`](https://ljwharbers.github.io/lasco/reference/tumour_null_fit.md)):
+  a rho of the selected cells above `null_max_rho` (0.1) is not one of
+  normal cells, and the run stops, because the selection has most likely
+  kept the tumour. 0.1 is a standard deviation of the haplotype fraction
+  of 0.16, about the shift of one extra copy (1/6) in every cell; in
+  stored runs the normal cells of seven samples gave rho 0.0003 to 0.09,
+  a cell line called without normal cells 0.35 to 0.39. `Inf` = never
+  stop. `allow_null_share` TRUE (default FALSE) goes on in that case,
+  with a warning and a caution in the run notes. Normal mode ignores
+  both.
 
 The guard bound (about 9.2) is below `win_min` (15), so the windowed
 term never raises a selected null cell's chromosome or arm row: the

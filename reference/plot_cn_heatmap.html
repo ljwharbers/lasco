@@ -3,35 +3,43 @@
 Fill: the total copy number relative to the chromosome's baseline (2 copies, 1 on haploid chromosomes): baseline
 grey, one copy below light blue, two or more below dark blue, above the baseline a light-to-dark red ramp with
 one step per copy up to max_cn (more copies are drawn as max_cn). The legend names the copies at the diploid
-baseline.
-LOH layer (loh): the copies of the minor allele relative to the baseline's (1; on haploid chromosomes there is
-none and the layer stays neutral): 0 copies (loss of heterozygosity) black, 2 or more green. &quot;strip&quot; draws it in
+baseline; with haploid chromosomes in the data its title says that their copies are one fewer than the key (a
+male chrX with 2 copies has the fill of 3).
+LOH layer (loh): the copies of the minor allele relative to the baseline's (1): 0 copies (loss of
+heterozygosity) black, 1 a darker neutral grey than the total's (so that the two neutrals differ), 2 or more
+green. Haploid chromosomes have no minor allele. &quot;strip&quot; draws it in
 the lower 30 % of each row, only where the minor allele differs from the baseline; with a line colour
 strip_line, the strip becomes a band across all diploid chromosomes of every row, whether or not a segment
-covers them (neutral grey where the minor allele has one copy or there is no segment), with the total copy number
+covers them (the grey of one minor copy where the minor allele has one copy or there is no segment), with the total copy number
 above it and the line in between; on haploid chromosomes (those of the data's haploid) and under segments with
 ploidy 1 there is no band and no line, and the total fills the row. &quot;panel&quot; draws it as a second heatmap to the
-right, with the same rows and genome axis; &quot;none&quot; leaves it out; &quot;auto&quot; is &quot;strip&quot; up to 60 rows
+right, with the same rows and genome axis, on the grey of one minor copy; haploid chromosomes and segments with
+ploidy 1 are left white there. &quot;none&quot; leaves it out; &quot;auto&quot; is &quot;strip&quot; up to 60 rows
 and &quot;panel&quot; above (a strip needs about 3 pixels per row).
-Calls that are not confirmed (faded: the inherited calls at cell level) are drawn 60 % toward white
-(inherited = &quot;faded&quot;; a call at the baseline of its layer stays grey), like the others (&quot;full&quot;), or not at all (&quot;hide&quot;).
+Calls that are not confirmed (faded: the inherited calls at cell level) are drawn 30 % toward white
+(inherited = &quot;faded&quot;; a call at the baseline of its layer stays grey), like the others (&quot;full&quot;), or not at all
+(&quot;hide&quot;). When faded calls are drawn, each key gets a second row with the faded tones.
 
 "><meta property="og:description" content="One row per clone or per cell on a concatenated genome axis.
 Fill: the total copy number relative to the chromosome's baseline (2 copies, 1 on haploid chromosomes): baseline
 grey, one copy below light blue, two or more below dark blue, above the baseline a light-to-dark red ramp with
 one step per copy up to max_cn (more copies are drawn as max_cn). The legend names the copies at the diploid
-baseline.
-LOH layer (loh): the copies of the minor allele relative to the baseline's (1; on haploid chromosomes there is
-none and the layer stays neutral): 0 copies (loss of heterozygosity) black, 2 or more green. &quot;strip&quot; draws it in
+baseline; with haploid chromosomes in the data its title says that their copies are one fewer than the key (a
+male chrX with 2 copies has the fill of 3).
+LOH layer (loh): the copies of the minor allele relative to the baseline's (1): 0 copies (loss of
+heterozygosity) black, 1 a darker neutral grey than the total's (so that the two neutrals differ), 2 or more
+green. Haploid chromosomes have no minor allele. &quot;strip&quot; draws it in
 the lower 30 % of each row, only where the minor allele differs from the baseline; with a line colour
 strip_line, the strip becomes a band across all diploid chromosomes of every row, whether or not a segment
-covers them (neutral grey where the minor allele has one copy or there is no segment), with the total copy number
+covers them (the grey of one minor copy where the minor allele has one copy or there is no segment), with the total copy number
 above it and the line in between; on haploid chromosomes (those of the data's haploid) and under segments with
 ploidy 1 there is no band and no line, and the total fills the row. &quot;panel&quot; draws it as a second heatmap to the
-right, with the same rows and genome axis; &quot;none&quot; leaves it out; &quot;auto&quot; is &quot;strip&quot; up to 60 rows
+right, with the same rows and genome axis, on the grey of one minor copy; haploid chromosomes and segments with
+ploidy 1 are left white there. &quot;none&quot; leaves it out; &quot;auto&quot; is &quot;strip&quot; up to 60 rows
 and &quot;panel&quot; above (a strip needs about 3 pixels per row).
-Calls that are not confirmed (faded: the inherited calls at cell level) are drawn 60 % toward white
-(inherited = &quot;faded&quot;; a call at the baseline of its layer stays grey), like the others (&quot;full&quot;), or not at all (&quot;hide&quot;).
+Calls that are not confirmed (faded: the inherited calls at cell level) are drawn 30 % toward white
+(inherited = &quot;faded&quot;; a call at the baseline of its layer stays grey), like the others (&quot;full&quot;), or not at all
+(&quot;hide&quot;). When faded calls are drawn, each key gets a second row with the faded tones.
 
 "></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -81,18 +89,22 @@ Calls that are not confirmed (faded: the inherited calls at cell level) are draw
     <p>One row per clone or per cell on a concatenated genome axis.</p><ul><li><p>Fill: the total copy number relative to the chromosome's baseline (2 copies, 1 on haploid chromosomes): baseline
 grey, one copy below light blue, two or more below dark blue, above the baseline a light-to-dark red ramp with
 one step per copy up to <code>max_cn</code> (more copies are drawn as <code>max_cn</code>). The legend names the copies at the diploid
-baseline.</p></li>
-<li><p>LOH layer (<code>loh</code>): the copies of the minor allele relative to the baseline's (1; on haploid chromosomes there is
-none and the layer stays neutral): 0 copies (loss of heterozygosity) black, 2 or more green. <code>"strip"</code> draws it in
+baseline; with haploid chromosomes in the data its title says that their copies are one fewer than the key (a
+male chrX with 2 copies has the fill of 3).</p></li>
+<li><p>LOH layer (<code>loh</code>): the copies of the minor allele relative to the baseline's (1): 0 copies (loss of
+heterozygosity) black, 1 a darker neutral grey than the total's (so that the two neutrals differ), 2 or more
+green. Haploid chromosomes have no minor allele. <code>"strip"</code> draws it in
 the lower 30 % of each row, only where the minor allele differs from the baseline; with a line colour
 <code>strip_line</code>, the strip becomes a band across all diploid chromosomes of every row, whether or not a segment
-covers them (neutral grey where the minor allele has one copy or there is no segment), with the total copy number
+covers them (the grey of one minor copy where the minor allele has one copy or there is no segment), with the total copy number
 above it and the line in between; on haploid chromosomes (those of the data's <code>haploid</code>) and under segments with
 ploidy 1 there is no band and no line, and the total fills the row. <code>"panel"</code> draws it as a second heatmap to the
-right, with the same rows and genome axis; <code>"none"</code> leaves it out; <code>"auto"</code> is <code>"strip"</code> up to 60 rows
+right, with the same rows and genome axis, on the grey of one minor copy; haploid chromosomes and segments with
+ploidy 1 are left white there. <code>"none"</code> leaves it out; <code>"auto"</code> is <code>"strip"</code> up to 60 rows
 and <code>"panel"</code> above (a strip needs about 3 pixels per row).</p></li>
-<li><p>Calls that are not confirmed (<code>faded</code>: the inherited calls at cell level) are drawn 60 % toward white
-(<code>inherited = "faded"</code>; a call at the baseline of its layer stays grey), like the others (<code>"full"</code>), or not at all (<code>"hide"</code>).</p></li>
+<li><p>Calls that are not confirmed (<code>faded</code>: the inherited calls at cell level) are drawn 30 % toward white
+(<code>inherited = "faded"</code>; a call at the baseline of its layer stays grey), like the others (<code>"full"</code>), or not at all
+(<code>"hide"</code>). When faded calls are drawn, each key gets a second row with the faded tones.</p></li>
 </ul></div>
 
     <div class="section level2">
@@ -109,6 +121,8 @@ and <code>"panel"</code> above (a strip needs about 3 pixels per row).</p></li>
 <span>  raster <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  row_gap <span class="op">=</span> <span class="fl">0</span>,</span>
 <span>  strip_line <span class="op">=</span> <span class="cn">NA</span>,</span>
+<span>  group_line_colour <span class="op">=</span> <span class="st">"black"</span>,</span>
+<span>  group_line_casing <span class="op">=</span> <span class="st">"white"</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -166,6 +180,15 @@ full band on diploid chromosomes (<code>NA</code>, the default, or NULL: no line
 differs from one copy); ignored without the strip</p></dd>
 
 
+<dt id="arg-group-line-colour">group_line_colour<a class="anchor" aria-label="anchor" href="#arg-group-line-colour"></a></dt>
+<dd><p>colour of the lines between groups of rows (cell level, tables with a <code>group</code>)</p></dd>
+
+
+<dt id="arg-group-line-casing">group_line_casing<a class="anchor" aria-label="anchor" href="#arg-group-line-casing"></a></dt>
+<dd><p>colour of a wider line under each group line (default white; <code>NA</code> or NULL: none, the black
+lines of lasco 0.2.2, which vanish on black LOH)</p></dd>
+
+
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
 <dd><p>passed to <code><a href="cn_heatmap_data.html">cn_heatmap_data()</a></code> when <code>x</code> is not a <code>cn_heatmap_data</code> object (e.g. <code>level = "cell"</code>,
 <code>min_frag</code>, <code>haploid</code>)</p></dd>
@@ -181,9 +204,11 @@ differs from one copy); ignored without the strip</p></dd>
 limits <code>c(0.5, n + 0.5)</code> and no expansion, so that a panel with the same convention (e.g. a ggtree tree whose tip
 order matches) aligns with it when patchwork puts it to the left. <code>row_gap</code> leaves white space between neighbouring
 rows: each row is drawn from y - 0.5 + row_gap / 2 to y + 0.5 - row_gap / 2, in the heatmaps and the annotation
-bars alike. The defaults (<code>row_gap = 0</code>, <code>strip_line = NA</code>) draw the figure of lasco 0.2.2; <code>row_gap = 0.15, strip_line = "white"</code> gives rows separated by white space with a full strip band under a white line. Clone and
+bars alike. The defaults (<code>row_gap = 0</code>, <code>strip_line = NA</code>) draw the layout of lasco 0.2.2 (with the colours,
+keys and group lines described here, which differ from 0.2.2); <code>row_gap = 0.15, strip_line = "white"</code> gives rows separated by white space with a full strip band under a white line. Clone and
 table rows are labelled on the y axis (<code>row_labels</code>, default up to 60 rows). Cell rows carry no labels but an
-annotation bar on the left coloured by their group (clone), with thin lines at the group boundaries; a table with a
+annotation bar on the left coloured by their group (clone), with thin lines at the group boundaries (<code>group_line_colour</code>
+over a wider casing of <code>group_line_casing</code>, by default black on white, so that they show on black LOH); a table with a
 <code>group</code> column gets the same bar. Chromosome labels drop the "chr" prefix and skip labels that would overlap.</p>
 <p>A table of segments has columns <code>row</code>, <code>chrom</code>, <code>start</code>, <code>end</code> and the copy numbers: <code>major</code> + <code>minor</code>, <code>cn_a</code> +
 <code>cn_b</code> (either order), or <code>state</code> ("a:b"); optionally <code>ploidy</code> (1 or 2; default 2, or <code>haploid</code> passed in <code>...</code>),

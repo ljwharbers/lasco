@@ -6,7 +6,8 @@ assign_cells() (em_rounds hard-EM rounds: the clone states are re-profiled on th
 the singlets with posterior &amp;gt;= member_post; clones left with fewer than min_size members leave the member set; the
 assignment's clone is every cell's likelihood-best clone, confident = posterior &amp;gt;= min_post and not
 doublet-like) -&amp;gt;
-clean_reference() -&amp;gt; optional depth re-pass relative to the clean pool -&amp;gt; per-cell calls. Each cell
+clean_reference() -&amp;gt; optional depth re-pass relative to the clean pool (rejected when it turns most cells of a
+clone doublet-like: opts$repass_max_doublet, clone_defaults()) -&amp;gt; per-cell calls. Each cell
 inherits its clone's non-neutral segments (source = &quot;inherited&quot;) and is confirmed when its own
 score under the clone state (depth + allele LLR vs neutral; allele term two-sided, or one-sided on the clone-oriented
 votes with opts$confirm_sided = &quot;one&quot;) is above the threshold of the tumour null and above 0 (score &amp;gt; max(thr, 0): a negative null threshold never confirms a row on which neutral is at least as likely):
@@ -19,7 +20,8 @@ assign_cells() (em_rounds hard-EM rounds: the clone states are re-profiled on th
 the singlets with posterior &amp;gt;= member_post; clones left with fewer than min_size members leave the member set; the
 assignment's clone is every cell's likelihood-best clone, confident = posterior &amp;gt;= min_post and not
 doublet-like) -&amp;gt;
-clean_reference() -&amp;gt; optional depth re-pass relative to the clean pool -&amp;gt; per-cell calls. Each cell
+clean_reference() -&amp;gt; optional depth re-pass relative to the clean pool (rejected when it turns most cells of a
+clone doublet-like: opts$repass_max_doublet, clone_defaults()) -&amp;gt; per-cell calls. Each cell
 inherits its clone's non-neutral segments (source = &quot;inherited&quot;) and is confirmed when its own
 score under the clone state (depth + allele LLR vs neutral; allele term two-sided, or one-sided on the clone-oriented
 votes with opts$confirm_sided = &quot;one&quot;) is above the threshold of the tumour null and above 0 (score &amp;gt; max(thr, 0): a negative null threshold never confirms a row on which neutral is at least as likely):
@@ -77,7 +79,8 @@ discovery (<code><a href="discover_within.html">discover_within()</a></code>) -&
 the singlets with posterior &gt;= <code>member_post</code>; clones left with fewer than <code>min_size</code> members leave the member set; the
 assignment's <code>clone</code> is every cell's likelihood-best clone, <code>confident</code> = posterior &gt;= <code>min_post</code> and not
 doublet-like) -&gt;
-<code><a href="clean_reference.html">clean_reference()</a></code> -&gt; optional depth re-pass relative to the clean pool -&gt; per-cell calls. Each cell
+<code><a href="clean_reference.html">clean_reference()</a></code> -&gt; optional depth re-pass relative to the clean pool (rejected when it turns most cells of a
+clone doublet-like: <code>opts$repass_max_doublet</code>, <code><a href="clone_defaults.html">clone_defaults()</a></code>) -&gt; per-cell calls. Each cell
 inherits its clone's non-neutral segments (<code>source = "inherited"</code>) and is <code>confirmed</code> when its own
 score under the clone state (depth + allele LLR vs neutral; allele term two-sided, or one-sided on the clone-oriented
 votes with <code>opts$confirm_sided = "one"</code>) is above the threshold of the tumour null and above 0 (<code>score &gt; max(thr, 0)</code>: a negative null threshold never confirms a row on which neutral is at least as likely):
@@ -140,7 +143,11 @@ final clone ids (<code>doublet</code> TRUE: flagged by an EM round since the clo
 has no segments, profiles or assigned cells); every clone id in it is unique. Every doublet flag of the run, with
 the round, the clone id at that time, the best pair, its members and its id set (<code>ids</code>: <code>global</code>, <code>trunk</code> or
 <code>split</code>), is in <code>null_fit$clones$doublet_log</code>; <code>null_fit$clones$doublet_clones</code> holds the ids of the <code>clones</code>
-rows</p>
+rows. With <code>ploidy = "fit"</code>, <code>null_fit$clones$baseline_scan</code> is the baseline scan of the final clone fit (NULL with
+a fixed <code>ploidy</code>, absent from results of 0.2.2 and earlier): one row per fitted clone (the ids of <code>clones</code>; not N0,
+which is not fitted, nor doublet clones) and candidate baseline, with <code>clone</code>, <code>B</code>, <code>ll</code> (scan log-likelihood),
+<code>c</code> and <code>a</code> (depth contrast and attenuation at the scan's best point), <code>n_cells</code>, <code>n_win</code> and <code>c_fit</code> (the contrast
+of the full fit, NA for candidates that were not fitted; at the clone's <code>baseline</code> it is the <code>c</code> of <code>clones</code>)</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>

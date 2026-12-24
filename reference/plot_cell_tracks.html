@@ -8,13 +8,25 @@ its top edge). One window size per figure (bin, named in the title): with bin = 
 least 100,000 fragments, 5 Mb from 20,000, else 10 Mb (5 Mb when the fragment count is unknown; the nearest
 size the tracks have when they lack it: tracks of cell_tracks() with its default bins have 1 Mb and agg
 windows only, cell_tracks(bins = c(1e6, 5e6, 1e7)) adds the 10 Mb windows for shallow cells). Points are
-larger the fewer windows there are. The fitted copy number
-is a thin dark line; segments off the baseline or with LOH longer than 8 Mb carry their nA:nB state above it.
-Oriented B-allele fraction in windows of the same size, but not below the tracks' agg windows (BAF of single
-cells is too sparse at 1 Mb), with thin dark lines at the expected major and minor fractions (none on haploid
-chromosomes) and a guide at 0.5.
+larger the fewer windows there are. Windows above the axis are drawn as triangles on its top edge
+(mark_clamped = TRUE, the default; FALSE: as points on the top edge, as before). The fitted copy number
+is a thin dark line. Segments off the baseline or with LOH carry their nA:nB state in a lane above the panel,
+off the data (labels: TRUE, the default, for segments of at least 15 Mb; a number sets that minimal length in bp;
+FALSE: no labels); of labels that would overlap, the one of the longer segment is drawn. On a haploid chromosome
+(a male chrX or chrY) the label gives the copies and the chromosome, e.g. &quot;2 (X)&quot;: two copies of the single X,
+not the LOH that &quot;2:0&quot; would suggest.
+The haplotype fraction (y title &quot;haplotype fraction&quot;; earlier versions named it BAF): in each window the fraction
+of the cell's molecule votes for haplotype A, nA / (nA + nB), in windows of the same size, but not below the
+tracks' agg windows (single cells are too sparse at 1 Mb). Which haplotype is A depends on the orientation of
+the tracks (cell_tracks() orient): with &quot;none&quot; haplotype A of the phasing input; with &quot;clone&quot; each phase
+block is turned to the haplotype that the other cells of the cell's clone favour (so A is the clone's major
+haplotype); with &quot;pseudobulk&quot; the one that all other cells favour. Thin dark lines at the expected major fraction
+and, with mirror, at the minor fraction (none on haploid chromosomes, which have no votes), and a guide at 0.5.
+mirror = &quot;auto&quot; (the default) leaves the minor fraction's line out for a cell oriented to its clone (its points
+follow the major fraction) and draws it otherwise, as earlier versions did for every cell.
 A strip of the copies of the minor allele (black none, i.e. LOH; grey one; green two or more; nothing on haploid
-chromosomes), with the chromosome labels under it.
+chromosomes), with the chromosome labels under it. Where a call and the cell's neutral row overlap, the strip shows
+the call.
 
 "><meta property="og:description" content="style = &quot;cn&quot; (the default): three stacked panels on a concatenated genome axis, the same figure as
 plot_clone_tracks() draws for a clone pseudobulk.
@@ -25,13 +37,25 @@ its top edge). One window size per figure (bin, named in the title): with bin = 
 least 100,000 fragments, 5 Mb from 20,000, else 10 Mb (5 Mb when the fragment count is unknown; the nearest
 size the tracks have when they lack it: tracks of cell_tracks() with its default bins have 1 Mb and agg
 windows only, cell_tracks(bins = c(1e6, 5e6, 1e7)) adds the 10 Mb windows for shallow cells). Points are
-larger the fewer windows there are. The fitted copy number
-is a thin dark line; segments off the baseline or with LOH longer than 8 Mb carry their nA:nB state above it.
-Oriented B-allele fraction in windows of the same size, but not below the tracks' agg windows (BAF of single
-cells is too sparse at 1 Mb), with thin dark lines at the expected major and minor fractions (none on haploid
-chromosomes) and a guide at 0.5.
+larger the fewer windows there are. Windows above the axis are drawn as triangles on its top edge
+(mark_clamped = TRUE, the default; FALSE: as points on the top edge, as before). The fitted copy number
+is a thin dark line. Segments off the baseline or with LOH carry their nA:nB state in a lane above the panel,
+off the data (labels: TRUE, the default, for segments of at least 15 Mb; a number sets that minimal length in bp;
+FALSE: no labels); of labels that would overlap, the one of the longer segment is drawn. On a haploid chromosome
+(a male chrX or chrY) the label gives the copies and the chromosome, e.g. &quot;2 (X)&quot;: two copies of the single X,
+not the LOH that &quot;2:0&quot; would suggest.
+The haplotype fraction (y title &quot;haplotype fraction&quot;; earlier versions named it BAF): in each window the fraction
+of the cell's molecule votes for haplotype A, nA / (nA + nB), in windows of the same size, but not below the
+tracks' agg windows (single cells are too sparse at 1 Mb). Which haplotype is A depends on the orientation of
+the tracks (cell_tracks() orient): with &quot;none&quot; haplotype A of the phasing input; with &quot;clone&quot; each phase
+block is turned to the haplotype that the other cells of the cell's clone favour (so A is the clone's major
+haplotype); with &quot;pseudobulk&quot; the one that all other cells favour. Thin dark lines at the expected major fraction
+and, with mirror, at the minor fraction (none on haploid chromosomes, which have no votes), and a guide at 0.5.
+mirror = &quot;auto&quot; (the default) leaves the minor fraction's line out for a cell oriented to its clone (its points
+follow the major fraction) and draws it otherwise, as earlier versions did for every cell.
 A strip of the copies of the minor allele (black none, i.e. LOH; grey one; green two or more; nothing on haploid
-chromosomes), with the chromosome labels under it.
+chromosomes), with the chromosome labels under it. Where a call and the cell's neutral row overlap, the strip shows
+the call.
 
 "></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -86,13 +110,25 @@ its top edge). One window size per figure (<code>bin</code>, named in the title)
 least 100,000 fragments, 5 Mb from 20,000, else 10 Mb (5 Mb when the fragment count is unknown; the nearest
 size the tracks have when they lack it: tracks of <code><a href="cell_tracks.html">cell_tracks()</a></code> with its default <code>bins</code> have 1 Mb and <code>agg</code>
 windows only, <code>cell_tracks(bins = c(1e6, 5e6, 1e7))</code> adds the 10 Mb windows for shallow cells). Points are
-larger the fewer windows there are. The fitted copy number
-is a thin dark line; segments off the baseline or with LOH longer than 8 Mb carry their nA:nB state above it.</p></li>
-<li><p>Oriented B-allele fraction in windows of the same size, but not below the tracks' <code>agg</code> windows (BAF of single
-cells is too sparse at 1 Mb), with thin dark lines at the expected major and minor fractions (none on haploid
-chromosomes) and a guide at 0.5.</p></li>
+larger the fewer windows there are. Windows above the axis are drawn as triangles on its top edge
+(<code>mark_clamped = TRUE</code>, the default; <code>FALSE</code>: as points on the top edge, as before). The fitted copy number
+is a thin dark line. Segments off the baseline or with LOH carry their nA:nB state in a lane above the panel,
+off the data (<code>labels</code>: TRUE, the default, for segments of at least 15 Mb; a number sets that minimal length in bp;
+FALSE: no labels); of labels that would overlap, the one of the longer segment is drawn. On a haploid chromosome
+(a male chrX or chrY) the label gives the copies and the chromosome, e.g. "2 (X)": two copies of the single X,
+not the LOH that "2:0" would suggest.</p></li>
+<li><p>The haplotype fraction (y title "haplotype fraction"; earlier versions named it BAF): in each window the fraction
+of the cell's molecule votes for haplotype A, nA / (nA + nB), in windows of the same size, but not below the
+tracks' <code>agg</code> windows (single cells are too sparse at 1 Mb). Which haplotype is A depends on the orientation of
+the tracks (<code><a href="cell_tracks.html">cell_tracks()</a></code> <code>orient</code>): with <code>"none"</code> haplotype A of the phasing input; with <code>"clone"</code> each phase
+block is turned to the haplotype that the other cells of the cell's clone favour (so A is the clone's major
+haplotype); with <code>"pseudobulk"</code> the one that all other cells favour. Thin dark lines at the expected major fraction
+and, with <code>mirror</code>, at the minor fraction (none on haploid chromosomes, which have no votes), and a guide at 0.5.
+<code>mirror = "auto"</code> (the default) leaves the minor fraction's line out for a cell oriented to its clone (its points
+follow the major fraction) and draws it otherwise, as earlier versions did for every cell.</p></li>
 <li><p>A strip of the copies of the minor allele (black none, i.e. LOH; grey one; green two or more; nothing on haploid
-chromosomes), with the chromosome labels under it.</p></li>
+chromosomes), with the chromosome labels under it. Where a call and the cell's neutral row overlap, the strip shows
+the call.</p></li>
 </ul></div>
 
     <div class="section level2">
@@ -106,7 +142,10 @@ chromosomes), with the chromosome labels under it.</p></li>
 <span>  base_size <span class="op">=</span> <span class="fl">11</span>,</span>
 <span>  style <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cn"</span>, <span class="st">"classic"</span><span class="op">)</span>,</span>
 <span>  bin <span class="op">=</span> <span class="st">"auto"</span>,</span>
-<span>  cn_max <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  cn_max <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  mirror <span class="op">=</span> <span class="st">"auto"</span>,</span>
+<span>  labels <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  mark_clamped <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -151,6 +190,20 @@ style does not use it and says so with a message when it is given</p></dd>
 <dd><p>upper end of the copy-number axis (NULL: the tracks' <code>cn_max</code> attribute, else the highest copy number
 of their segments, between 4 and 8)</p></dd>
 
+
+<dt id="arg-mirror">mirror<a class="anchor" aria-label="anchor" href="#arg-mirror"></a></dt>
+<dd><p>draw the line at the expected minor fraction too: TRUE, FALSE, or "auto" (not for a cell whose tracks
+are oriented to its clone in the cn style; always in the classic style)</p></dd>
+
+
+<dt id="arg-labels">labels<a class="anchor" aria-label="anchor" href="#arg-labels"></a></dt>
+<dd><p>state labels of the cn style: TRUE (segments of at least 15 Mb), FALSE (none) or a minimal segment
+length (bp)</p></dd>
+
+
+<dt id="arg-mark-clamped">mark_clamped<a class="anchor" aria-label="anchor" href="#arg-mark-clamped"></a></dt>
+<dd><p>cn style: draw windows above the copy-number axis as triangles on its top edge</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -164,9 +217,11 @@ confirmed in the cell (inherited from the clone, or a clone segment without a re
 as the heatmap draws inherited calls. The panels carry no legend: <code><a href="plot_cells_pdf.html">plot_cells_pdf()</a></code> adds one per page.</p>
 <p><code>style = "classic"</code> draws the figure of lasco 0.2.2 and earlier: the depth log2 ratio (grey: 1 Mb windows; black:
 <code>agg</code> windows) with the expected log2 of the fitted segments; the oriented B-allele fraction (<code>agg</code> windows, point
-size by the number of molecule votes) with the expected major / minor fractions; a ribbon of the fitted nA:nB states
-(labelled when longer than 20 Mb), with segments confirmed in the cell outlined. Segments are coloured by state
-label; inherited segments are dashed. <code>bin</code> and <code>cn_max</code> do not apply to it, <code>ylim_log2</code> only to it.</p>
+size by the number of molecule votes; y title "BAF" as in 0.2.2) with the expected major / minor fractions; a ribbon
+of the fitted nA:nB states (labelled when longer than 20 Mb), with segments confirmed in the cell outlined. Segments
+are coloured by state label; inherited segments are dashed. <code>bin</code>, <code>cn_max</code>, <code>labels</code> and <code>mark_clamped</code> do not
+apply to it, <code>ylim_log2</code> only to it; <code>mirror = FALSE</code> leaves out the minor fraction's line (<code>"auto"</code> draws it, as
+0.2.2 did).</p>
 <p>Tracks of earlier versions (1 Mb and <code>agg</code> windows only, no <code>contrast</code>) plot in both styles; the cn style recovers
 each clone's contrast from the expected log2 of its segments off the baseline. Needs ggplot2 and
 patchwork (ggrastr, when installed, rasterises the points; when it cannot rasterise here, e.g. without a working

@@ -9,7 +9,10 @@ state set (params$states_normal, normal_state_set()); 4. fold-CV budget threshol
 per-cell calls by call_policy(); 6. pools within cell type
 (make_pools()) and, with an embedding, kNN pools (knn_pools()),
 pooled null thresholds (pooled_thresholds()) and pooled calls; 7.
-events (consolidate_calls()). Rows with eligible = FALSE are dropped first.
+events (consolidate_calls() with min_overlap = params$event_min_overlap: per cell or pool, chromosome and
+state, a called region nested in a larger one, or overlapping it by at least half of its own length by default,
+is part of the larger one's event, which keeps the larger call's extent and scores). Rows with
+eligible = FALSE are dropped first.
 
 "><meta property="og:description" content="
 
@@ -21,7 +24,10 @@ state set (params$states_normal, normal_state_set()); 4. fold-CV budget threshol
 per-cell calls by call_policy(); 6. pools within cell type
 (make_pools()) and, with an embedding, kNN pools (knn_pools()),
 pooled null thresholds (pooled_thresholds()) and pooled calls; 7.
-events (consolidate_calls()). Rows with eligible = FALSE are dropped first.
+events (consolidate_calls() with min_overlap = params$event_min_overlap: per cell or pool, chromosome and
+state, a called region nested in a larger one, or overlapping it by at least half of its own length by default,
+is part of the larger one's event, which keeps the larger call's extent and scores). Rows with
+eligible = FALSE are dropped first.
 
 "></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -77,7 +83,10 @@ state set (<code>params$states_normal</code>, <code><a href="normal_state_set.ht
 per-cell calls by <code><a href="call_policy.html">call_policy()</a></code>; 6. pools within cell type
 (<code><a href="make_pools.html">make_pools()</a></code>) and, with an <code>embedding</code>, kNN pools (<code><a href="knn_pools.html">knn_pools()</a></code>),
 pooled null thresholds (<code><a href="pooled_thresholds.html">pooled_thresholds()</a></code>) and pooled calls; 7.
-events (<code><a href="consolidate_calls.html">consolidate_calls()</a></code>). Rows with <code>eligible = FALSE</code> are dropped first.</p></li>
+events (<code><a href="consolidate_calls.html">consolidate_calls()</a></code> with <code>min_overlap = params$event_min_overlap</code>: per cell or pool, chromosome and
+state, a called region nested in a larger one, or overlapping it by at least half of its own length by default,
+is part of the larger one's event, which keeps the larger call's extent and scores). Rows with
+<code>eligible = FALSE</code> are dropped first.</p></li>
 </ol></div>
 
     <div class="section level2">
@@ -108,7 +117,8 @@ events (<code><a href="consolidate_calls.html">consolidate_calls()</a></code>). 
 <span>  gain_rule <span class="op">=</span> <span class="st">"auto"</span>,</span>
 <span>  gain_window_q <span class="op">=</span> <span class="fl">0.99</span>,</span>
 <span>  gain_window_min <span class="op">=</span> <span class="fl">15</span>,</span>
-<span>  gain_window_min2 <span class="op">=</span> <span class="fl">3</span></span>
+<span>  gain_window_min2 <span class="op">=</span> <span class="fl">3</span>,</span>
+<span>  gain_at_arm <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -121,7 +131,8 @@ events (<code><a href="consolidate_calls.html">consolidate_calls()</a></code>). 
 
 
 <dt id="arg-params">params<a class="anchor" aria-label="anchor" href="#arg-params"></a></dt>
-<dd><p><code><a href="caller_defaults.html">caller_defaults()</a></code>; a partial list is completed with the defaults (keys it lacks take their default)</p></dd>
+<dd><p><code><a href="caller_defaults.html">caller_defaults()</a></code>; a partial list is completed with the defaults (keys it lacks take their default);
+<code>haploid_model = "auto"</code> (the default) uses the one-copy model when the features carry one-copy rows (<code>ploidy</code> 1)</p></dd>
 
 
 <dt id="arg-cell-meta">cell_meta<a class="anchor" aria-label="anchor" href="#arg-cell-meta"></a></dt>
@@ -239,6 +250,12 @@ small 2:1 chromosome gains when the population phase is right and admits more sc
 orientation-free support (the null windowed LLR of such rows exceeds 3 about four times as often as 5); 5 is the
 stricter setting. <code>gain_window_min</code> or more, or <code>Inf</code>, switches the tier off</p></dd>
 
+
+<dt id="arg-gain-at-arm">gain_at_arm<a class="anchor" aria-label="anchor" href="#arg-gain-at-arm"></a></dt>
+<dd><p>report a second-tier chromosome gain that one arm carries at that arm (<code><a href="window_gain_extent.html">window_gain_extent()</a></code>;
+default <code>TRUE</code>). <code>FALSE</code> leaves it a gain of the whole chromosome, as in lasco 0.2.2; the second tier itself and
+the extent of the gains with a passing arm do not depend on it</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -338,7 +355,8 @@ even this weak orientation-free support. Arms and tiles have no second tier. Pas
 rows are called, reportable gains (also rows whose best state was neutral, loss or CN-LOH); called gains in scope
 that pass neither tier are no longer reportable. A chromosome window gain with exactly one passing arm, whose other arm
 shows no gain, is reported at the arm's extent (<code><a href="window_gain_extent.html">window_gain_extent()</a></code>: the chromosome row stays called,
-not reportable; the run note counts them). Scores, thresholds, null cells and pools are not changed; chrX,
+not reportable; the run note counts them), and so is, with <code>gain_at_arm = TRUE</code>, a second-tier gain that one arm
+carries without passing. Scores, thresholds, null cells and pools are not changed; chrX,
 depth-only rows and named events keep the score rule. The calls then carry <code>wg</code>, <code>wg_f</code>, <code>gate_z</code>, <code>gate_thr</code> and
 <code>config</code> (as with <code>loh_label = "z"</code>; a window gain is <code>3:0</code> when its LOH window term is above <code>win_min</code>, else the
 configuration of the best gain fraction), the scores <code>wg</code>, <code>wg_f</code> and <code>window_gain</code> (the rule's verdict, NA out of

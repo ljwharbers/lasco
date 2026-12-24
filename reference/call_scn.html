@@ -132,10 +132,11 @@ named vector of region strings (<code>20q_gain = "chr20:28000000-"</code>; unnam
 features carry no <code>null_fit</code>; they are not the reference pool (the caller finds and cleans the normal clone
 itself). Without flagged null cells, or with "select", the input null is fitted on the cells without a call on
 the null rows that <code><a href="tumour_null_fit.html">tumour_null_fit()</a></code> selects (on all cells when no stable set of such cells exists, e.g. a
-sample without normal cells). The run warns when no cell is flagged, and also when the selected cells are more
-than two thirds of the cells: a stable selection does not show that they are copy-number neutral (a tumour whose
-cells share clonal events on the null rows passes it too); the run notes say which null was used. Flagged
-copy-number-normal cells give the better null</p></dd>
+sample without normal cells). The run warns when no cell is flagged, and says so when the selected
+cells are more than two thirds of the cells: a stable selection does not show that they are copy-number neutral
+(a tumour whose cells share clonal events on the null rows passes it too). When none is flagged and the selected
+cells' allelic rho is also above <code>params$null_max_rho</code> (0.1, more than normal cells have), the run stops;
+<code>params$allow_null_share = TRUE</code> goes on, with the warning. The run notes say which null was used. Flagged copy-number-normal cells give the better null</p></dd>
 
 
 <dt id="arg-multiplets">multiplets<a class="anchor" aria-label="anchor" href="#arg-multiplets"></a></dt>
@@ -183,7 +184,8 @@ or a cells x components matrix with cell row names</p></dd>
 
 <dt id="arg-null-check">null_check<a class="anchor" aria-label="anchor" href="#arg-null-check"></a></dt>
 <dd><p>normal mode: also run the selection-free check of the per-cell null (<code><a href="null_selection_check.html">null_selection_check()</a></code>;
-about doubles the scoring time), stored as <code>null_check</code> and written as <code>null_selection_check.tsv</code></p></dd>
+about doubles the scoring time), stored as <code>null_check</code> and written as <code>null_selection_check.tsv</code> and, by
+state and reportable call, <code>null_selection_check_states.tsv</code></p></dd>
 
 
 <dt id="arg-caller-args">caller_args<a class="anchor" aria-label="anchor" href="#arg-caller-args"></a></dt>
@@ -224,7 +226,9 @@ list of the span, the value asked for (<code>requested</code>: <code>"auto"</cod
 = all) and the regime and orientation before and after the cap, which <code><a href="cell_tracks.html">cell_tracks()</a></code> reads), <code>scores</code>
 (normal, <code>keep_scores</code>), <code>thresholds</code>, <code>calls</code>, <code>events</code>, <code>pools</code>, <code>null_fit</code>, <code>false_calls</code> (normal:
 <code><a href="null_false_calls.html">null_false_calls()</a></code>), normal mode: <code>p</code>, <code>q</code>, <code>null_borrowed</code> on the per-cell calls and <code>null_cell</code>, <code>p</code>, <code>q</code>,
-<code>null_borrowed</code> on the events (<code><a href="event_fdr.html">event_fdr()</a></code>; <code>q</code> is descriptive: not a false discovery rate, not a filter),
+<code>null_borrowed</code> on the events (<code><a href="event_fdr.html">event_fdr()</a></code>; <code>q</code> is descriptive: not a false discovery rate, not a filter) and,
+after them, <code>retained_hap</code>, <code>retained_frac</code>, <code>retained_votes</code> (the retained homolog of the per-cell loss and
+CN-LOH events on chromosome-scale phasing, <code><a href="retained_homolog.html">retained_homolog()</a></code>; NA elsewhere),
 <code>expected_false</code> (expected false calls / events per class x state, <code><a href="event_fdr.html">event_fdr()</a></code>), <code>null_check</code> (<code><a href="null_selection_check.html">null_selection_check()</a></code>, with <code>null_check = TRUE</code>), <code>embedding</code>, clone
 components (tumour), <code>params</code> (the caller parameters plus the
 arguments used: <code>normal</code> = every <code><a href="caller_normal.html">caller_normal()</a></code> argument of the run, <code>tumour</code> = the full tumour options) and

@@ -83,7 +83,8 @@ are swapped and the counts combined.</p>
 <span>  null_chroms <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"chr"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">22</span><span class="op">)</span>,</span>
 <span>  false_calls <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  conf <span class="op">=</span> <span class="fl">0.95</span>,</span>
-<span>  phasing <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  phasing <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  call_args <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -131,7 +132,14 @@ cross-validated rate on all null rows)</p></dd>
 
 <dt id="arg-phasing">phasing<a class="anchor" aria-label="anchor" href="#arg-phasing"></a></dt>
 <dd><p>the features' phasing record (<code>features$phasing</code>; <code><a href="call_scn.html">call_scn()</a></code> passes it) or NULL; used by
-<code>params$states_normal = "auto"</code> only</p></dd>
+<code>params$states_normal = "auto"</code> and by <code>gain_rule = "auto"</code> (the reportable calls)</p></dd>
+
+
+<dt id="arg-call-args">call_args<a class="anchor" aria-label="anchor" href="#arg-call-args"></a></dt>
+<dd><p>named list of the <code><a href="caller_normal.html">caller_normal()</a></code> arguments that decide the label and the reportable flag of a
+call (<code>resolve_gains</code>, <code>gain_min_dl</code>, <code>gain_gate</code>, <code>gain_gate_q</code>, <code>loh_label</code>, <code>loh_label_q</code>, <code>gain_rule</code>,
+<code>gain_window_q</code>, <code>gain_window_min</code>, <code>gain_window_min2</code>, <code>gain_at_arm</code>), for the table by state; default: those
+of <code><a href="caller_normal.html">caller_normal()</a></code>. The exceedances do not depend on them (<code><a href="call_scn.html">call_scn()</a></code> passes those of the run)</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -140,7 +148,10 @@ cross-validated rate on all null rows)</p></dd>
 real-event exceedances per 1,000 measured rows: an upper bound of the null rate),
 lo_per_1000, hi_per_1000, nominal_per_1000, insample_rows, insample_exceed, insample_per_1000 (the
 cross-validated rate on the selection half's null rows of the same passes), cv_per_1000 (with <code>false_calls</code>);
-attribute <code>halves</code> (half, select_chroms, measure_chroms, n_cells, n_null_cells)</p>
+attribute <code>halves</code> (half, select_chroms, measure_chroms, n_cells, n_null_cells); attribute <code>states</code>: data.table
+class, state (loss, gain, cnloh), stratum, n_rows, n_exceed, per_1000, lo_per_1000, hi_per_1000, n_reportable,
+reportable_per_1000, lo_reportable_per_1000, hi_reportable_per_1000 (the last four NA for classes without per-cell
+calls)</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -158,6 +169,14 @@ arms), so they are somewhat too narrow. Costs about one more <code><a href="call
 without pools). With <code>calib_rho = "chrom"</code> the measured half has no null rows and takes the global rho.
 The selection and the scoring of both halves use the run's normal-mode state set (<code>params$states_normal</code>,
 <code><a href="normal_state_set.html">normal_state_set()</a></code> with <code>phasing</code>), as <code><a href="caller_normal.html">caller_normal()</a></code> does.</p>
+<p><strong>By state and by reportable call</strong> (attribute <code>states</code>; <code>null_selection_check_states.tsv</code> of <code><a href="call_scn.html">call_scn()</a></code>): the
+same measured rows, one table row per class x state x stratum. <code>n_exceed</code> splits the exceedances by the label of
+their call row (the best-scoring state where a class has no per-cell calls), so the states add up to the table
+above. <code>n_reportable</code> counts the reportable calls of the state, those a run writes as findings: after
+<code><a href="resolve_nested.html">resolve_nested()</a></code>, the LOH labels, the window gain rule with its extent, and <code><a href="call_policy.html">call_policy()</a></code>, with the settings of
+<code>call_args</code>. A window gain can be reportable without an exceedance, and an exceedance (e.g. of a sub-chromosome
+gain) need not be reportable. Every measured row is a null hypothesis of each state, so all rates are over
+<code>n_rows</code>, and the rate of losses and CN-LOH can be given apart from that of gains; as above, they are upper bounds.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

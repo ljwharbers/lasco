@@ -287,8 +287,10 @@ builds it from the extractor’s `cells_qc.tsv` and your labels, and adds
   null rows
   ([`tumour_null_fit()`](https://ljwharbers.github.io/lasco/reference/tumour_null_fit.md),
   with a warning; all cells when no stable set is found), which is the
-  weaker null. Its normal reference pool is the normal clone the caller
-  finds and cleans itself, not these cells.
+  weaker null, and stops when these are more than two thirds of the
+  cells and have the allelic rho of tumour cells (`null_max_rho`;
+  `allow_null_share` goes on). Its normal reference pool is the normal
+  clone the caller finds and cleans itself, not these cells.
 - `group`: tumour mode, groups whose pseudobulk orients the phase blocks
   (`groups = "group"`), e.g. spatial regions or RNA clusters.
 

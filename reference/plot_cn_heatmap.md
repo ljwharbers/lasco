@@ -6,27 +6,34 @@ One row per clone or per cell on a concatenated genome axis.
   copies, 1 on haploid chromosomes): baseline grey, one copy below light
   blue, two or more below dark blue, above the baseline a light-to-dark
   red ramp with one step per copy up to `max_cn` (more copies are drawn
-  as `max_cn`). The legend names the copies at the diploid baseline.
+  as `max_cn`). The legend names the copies at the diploid baseline;
+  with haploid chromosomes in the data its title says that their copies
+  are one fewer than the key (a male chrX with 2 copies has the fill of
+  3).
 
 - LOH layer (`loh`): the copies of the minor allele relative to the
-  baseline's (1; on haploid chromosomes there is none and the layer
-  stays neutral): 0 copies (loss of heterozygosity) black, 2 or more
-  green. `"strip"` draws it in the lower 30 % of each row, only where
-  the minor allele differs from the baseline; with a line colour
-  `strip_line`, the strip becomes a band across all diploid chromosomes
-  of every row, whether or not a segment covers them (neutral grey where
-  the minor allele has one copy or there is no segment), with the total
-  copy number above it and the line in between; on haploid chromosomes
-  (those of the data's `haploid`) and under segments with ploidy 1 there
-  is no band and no line, and the total fills the row. `"panel"` draws
-  it as a second heatmap to the right, with the same rows and genome
-  axis; `"none"` leaves it out; `"auto"` is `"strip"` up to 60 rows and
-  `"panel"` above (a strip needs about 3 pixels per row).
+  baseline's (1): 0 copies (loss of heterozygosity) black, 1 a darker
+  neutral grey than the total's (so that the two neutrals differ), 2 or
+  more green. Haploid chromosomes have no minor allele. `"strip"` draws
+  it in the lower 30 % of each row, only where the minor allele differs
+  from the baseline; with a line colour `strip_line`, the strip becomes
+  a band across all diploid chromosomes of every row, whether or not a
+  segment covers them (the grey of one minor copy where the minor allele
+  has one copy or there is no segment), with the total copy number above
+  it and the line in between; on haploid chromosomes (those of the
+  data's `haploid`) and under segments with ploidy 1 there is no band
+  and no line, and the total fills the row. `"panel"` draws it as a
+  second heatmap to the right, with the same rows and genome axis, on
+  the grey of one minor copy; haploid chromosomes and segments with
+  ploidy 1 are left white there. `"none"` leaves it out; `"auto"` is
+  `"strip"` up to 60 rows and `"panel"` above (a strip needs about 3
+  pixels per row).
 
 - Calls that are not confirmed (`faded`: the inherited calls at cell
-  level) are drawn 60 % toward white (`inherited = "faded"`; a call at
+  level) are drawn 30 % toward white (`inherited = "faded"`; a call at
   the baseline of its layer stays grey), like the others (`"full"`), or
-  not at all (`"hide"`).
+  not at all (`"hide"`). When faded calls are drawn, each key gets a
+  second row with the faded tones.
 
 ## Usage
 
@@ -43,6 +50,8 @@ plot_cn_heatmap(
   raster = TRUE,
   row_gap = 0,
   strip_line = NA,
+  group_line_colour = "black",
+  group_line_casing = "white",
   ...
 )
 ```
@@ -107,6 +116,16 @@ plot_cn_heatmap(
   the default, or NULL: no line, the strip only where the minor allele
   differs from one copy); ignored without the strip
 
+- group_line_colour:
+
+  colour of the lines between groups of rows (cell level, tables with a
+  `group`)
+
+- group_line_casing:
+
+  colour of a wider line under each group line (default white; `NA` or
+  NULL: none, the black lines of lasco 0.2.2, which vanish on black LOH)
+
 - ...:
 
   passed to
@@ -127,12 +146,15 @@ ggtree tree whose tip order matches) aligns with it when patchwork puts
 it to the left. `row_gap` leaves white space between neighbouring rows:
 each row is drawn from y - 0.5 + row_gap / 2 to y + 0.5 - row_gap / 2,
 in the heatmaps and the annotation bars alike. The defaults
-(`row_gap = 0`, `strip_line = NA`) draw the figure of lasco 0.2.2;
-`row_gap = 0.15, strip_line = "white"` gives rows separated by white
-space with a full strip band under a white line. Clone and table rows
-are labelled on the y axis (`row_labels`, default up to 60 rows). Cell
-rows carry no labels but an annotation bar on the left coloured by their
-group (clone), with thin lines at the group boundaries; a table with a
+(`row_gap = 0`, `strip_line = NA`) draw the layout of lasco 0.2.2 (with
+the colours, keys and group lines described here, which differ from
+0.2.2); `row_gap = 0.15, strip_line = "white"` gives rows separated by
+white space with a full strip band under a white line. Clone and table
+rows are labelled on the y axis (`row_labels`, default up to 60 rows).
+Cell rows carry no labels but an annotation bar on the left coloured by
+their group (clone), with thin lines at the group boundaries
+(`group_line_colour` over a wider casing of `group_line_casing`, by
+default black on white, so that they show on black LOH); a table with a
 `group` column gets the same bar. Chromosome labels drop the "chr"
 prefix and skip labels that would overlap.
 

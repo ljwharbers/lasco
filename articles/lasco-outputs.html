@@ -107,7 +107,8 @@ default: experimental, not calibrated per event)</td>
 </tr>
 <tr class="even">
 <td><code>events.tsv</code></td>
-<td>a cell’s nested called regions merged into events; see <a href="#events">Events</a>
+<td>a cell’s nested (normal mode also overlapping) called regions of one
+state merged into events; see <a href="#events">Events</a>
 </td>
 </tr>
 <tr class="odd">
@@ -142,6 +143,10 @@ mode also clone pieces)</td>
 (<code><a href="../reference/null_selection_check.html">null_selection_check()</a></code>)</td>
 </tr>
 <tr class="odd">
+<td><code>null_selection_check_states.tsv</code></td>
+<td>with it: the same check by state and by reportable call</td>
+</tr>
+<tr class="even">
 <td>
 <code>clones.tsv</code>, <code>assignments.tsv</code>,
 <code>clone_segments.tsv</code>, <code>clone_profiles.tsv.gz</code>,
@@ -150,7 +155,7 @@ mode also clone pieces)</td>
 <td>tumour mode: clones, per-cell assignment, clone copy-number
 segments, clone window profiles, the normal reference cells</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>summary.tsv</code></td>
 <td>headline numbers (<code><a href="../reference/lasco_summary.html">lasco_summary()</a></code>), one per row:
 <code>section</code> (<code>cells</code>, <code>calls</code>,
@@ -161,13 +166,13 @@ or count of <code>value</code>; for <code>calls</code> rows the
 reportable ones among the called rows) and <code>note</code>
 </td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>params.yaml</code></td>
 <td>every parameter of the run; reads back with
 <code>caller_params("params.yaml")</code>
 </td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>session_info.txt</code></td>
 <td>runs of the command-line script
 (<code>write_lasco(session_info = TRUE)</code>): package version and
@@ -175,23 +180,23 @@ revision, R version, platform and the versions of the attached and
 loaded packages (<code><a href="https://rdrr.io/r/utils/sessionInfo.html" class="external-link">sessionInfo()</a></code>); the script also records
 its command line in the run notes</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>NOTES.md</code></td>
 <td>the run notes (inputs, steps, run time, package version)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>result.rds</code></td>
 <td>the object without the large <code>scores</code> /
 <code>features</code> tables</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>
 <code>scores.tsv.gz</code>, <code>features.tsv.gz</code>
 </td>
 <td>optional (<code>write_scores</code>, <code>write_features</code>;
 large)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>cdna_support.tsv</code></td>
 <td>tumour mode with <code>call_scn.R --cdna</code>: cDNA allelic
 support of the clone events (<code><a href="../reference/cdna_support.html">cdna_support()</a></code>); see <a href="#cdna-support-tumour-mode-opt-in">cDNA support</a>
@@ -264,6 +269,25 @@ events</td>
 <td>normal mode always; tumour mode when <code>multiplets</code> are
 given: the cells above its <code>multiplet_prob</code>
 </td>
+</tr>
+<tr class="even">
+<td><code>depth_noise</code></td>
+<td>normal mode: the cell’s arm-level depth noise, its
+<code>sd_null</code> of the arm class (1.4826 x the MAD of its log2
+depth ratios over its autosomal null arms; robust to a few real events).
+High values mark damaged or unevenly sampled nuclei, in which losses get
+small z (and are labelled CN-LOH) and whole-chromosome calls are less
+reliable; a cell with many allelic calls but even depth has a low value
+(<code><a href="../reference/cell_depth_noise.html">?cell_depth_noise</a></code>)</td>
+</tr>
+<tr class="odd">
+<td><code>noisy_depth</code></td>
+<td>normal mode: <code>log(depth_noise)</code> above the median + 3 MADs
+of the log over the cells of the same depth stratum
+(<code>depth_noise_k</code>; a stratum with fewer than
+<code>depth_noise_min_cells</code>, 30, cells is compared with the whole
+run; NA in a run with fewer such cells). A flag only: the cell keeps its
+calls</td>
 </tr>
 <tr class="even">
 <td>
@@ -492,7 +516,10 @@ gain of the combined score confirmed by the rule’s second tier),
 <code>no window gain</code> (a called gain that neither tier confirms:
 not reportable) and <code>extent &lt;arm&gt;</code> (a chromosome window
 gain, or a tile across the arm boundary, reported at an arm’s extent:
-not reportable); see <a href="lasco-calling-details.html#window-gain-rule-normal-mode">Window
+not reportable) and
+<code>second-tier gain of &lt;chromosome&gt; at this arm</code> (the arm
+that reports a second-tier chromosome gain, <code>gain_at_arm</code>);
+see <a href="lasco-calling-details.html#window-gain-rule-normal-mode">Window
 gain rule</a>.</li>
 </ul>
 <p>Values of <code>config</code>: <code>1:0</code> loss,
@@ -509,9 +536,15 @@ pools and depth-only regions (male chrX / chrY). Absent with
 </h2>
 <p><code>events.tsv</code> merges the reportable called regions of a
 cell (pool, clone) and one <code>state</code> on a chromosome into
-events: a region nested in a larger called region joins it, overlapping
-regions that are not nested stay separate events
-(<code><a href="../reference/consolidate_calls.html">consolidate_calls()</a></code>). One row per event:
+events: a region nested in a larger called region joins it; in normal
+mode so does a region that overlaps a larger called region by at least
+half of its own length (<code>event_min_overlap</code>,
+<code><a href="../reference/caller_defaults.html">caller_defaults()</a></code>; 1 gives the nested-only rule of earlier
+versions, which tumour mode keeps), e.g. a 50 Mb tile across the
+centromere that lies mostly in an arm called with the same state. The
+event keeps the extent of its largest region, never the union, and a
+region that overlaps a larger one by less than half stays an event of
+its own (<code><a href="../reference/consolidate_calls.html">consolidate_calls()</a></code>). One row per event:
 <code>cell</code>, <code>chrom</code>, <code>start</code>,
 <code>end</code>, <code>state</code>, <code>top_region</code> (the
 event’s largest called region, ties to the higher score; it gives
@@ -545,8 +578,45 @@ q</a>)</td>
 <td><code>null_cell</code></td>
 <td>the event is in a selected null cell</td>
 </tr>
+<tr class="even">
+<td><code>retained_hap</code></td>
+<td>per-cell loss and CN-LOH events on chromosome-scale phasing: the
+retained homolog, <code>A</code> or <code>B</code> in the haplotype
+labels of the phasing input (A the first allele of the phased genotype,
+<code>GT</code> <code>a|b</code>, of the VCF the extraction read; B the
+second), i.e. the haplotype with more votes in the top region; NA for
+gains, pools, block-phased input (orientation by a pseudobulk, or votes
+of the event in several phase sets: the largest holds less than 90 %)
+and when the fraction is not decisive (two-sided beta-binomial p of a
+balanced fraction, with the run’s rho, not below
+<code>retained_p</code>, 0.01). Phase switches of the input are not
+corrected (see below)</td>
+</tr>
+<tr class="odd">
+<td>
+<code>retained_frac</code>, <code>retained_votes</code>
+</td>
+<td>the fraction of the top region’s votes on the haplotype with more
+votes, and the votes; given for the per-cell loss and CN-LOH events on
+chromosome-scale phasing also when <code>retained_hap</code> is NA for
+want of a decisive fraction</td>
+</tr>
 </tbody>
 </table>
+<p><code>retained_hap</code> is comparable between cells for one region,
+not along a chromosome. A chromosome-scale phase can still have switch
+errors, at the same positions in every cell because all cells share the
+phasing input; beyond such a position A and B stand for the other
+homolog. Two cells that keep the same homolog get the same label when
+their top regions are the same, but can get different labels when their
+regions lie on different sides of a switch, or cover it to a different
+extent (an arm against a tile of it). A switch inside the region also
+pulls <code>retained_frac</code> towards 0.5 for every cell and can
+leave the event without a label (a switch between the arms sets the two
+arms of a whole-chromosome event against each other, so its label can be
+missing where the arm’s fraction is clear). lasco does not detect or
+correct switches: before comparing events of different extent, orient
+the votes at the switches the cells share.</p>
 </div>
 <div class="section level2">
 <h2 id="regions-and-features">Regions and features<a class="anchor" aria-label="anchor" href="#regions-and-features"></a>
@@ -590,9 +660,9 @@ q</a>)</td>
 </tr>
 <tr class="even">
 <td><code>ploidy</code></td>
-<td>only with the opt-in one-copy model
-(<code>params$haploid_model = TRUE</code>, males): 1 on chrX / chrY, 2
-elsewhere (<a href="lasco-calling-details.html#one-copy-model-of-male-sex-chromosomes-normal-mode-opt-in">One-copy
+<td>only with the one-copy model (normal mode, male samples: the default
+<code>params$haploid_model = "auto"</code>, or <code>TRUE</code>): 1 on
+chrX / chrY, 2 elsewhere (<a href="lasco-calling-details.html#one-copy-model-of-male-sex-chromosomes-normal-mode">One-copy
 model</a>)</td>
 </tr>
 </tbody>
@@ -816,7 +886,7 @@ ones only with <code>pool_events</code>). For a male,
 <code>sexgrp</code> (<code>A</code>, <code>X</code>, <code>Y</code>)
 keys the pooled thresholds of the sex chromosomes
 (<code>pool_sex_thr</code>, the default) and, with the one-copy model,
-the per-cell ones, whose source <code>null_source</code> gives (<a href="lasco-calling-details.html#one-copy-model-of-male-sex-chromosomes-normal-mode-opt-in">One-copy
+the per-cell ones, whose source <code>null_source</code> gives (<a href="lasco-calling-details.html#one-copy-model-of-male-sex-chromosomes-normal-mode">One-copy
 model</a>). With the opt-in <code>calib: "votes"</code>,
 <code>hstratum</code> keys the per-cell thresholds also on the vote
 stratum of a row: <code>h1</code>, <code>h2</code>, … (bins of
@@ -848,8 +918,9 @@ pool cells, else the input rho).</p>
 <code>all</code>): <code>n_null</code> null rows, <code>n_called</code>
 and <code>per_1000</code> false calls of the combined score; with the
 window gain rule <code>n_window_gain</code> (null rows passing the rule,
-either tier; of them <code>n_window_gain2</code> of the second tier) and
-<code>window_gain_per_1000</code> (<a href="lasco-calling-details.html#null-rate-of-window-gains">Null rate of
+either tier; of them <code>n_window_gain2</code> of the second tier; a
+second-tier gain reported at an arm counts there, not on its chromosome)
+and <code>window_gain_per_1000</code> (<a href="lasco-calling-details.html#null-rate-of-window-gains">Null rate of
 window gains</a>). <code>false_events.tsv</code>: per state
 (<code>any</code>, <code>loss</code>, <code>gain</code>,
 <code>cnloh</code>), <code>n_cells</code> null cells,
@@ -882,9 +953,9 @@ state x chromosome group. These are lower bounds (<a href="lasco-calling-details
 </tr>
 <tr class="odd">
 <td><code>null_borrowed</code></td>
-<td>the rate comes from the autosomal null rows (chrX rows are never
-null rows), or from the <code>sd_class</code> of a class without null
-rows</td>
+<td>the rate comes from the autosomal null rows (chrX and chrY rows are
+never null rows; too low for a male sample, <a href="lasco-calling-details.html#why-the-expected-false-counts-are-lower-bounds">why</a>),
+or from the <code>sd_class</code> of a class without null rows</td>
 </tr>
 <tr class="even">
 <td><code>n_rows</code></td>
@@ -977,6 +1048,44 @@ passes</td>
 </tr>
 </tbody>
 </table>
+<p><code>null_selection_check_states.tsv</code>, per class x state
+(<code>loss</code>, <code>gain</code>, <code>cnloh</code>) x stratum
+(and <code>all</code>), on the same measured rows:</p>
+<table class="table">
+<colgroup>
+<col width="50%">
+<col width="50%">
+</colgroup>
+<thead><tr class="header">
+<th>column</th>
+<th>meaning</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td><code>n_rows</code></td>
+<td>measured rows of the class and stratum (the same for the three
+states: every row is a null hypothesis of each)</td>
+</tr>
+<tr class="even">
+<td>
+<code>n_exceed</code>, <code>per_1000</code> (<code>lo_</code>,
+<code>hi_</code>)</td>
+<td>the exceedances whose state this is (the label of the call row, else
+the best-scoring state), per 1,000 rows with the 95 % interval; the
+three states add up to <code>n_exceed</code> of
+<code>null_selection_check.tsv</code>
+</td>
+</tr>
+<tr class="odd">
+<td>
+<code>n_reportable</code>, <code>reportable_per_1000</code>
+(<code>lo_</code>, <code>hi_</code>)</td>
+<td>the reportable calls of this state, by the calling rules and
+settings of the run; NA for classes without per-cell calls (5 / 10 Mb
+tiles)</td>
+</tr>
+</tbody>
+</table>
 </div>
 <div class="section level2">
 <h2 id="clone-tables-tumour-mode">Clone tables (tumour mode)<a class="anchor" aria-label="anchor" href="#clone-tables-tumour-mode"></a>
@@ -1042,6 +1151,31 @@ FALSE</td>
 <td><code>depth_ok</code></td>
 <td>with <code>gain_support</code> &gt; 0: the depth of an imbalanced
 gain shows the extra copy</td>
+</tr>
+<tr class="odd">
+<td><code>mirror_share</code></td>
+<td>balanced segments (<code>nA</code> = <code>nB</code> copies): the
+share of the clone’s cells in the smaller of two groups with opposite
+haplotype fractions, 0 when the cells do not support two groups; NA
+where it was not tested</td>
+</tr>
+<tr class="even">
+<td><code>mirror_cn</code></td>
+<td>the median copies that the depth of the cells in these two groups
+fits, <code>baseline * 2^(log2 / c)</code> with the clone’s
+<code>baseline</code> and <code>c</code> of <code>clones.tsv</code>; NA
+without such groups</td>
+</tr>
+<tr class="odd">
+<td><code>mirror</code></td>
+<td>TRUE: the balanced call hides two such groups whose fraction and
+depth can be an unbalanced state, e.g. a 2:1 gain of either haplotype
+pooled into 2:2 (see <a href="lasco-calling-details.html#balanced-calls-that-hide-two-cell-groups-tumour-mode">Balanced
+calls that hide two cell groups</a>); NA: a balanced segment that cannot
+be tested (too few cells or phase blocks, chrX of a female), or every
+segment when the normal clone shows such groups on most of its own
+segments (a run note says so); a flag only, the state is not
+changed</td>
 </tr>
 </tbody>
 </table>
@@ -1538,8 +1672,10 @@ have none there;</li>
 <td>depth t parameters, rho, the null cells and how they were selected,
 the LOH label and gain rules as applied (<code>loh_label</code>,
 <code>gain_rule</code>, <code>resolved_gain_rule</code>)</td>
-<td>depth t parameters, rho, reference pool, clone discovery
-details</td>
+<td>depth t parameters, rho, reference pool, clone discovery details;
+<code>clones$baseline_scan</code>: the baseline scan of the final clone
+fit (per clone and candidate baseline <code>B</code>: <code>ll</code>,
+<code>c</code>, <code>a</code>, <code>c_fit</code>)</td>
 </tr>
 <tr class="odd">
 <td>

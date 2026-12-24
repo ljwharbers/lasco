@@ -188,11 +188,20 @@ cells *selected* for having no chromosome / arm call at a stricter
 threshold
 ([`select_null_cells()`](https://ljwharbers.github.io/lasco/reference/select_null_cells.md)),
 whose own rows are cleaner than those of an unselected normal cell: both
-estimates are lower bounds of the false load. chrX rows borrow the
-autosomal rate (`null_borrowed`), which ignores X-inactivation driven
-allelic imbalance. A class without null rows (named events) takes the
-rate of its sd_class's null rows called as event rows (per sd_class x
-stratum; that call rate also stands for its events).
+estimates are lower bounds of the false load. chrX and chrY rows borrow
+the autosomal rate (`null_borrowed`), which ignores X-inactivation
+driven allelic imbalance. **For a male sample do not read the X and Y
+rows as an estimate of the false calls there**: the borrowed rate is
+that of autosomal rows called with their alleles (chromosome gains: by
+the window gain rule), while a male chrX / chrY row is called on depth
+alone, so the rate is too low. On a normal male cell line (727 cells)
+the table expects 0.21 chrX chromosome gains; the two-copy model called
+40 and the one-copy model (`haploid_model`) calls 3. The one-copy
+thresholds are set at the `null_q` budget on autosomal null rows scored
+on depth alone, which called at 1.1 per 1,000 in that sample, or 0.8
+chrX chromosome gains. A class without null rows (named events) takes
+the rate of its sd_class's null rows called as event rows (per sd_class
+x stratum; that call rate also stands for its events).
 [`null_selection_check()`](https://ljwharbers.github.io/lasco/reference/null_selection_check.md)
 measures how much the selection lowers the rate.
 

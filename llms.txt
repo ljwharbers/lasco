@@ -336,7 +336,7 @@ calls.
 - [`call_table()`](https://ljwharbers.github.io/lasco/reference/call_table.md)
   : Per-cell calls table
 - [`consolidate_calls()`](https://ljwharbers.github.io/lasco/reference/consolidate_calls.md)
-  : Consolidate nested calls into events
+  : Consolidate nested (and overlapping) calls into events
 - [`resolve_nested()`](https://ljwharbers.github.io/lasco/reference/resolve_nested.md)
   : Resolve chromosome-level gains against depth and nested calls
 - [`event_fdr()`](https://ljwharbers.github.io/lasco/reference/event_fdr.md)
@@ -350,6 +350,8 @@ calls.
   : Realised false calls on the null rows of a scored table
 - [`realised_false_calls()`](https://ljwharbers.github.io/lasco/reference/realised_false_calls.md)
   : Realised false-call rates on the null rows
+- [`cell_depth_noise()`](https://ljwharbers.github.io/lasco/reference/cell_depth_noise.md)
+  : Per-cell depth noise and its flag (normal mode)
 - [`clean_reference()`](https://ljwharbers.github.io/lasco/reference/clean_reference.md)
   : Clean the normal reference pool with the allele channel
 

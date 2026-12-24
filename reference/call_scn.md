@@ -109,10 +109,13 @@ call_scn(
   [`tumour_null_fit()`](https://ljwharbers.github.io/lasco/reference/tumour_null_fit.md)
   selects (on all cells when no stable set of such cells exists, e.g. a
   sample without normal cells). The run warns when no cell is flagged,
-  and also when the selected cells are more than two thirds of the
+  and says so when the selected cells are more than two thirds of the
   cells: a stable selection does not show that they are copy-number
   neutral (a tumour whose cells share clonal events on the null rows
-  passes it too); the run notes say which null was used. Flagged
+  passes it too). When none is flagged and the selected cells' allelic
+  rho is also above `params$null_max_rho` (0.1, more than normal cells
+  have), the run stops; `params$allow_null_share = TRUE` goes on, with
+  the warning. The run notes say which null was used. Flagged
   copy-number-normal cells give the better null
 
 - multiplets:
@@ -185,7 +188,8 @@ call_scn(
   normal mode: also run the selection-free check of the per-cell null
   ([`null_selection_check()`](https://ljwharbers.github.io/lasco/reference/null_selection_check.md);
   about doubles the scoring time), stored as `null_check` and written as
-  `null_selection_check.tsv`
+  `null_selection_check.tsv` and, by state and reportable call,
+  `null_selection_check_states.tsv`
 
 - caller_args:
 
@@ -254,8 +258,13 @@ reads), `scores` (normal, `keep_scores`), `thresholds`, `calls`,
 normal mode: `p`, `q`, `null_borrowed` on the per-cell calls and
 `null_cell`, `p`, `q`, `null_borrowed` on the events
 ([`event_fdr()`](https://ljwharbers.github.io/lasco/reference/event_fdr.md);
-`q` is descriptive: not a false discovery rate, not a filter),
-`expected_false` (expected false calls / events per class x state,
+`q` is descriptive: not a false discovery rate, not a filter) and, after
+them, `retained_hap`, `retained_frac`, `retained_votes` (the retained
+homolog of the per-cell loss and CN-LOH events on chromosome-scale
+phasing,
+[`retained_homolog()`](https://ljwharbers.github.io/lasco/reference/retained_homolog.md);
+NA elsewhere), `expected_false` (expected false calls / events per class
+x state,
 [`event_fdr()`](https://ljwharbers.github.io/lasco/reference/event_fdr.md)),
 `null_check`
 ([`null_selection_check()`](https://ljwharbers.github.io/lasco/reference/null_selection_check.md),

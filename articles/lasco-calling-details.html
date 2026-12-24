@@ -135,10 +135,13 @@ label and <code>config</code> are <code>loss</code> 1:0,
 <code>cnloh</code> 2:0 or <code>gain</code> 3:0 (a relabelled LOH row,
 or a window gain with complete LOH). Per cell and chromosome, from the
 largest row down, a family row that lies within a larger called,
-reportable family row (nested as for the events: coordinates contained,
-a row without coordinates only in its chromosome) takes the label and
+reportable family row (nested: coordinates contained, a row without
+coordinates only in its chromosome) takes the label and
 <code>config</code> of the smallest such row, which was decided before
-it.</p>
+it. A row that only overlaps a larger one inherits nothing: part of it
+lies where the larger row says nothing (the events, by contrast, also
+merge overlapping rows of one label,
+<code>event_min_overlap</code>).</p>
 <p>The exception is a decisive sub-event: an arm or 50 Mb row whose own
 label is loss or gain and whose z passes the bound of that label at the
 stricter null quantile 0.99 (an arm loss within a chromosome-wide
@@ -335,6 +338,36 @@ switched off with the chromosome, so the gain is one event. When the
 other arm carries a depth gain but fails only the allele condition
 (e.g. few votes), or has no usable row (an acrocentric or ineligible p
 arm), the chromosome stays reportable.</p>
+<p>Arms have no second tier, so the arm that carries a second-tier
+chromosome gain usually passes neither tier: its windowed gain LLR is
+below <code>gain_window_min</code> while the chromosome’s combined score
+calls the gain. For a second-tier chromosome gain without a passing arm,
+an arm carries the gain when it meets the tier-2 conditions that are
+measured per region (z above its depth bound, windowed gain LLR above
+<code>gain_window_min2</code>), and the other arm does not carry it when
+it shows no gain in the sense above. When exactly one arm carries it,
+the gain is reported at that arm: the chromosome row is not reportable
+(<code>extent &lt;arm&gt;</code>), and the arm row becomes a called,
+reportable gain with its own score and threshold, window columns and
+configuration (<code>resolved</code>
+<code>second-tier gain of &lt;chromosome&gt; at this arm</code>). A gain
+with depth on both arms stays a chromosome event. In
+<code><a href="../reference/event_fdr.html">event_fdr()</a></code> the arm is tested by the p-value of its
+combined score, as the second-tier gains are.
+<code>gain_at_arm: false</code> (default <code>true</code>) switches
+this step off: the gain is then reported as the whole chromosome, as in
+lasco 0.2.2, and the second tier and the extent of gains with a passing
+arm stay the same.</p>
+<p>An arm that was called loss or CN-LOH, also when its z has relabelled
+it gain, gets <code>config</code> <code>3:0</code>; with
+<code>loh_label: "z"</code> the LOH tiles within it then take its label
+and are part of its event. The gain stays one event, but the number of
+events of the chromosome can change with its extent (of either tier): a
+reportable gain row that lay in the chromosome’s event and does not join
+the arm’s is an event of its own. With <code>loh_label: "score"</code>
+no row takes the label of another, so a CN-LOH tile within an arm that
+was called CN-LOH and now reports the gain is an event of its own as
+well.</p>
 <p>The step (<code><a href="../reference/window_gain_extent.html">window_gain_extent()</a></code>) runs after the LOH
 labels and before the label inheritance, which takes labels only from
 reportable rows and changes no <code>reportable</code> flag, so neither
@@ -465,8 +498,17 @@ than those of an unselected normal cell; when the parametric selection
 null is too thin (shared allelic bias, noisier cells), the selection
 truncates the null tail and the realised false rate of the other cells
 is higher. chrX rows (and their events) take the autosomal rate, which
-ignores X-inactivation driven allelic imbalance in females.
-<code>summary.tsv</code> carries the headline:
+ignores X-inactivation driven allelic imbalance in females.</p>
+<p>For a male sample the <code>X</code> and <code>Y</code> rows are too
+low to use as an estimate. They borrow the rate of autosomal rows, which
+are called with their alleles (chromosome gains by the window gain
+rule), while a male chrX or chrY row is called on depth alone. On a
+normal male cell line (727 cells) the table expects 0.21 chrX chromosome
+gains; the two-copy model called 40 and the one-copy model calls 3. The
+one-copy thresholds are set at the <code>null_q</code> budget on
+autosomal null rows scored on depth alone. Those rows were called at 1.1
+per 1,000 in that sample, which gives 0.8 chrX chromosome gains.</p>
+<p><code>summary.tsv</code> carries the headline:
 <code>events | cell_events_in_null_cells</code> (events found in the
 null cells themselves; their chrX is not screened),
 <code>events | expected_false_cell_events</code> (and per chromosome
@@ -564,6 +606,19 @@ with a called event (<code>cells.tsv</code> <code>n_events</code>,
 measures the selection; in a sample with them it is an upper bound. The
 halves carry different chromosomes, so a class whose regions differ in
 their null spread shows up here as well.</p>
+<p><code>null_selection_check_states.tsv</code> splits the same measured
+rows by state: the exceedances of <code>null_selection_check.tsv</code>
+(<code>n_exceed</code>) and the calls that a run would report
+(<code>n_reportable</code>: after the nesting rule, the LOH labels, the
+window gain rule with its extent, and the calling policy, with the
+settings of the run), each over all measured rows of the class. It gives
+a false-call rate for losses and CN-LOH apart from gains, with the same
+reading: real events on the measured half count, so each rate is an
+upper bound. The two counts differ in both directions: a sub-chromosome
+gain above its threshold is reportable only through the window gain
+rule, and a window gain is reportable with a combined score below its
+threshold. They are counts of rows, so a chromosome and its arms called
+for one event count in their classes each.</p>
 </div>
 <div class="section level2">
 <h2 id="results-of-earlier-versions-normal-mode">Results of earlier versions (normal mode)<a class="anchor" aria-label="anchor" href="#results-of-earlier-versions-normal-mode"></a>
@@ -590,26 +645,42 @@ the earlier calls (the columns are then not used; the scores keep them
 as extra columns).</p>
 </div>
 <div class="section level2">
-<h2 id="one-copy-model-of-male-sex-chromosomes-normal-mode-opt-in">One-copy model of male sex chromosomes (normal mode, opt-in)<a class="anchor" aria-label="anchor" href="#one-copy-model-of-male-sex-chromosomes-normal-mode-opt-in"></a>
+<h2 id="one-copy-model-of-male-sex-chromosomes-normal-mode">One-copy model of male sex chromosomes (normal mode)<a class="anchor" aria-label="anchor" href="#one-copy-model-of-male-sex-chromosomes-normal-mode"></a>
 </h2>
-<p>With the opt-in one-copy model of normal mode
-(<code>params$haploid_model = TRUE</code>, males) the usable chrY bins
-are scored too (chromosome and tile regions; the bundled hg38 centromere
-table has no chrY row, so no chrY arms), and both tables
-(<code>regions.tsv</code> and the features) get a column
-<code>ploidy</code>: 1 on chrX / chrY (one copy is the neutral state
-there), 2 elsewhere. Rows with <code>ploidy</code> 1 are scored with a
-complete loss and a 1 -&gt; 2 gain (<code>params$haploid_shifts</code>)
-and a one-sided depth term, so loss of Y and male X gains / losses are
-called per cell. Their per-cell thresholds have their own rows in
-<code>thresholds.tsv</code>: column <code>sexgrp</code> is
-<code>X</code> / <code>Y</code> for them and <code>A</code> for the
-autosomal rows (pooled thresholds use the same column for their sex
-groups), and <code>null_source</code> says where they come from:
-<code>autosomal_depth_only</code> (the autosomal null rows scored
-depth-only as one-copy rows; <code>params$haploid_thr</code>, the
-default) or <code>autosomal</code> (the autosomal <code>s_comb</code>
-thresholds).</p>
+<p>The one-copy model is the default of normal mode for a male sample
+(<code>params$haploid_model = "auto"</code>; <code>TRUE</code> /
+<code>FALSE</code> force it on or off, and
+<code>haploid_model: false</code> gives the two-copy model of lasco
+0.2.2 and earlier; female samples and tumour mode never use it). The run
+records the value it used (<code>TRUE</code> / <code>FALSE</code>) in
+<code>params.yaml</code> and the run notes. Without it, the single male
+chrX is scored with the two-copy states (loss -0.98, gain +0.57). A call
+needs a score above both its null threshold and 0. The thresholds come
+from autosomal rows, where balanced alleles count against every
+non-neutral state, and lie below 0 (about -1.9 for chromosomes on a
+normal male line). chrX has no allele term, so any positive depth
+log-likelihood ratio is a call there. It turns positive at about half
+the shift: at a log2 ratio of +0.28 for a gain and -0.49 for a loss on
+that line, so depth noise is called mostly as gains. That line (727
+cells) got 52 chrX events with the two-copy model, 40 of them
+whole-chromosome gains and 24 of those in null cells, and 6 (3 losses)
+with the one-copy model.</p>
+<p>With the one-copy model the usable chrY bins are scored too
+(chromosome and tile regions; the bundled hg38 centromere table has no
+chrY row, so no chrY arms), and both tables (<code>regions.tsv</code>
+and the features) get a column <code>ploidy</code>: 1 on chrX / chrY
+(one copy is the neutral state there), 2 elsewhere. Rows with
+<code>ploidy</code> 1 are scored with a complete loss and a 1 -&gt; 2
+gain (<code>params$haploid_shifts</code>) and a one-sided depth term, so
+loss of Y and male X gains / losses are called per cell. Their per-cell
+thresholds have their own rows in <code>thresholds.tsv</code>: column
+<code>sexgrp</code> is <code>X</code> / <code>Y</code> for them and
+<code>A</code> for the autosomal rows (pooled thresholds use the same
+column for their sex groups), and <code>null_source</code> says where
+they come from: <code>autosomal_depth_only</code> (the autosomal null
+rows scored depth-only as one-copy rows;
+<code>params$haploid_thr</code>, the default) or <code>autosomal</code>
+(the autosomal <code>s_comb</code> thresholds).</p>
 <p>Rows with <code>ploidy</code> 1 are depth-only
 (<code>allelic_ok</code> FALSE): the LOH labels, the nested label
 inheritance and the window gain rule (<a href="#window-gain-rule-normal-mode">Window gain rule</a>) leave their
@@ -617,12 +688,13 @@ loss / gain calls as scored (<code>config</code> NA), and they are not
 tested by <code><a href="../reference/event_fdr.html">event_fdr()</a></code> (<code>p</code>, <code>q</code> and
 <code>null_borrowed</code> NA; because <code>q</code> is computed over
 all tested rows, the <code>q</code> of the other rows differs from a run
-without the option, while everything else on the autosomes is
-identical). chrY is not pooled, and the chrX pools keep the two-copy
-scores. With the opt-in <code>gain_gate: "z"</code> the depth gate of a
-one-copy row uses its one-copy gain shift on its scaled z. Without the
-option there is no <code>ploidy</code> column, no chrY region and no
-<code>sexgrp</code> on the per-cell thresholds.</p>
+without the model, while everything else on the autosomes is identical).
+chrY is not pooled, and the chrX pools keep the two-copy scores. With
+the opt-in <code>gain_gate: "z"</code> the depth gate of a one-copy row
+uses its one-copy gain shift on its scaled z. Without the model (female
+samples, tumour mode, <code>haploid_model: false</code>) there is no
+<code>ploidy</code> column, no chrY region and no <code>sexgrp</code> on
+the per-cell thresholds.</p>
 </div>
 <div class="section level2">
 <h2 id="allelic-tile-mask-normal-mode-opt-in">Allelic tile mask (normal mode, opt-in)<a class="anchor" aria-label="anchor" href="#allelic-tile-mask-normal-mode-opt-in"></a>
@@ -748,12 +820,100 @@ the null rows, the run warns that flagged cells give a better null, and
 its run notes say which null was used. Those cells are the normal cells
 only when the sample has some and the null rows separate them from the
 tumour: in a tumour whose cells share clonal events on the null rows,
-the selection can settle on tumour cells, and the run also warns when it
-keeps more than two thirds of the cells. When no stable set exists the
-null is fitted on all cells, tumour cells included, so it absorbs the
-tumour’s events (a note says so). When you know the normal cells
-(e.g. from a matched RNA annotation), flag them as
+the selection can settle on tumour cells. A selection of more than two
+thirds of the cells has therefore two possible causes: the sample is
+mostly normal, and its null is right, or the selection has kept the
+tumour, and the null takes the tumour’s events for noise. The allelic
+rho of the selected cells separates them in most cases: normal cells had
+at most 0.09 in seven samples, a cell line called without normal cells
+0.35 to 0.39. Above <code>null_max_rho</code> (0.1) the run stops: flag
+normal cells, call the sample jointly with a normal one, or go on anyway
+with <code>allow_null_share: true</code> in the caller parameters
+(<code>--allow-null-share</code>). Below it the run goes on with a
+warning and a caution in the run notes. Read the caution when the phase
+sets are long and not cut (<code>phase_span: "off"</code>): switch
+errors then hide a tumour’s imbalances, and its rho is low as well. When
+no stable set exists the null is fitted on all cells, tumour cells
+included, so it absorbs the tumour’s events (a note says so). When you
+know the normal cells (e.g. from a matched RNA annotation), flag them as
 <code>flat</code>.</p>
+</div>
+<div class="section level2">
+<h2 id="the-depth-re-pass-and-its-guard-tumour-mode">The depth re-pass and its guard (tumour mode)<a class="anchor" aria-label="anchor" href="#the-depth-re-pass-and-its-guard-tumour-mode"></a>
+</h2>
+<p>After the assignment rounds the normal cells are cleaned into a
+reference pool, and one more round fits the clone states and assigns the
+cells with the depth relative to that pool (<code>repass</code>). When
+the new clone states do not fit the clone’s own cells, a mixture of the
+clone with the normal clone can fit every cell better, and the whole
+clone becomes doublet-like. This happened on chromosome-scale phase sets
+that were not cut (<code>phase_span: "off"</code>): phase switches
+inside LOH regions lowered the cells’ major-haplotype fraction there to
+about 0.8, the re-pass called the regions LOH (expected fraction 0.975),
+and a mixture of two thirds of the clone with one third of normal, which
+expects 0.82, then fitted every tumour cell better than the clone
+itself. When more than <code>repass_max_doublet</code> (0.5) of a
+clone’s confident cells are explained as mixtures of the clone itself
+with another one, or a clone that stays fitted keeps no confident cell,
+the run warns and keeps the round before the re-pass. Its assignment is
+usable but its states were fitted on a weaker depth reference, so check
+them; the cause usually lies in the phasing input. A clone of real
+doublets, whose cells the re-pass explains by two other clones, is not
+such a failure and may be dissolved.</p>
+</div>
+<div class="section level2">
+<h2 id="balanced-calls-that-hide-two-cell-groups-tumour-mode">Balanced calls that hide two cell groups (tumour mode)<a class="anchor" aria-label="anchor" href="#balanced-calls-that-hide-two-cell-groups-tumour-mode"></a>
+</h2>
+<p>If some cells of a clone gained one haplotype of a region and others
+the other one, their pseudobulk looks balanced and the segment is called
+<code>2:2</code> (or <code>1:1</code>). Such a clone often holds truly
+balanced cells as well, so the pooled depth does not give it away. The
+column <code>mirror</code> of <code>clone_segments.tsv</code> marks
+these segments from the cells’ haplotype fraction and depth together:
+the fractions form two groups on opposite sides of 1/2, next to an
+optional balanced group, and the two groups have the same depth
+(<code>mirror_cn</code>, in copies; within
+<code>mirror_group_tol</code>, 0.25 on the log2 scale), which must not
+contradict an imbalance of that size. Groups near 1/3 and 2/3 fit
+<code>2:1</code> at three copies; at two copies they fit nothing and are
+not flagged. This condition is weak: the copy number may be off by
+<code>mirror_depth_tol</code> (0.5 on the log2 scale), because a clone’s
+baseline can be off, and from about 3.6 copies on some state fits every
+fraction. The flag says that two opposite groups of the same depth
+exist, not which state they have.</p>
+<p>The phase blocks are oriented by one half of the clone’s cells and
+the fractions taken from the other half, so a cell does not make its own
+imbalance. <code>mirror_share</code> is the share of the smaller group
+and must reach <code>mirror_min_share</code> (0.1); a few percent of
+such cells are found on many segments of large clones and are not
+flagged. The flag is NA, not FALSE, where a balanced segment cannot be
+tested:</p>
+<ul>
+<li>fewer than <code>mirror_min_cells</code> (20) cells with
+<code>mirror_min_votes</code> (20) votes on the segment;</li>
+<li>fewer than <code>mirror_min_blocks</code> (10) effective phase
+blocks per cell (median). The blocks are not oriented against each
+other, so an imbalanced cell with votes in <code>B</code> blocks is only
+<code>sqrt(B)</code> standard errors away from a balanced one, however
+many votes it has. Short segments and phase blocks of several megabases
+therefore cannot be tested;</li>
+<li>chrX of a female.</li>
+</ul>
+<p>The normal clone <code>N0</code> is the control. It is
+<code>1:1</code> everywhere, so two opposite groups there can only be
+noise: cells whose haplotype fractions vary more than their votes
+explain, as in tissue samples with uneven depth (probably damaged
+nuclei). When <code>N0</code> shows such groups, by the same test
+without the depth condition, on more than half of its testable autosomal
+segments, <code>mirror</code> is NA for all clones and a run note gives
+the counts. NA then means “not assessed”, not “no hidden groups”;
+<code>mirror_share</code> and <code>mirror_cn</code> keep their values,
+noise included. Without a normal clone, or with fewer than 5 testable
+<code>N0</code> segments (few normal cells, long phase blocks), this
+control is not available and the flag is given unchecked, so read a TRUE
+in such a run with care, above all when many segments are flagged.</p>
+<p>The state is not changed: read a flagged segment as “an imbalance
+whose haplotype differs between cells”.</p>
 </div>
 <div class="section level2">
 <h2 id="clone-baseline-and-ploidy-tumour-mode">Clone baseline and ploidy (tumour mode)<a class="anchor" aria-label="anchor" href="#clone-baseline-and-ploidy-tumour-mode"></a>
@@ -770,6 +930,45 @@ non-neutral segments, and per-cell calls, over most of its genome. With
 <code>ploidy = 2</code> every clone has the diploid baseline (the
 behaviour up to 0.1.x: a near-triploid clone is then fitted on a
 compressed scale, 2:2 as 1:1).</p>
+<p>The baseline is chosen in two steps. A coarse scan fits every
+candidate baseline; it cannot separate candidates a quarter step apart,
+because a nearby baseline with another depth contrast <code>c</code>
+fits the same depths, and its <code>c</code> sits at the lower bound of
+its grid for almost every candidate. For a clone with allelic
+information, the candidates within <code>ploidy_tol</code> per window of
+the best scan likelihood and within half a copy of the best candidate
+are therefore fitted in full, contrast refined, and the clone takes the
+first of them in the order whole numbers, halves, quarter steps whose
+fitted <code>c</code> is above the lower bound and not below that of the
+scan’s best candidate (<code>baseline_rule = "refined"</code>, the
+default after 0.2.2). When none is, they are all at the lower bound and
+the first in that order is taken. The rule only settles neighbouring
+steps: 3 never replaces a best candidate of 2 or 2.25, however close its
+likelihood. Half the chosen baseline is taken instead when it is within
+<code>ploidy_tol</code> of the best scan likelihood (a whole-genome
+doubling of the same profile fits as well), unless its <code>c</code> is
+at the lower bound and that of the chosen baseline is not. A clone
+without allelic information takes 2 or the sample baseline (the
+cell-weighted median of the informative clones), whichever has the
+better scan likelihood. The profile is centred on its median window, so
+its baseline is a whole copy number, or a half when the median falls
+between two copy numbers that each cover about half the genome; a
+quarter step is kept only when no whole or half baseline fits without
+compressing the depth scale. <code>baseline_rule = "scan"</code> takes
+the best scan candidate, as up to 0.2.2: a clone could then sit a
+quarter step next to its true baseline (2.25 for 2, 2.75 for 3) with its
+<code>c</code> at the lower bound and states off by one copy.</p>
+<p>The scan that the run used is in the result,
+<code>read_lasco(out)$null_fit$clones$baseline_scan</code>: per fitted
+clone (the ids of <code>clones.tsv</code>; <code>N0</code> and doublet
+clones have none) and candidate baseline <code>B</code> the scan
+log-likelihood <code>ll</code>, the depth contrast <code>c</code> and
+attenuation <code>a</code> at the scan’s best point, and
+<code>c_fit</code>, the contrast of the full fit (<code>NA</code> for a
+candidate that was not fitted). The candidates are those of the final
+fit, usually 2 and the sample baseline with its neighbours a quarter
+step away. It is <code>NULL</code> with a fixed <code>ploidy</code> and
+in results of 0.2.2 and earlier.</p>
 <p>With <code>gain_support</code> &gt; 0 a column <code>depth_ok</code>
 is added: an imbalanced gain whose depth, measured against the region’s
 offset in the other clones, does not show the extra copy keeps its

@@ -118,8 +118,10 @@ relabelled by <code><a href="resolve_loh_label.html">resolve_loh_label()</a></co
 (no <code>config</code>), gains of other configurations (2:1, 3:1, 4:1) and named events are not in it.</p>
 <p><strong>Rule</strong>: per cell x chromosome the family rows are taken from the largest down (size, then class: chromosome, arm,
 50 Mb, 20 Mb, then region name; independent of the row order). A row nested in a larger family row that is called
-and reportable (nesting as in <code><a href="consolidate_calls.html">consolidate_calls()</a></code>: coordinates contained, and a row without coordinates only in
-the chromosome; the smallest such row is its parent, which has been decided before it) takes the parent's label and
+and reportable (nesting as in <code><a href="consolidate_calls.html">consolidate_calls()</a></code> with <code>min_overlap = 1</code>: coordinates contained, and a row without
+coordinates only in the chromosome; the smallest such row is its parent, which has been decided before it; a row
+that only overlaps a larger row inherits nothing, since part of it lies where the larger row says nothing, even
+where the events merge overlapping rows of one label) takes the parent's label and
 its configuration, unless the row is of class <code>arm</code> or <code>50Mb</code> and its own label is <code>loss</code> or <code>gain</code> (not the
 parent's) and its z passes the bound of that label at the null quantile <code>q</code> (0.99; <code>gain</code>: z above <code>up</code>, <code>loss</code>: z
 below <code>dn</code> of <code>depth_null_bounds()</code>): a decisive sub-event, e.g. an arm loss within a chromosome-wide CN-LOH, keeps

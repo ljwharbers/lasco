@@ -23,8 +23,10 @@ members of the previous round, the singlets with posterior \>=
 member set; the assignment's `clone` is every cell's likelihood-best
 clone, `confident` = posterior \>= `min_post` and not doublet-like) -\>
 [`clean_reference()`](https://ljwharbers.github.io/lasco/reference/clean_reference.md)
--\> optional depth re-pass relative to the clean pool -\> per-cell
-calls. Each cell inherits its clone's non-neutral segments
+-\> optional depth re-pass relative to the clean pool (rejected when it
+turns most cells of a clone doublet-like: `opts$repass_max_doublet`,
+[`clone_defaults()`](https://ljwharbers.github.io/lasco/reference/clone_defaults.md))
+-\> per-cell calls. Each cell inherits its clone's non-neutral segments
 (`source = "inherited"`) and is `confirmed` when its own score under the
 clone state (depth + allele LLR vs neutral; allele term two-sided, or
 one-sided on the clone-oriented votes with `opts$confirm_sided = "one"`)
@@ -101,7 +103,15 @@ or assigned cells); every clone id in it is unique. Every doublet flag
 of the run, with the round, the clone id at that time, the best pair,
 its members and its id set (`ids`: `global`, `trunk` or `split`), is in
 `null_fit$clones$doublet_log`; `null_fit$clones$doublet_clones` holds
-the ids of the `clones` rows
+the ids of the `clones` rows. With `ploidy = "fit"`,
+`null_fit$clones$baseline_scan` is the baseline scan of the final clone
+fit (NULL with a fixed `ploidy`, absent from results of 0.2.2 and
+earlier): one row per fitted clone (the ids of `clones`; not N0, which
+is not fitted, nor doublet clones) and candidate baseline, with `clone`,
+`B`, `ll` (scan log-likelihood), `c` and `a` (depth contrast and
+attenuation at the scan's best point), `n_cells`, `n_win` and `c_fit`
+(the contrast of the full fit, NA for candidates that were not fitted;
+at the clone's `baseline` it is the `c` of `clones`)
 
 ## Details
 

@@ -1,7 +1,9 @@
 # Write a caller result to a directory
 
 Flat tables: `cells.tsv` (cell, qc, stratum, fold, null_cell, n_calls,
-n_events, clone / posterior / doublet_like / ref_pool when present),
+n_events, clone / posterior / doublet_like / ref_pool when present;
+normal mode also depth_noise and noisy_depth,
+[`cell_depth_noise()`](https://ljwharbers.github.io/lasco/reference/cell_depth_noise.md)),
 `calls.tsv` (cell- and clone-level calls: called rows in normal mode,
 all inherited / confirmed rows in tumour mode), `pooled_calls.tsv`
 (called pool rows), `events.tsv`, `thresholds.tsv`, `null_fit.tsv`
@@ -14,8 +16,8 @@ depth t, and `allelic_rho_confirm`, refitted on the reference pool with
 rho), `false_calls.tsv` + `false_events.tsv` + `expected_false.tsv`
 (normal mode;
 [`event_fdr()`](https://ljwharbers.github.io/lasco/reference/event_fdr.md)),
-`null_selection_check.tsv` (normal mode with
-`call_scn(null_check = TRUE)`), tumour mode: `clones.tsv`,
+`null_selection_check.tsv` and `null_selection_check_states.tsv` (normal
+mode with `call_scn(null_check = TRUE)`), tumour mode: `clones.tsv`,
 `assignments.tsv`, `clone_segments.tsv`, `clone_profiles.tsv.gz`,
 `reference_pool.txt`; `regions.tsv`; `result.rds` (the object without
 scores and features), `params.yaml` (normal mode with

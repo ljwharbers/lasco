@@ -82,13 +82,16 @@ named events are not in it.
 largest down (size, then class: chromosome, arm, 50 Mb, 20 Mb, then
 region name; independent of the row order). A row nested in a larger
 family row that is called and reportable (nesting as in
-[`consolidate_calls()`](https://ljwharbers.github.io/lasco/reference/consolidate_calls.md):
-coordinates contained, and a row without coordinates only in the
-chromosome; the smallest such row is its parent, which has been decided
-before it) takes the parent's label and its configuration, unless the
-row is of class `arm` or `50Mb` and its own label is `loss` or `gain`
-(not the parent's) and its z passes the bound of that label at the null
-quantile `q` (0.99; `gain`: z above `up`, `loss`: z below `dn` of
+[`consolidate_calls()`](https://ljwharbers.github.io/lasco/reference/consolidate_calls.md)
+with `min_overlap = 1`: coordinates contained, and a row without
+coordinates only in the chromosome; the smallest such row is its parent,
+which has been decided before it; a row that only overlaps a larger row
+inherits nothing, since part of it lies where the larger row says
+nothing, even where the events merge overlapping rows of one label)
+takes the parent's label and its configuration, unless the row is of
+class `arm` or `50Mb` and its own label is `loss` or `gain` (not the
+parent's) and its z passes the bound of that label at the null quantile
+`q` (0.99; `gain`: z above `up`, `loss`: z below `dn` of
 `depth_null_bounds()`): a decisive sub-event, e.g. an arm loss within a
 chromosome-wide CN-LOH, keeps its label (and is the parent of the tiles
 within it). A 20 Mb row always inherits. A parent must be reportable, so

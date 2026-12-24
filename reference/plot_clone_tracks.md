@@ -8,9 +8,15 @@ contrast `c`; the windows of the profiles, 1 Mb by default), the
 split-half oriented B-allele fraction of the windows with at least
 `min_hap` molecule votes, a single line at the expected major fraction
 of each segment (the pseudobulk BAF is oriented to the major allele, so
-it is not mirrored), the called copy number as a thin dark line and the
-minor-allele strip. The title names the clone, the cells of its
-pseudobulk, its baseline, contrast and window size.
+it is not mirrored), the called copy number as a thin dark line with its
+state label in the lane above the panel (on a haploid chromosome its
+copies, e.g. "2 (X)") and the minor-allele strip. The title names the
+clone, the cells of its pseudobulk, its baseline, contrast and window
+size. The haplotype fraction of a clone is the fraction of the votes of
+each window for the haplotype that the other half of the clone's cells
+favour (split-half orientation,
+[`clone_profiles()`](https://ljwharbers.github.io/lasco/reference/clone_profiles.md)),
+i.e. the major haplotype.
 
 ## Usage
 
@@ -21,7 +27,9 @@ plot_clone_tracks(
   min_hap = 50,
   cn_max = NULL,
   raster = TRUE,
-  base_size = 11
+  base_size = 11,
+  labels = TRUE,
+  mark_clamped = TRUE
 )
 ```
 
@@ -52,6 +60,17 @@ plot_clone_tracks(
 - base_size:
 
   base font size
+
+- labels:
+
+  state labels as in
+  [`plot_cell_tracks()`](https://ljwharbers.github.io/lasco/reference/plot_cell_tracks.md)
+  (TRUE, FALSE or a minimal segment length in bp)
+
+- mark_clamped:
+
+  windows above the axis as triangles on its top edge, as in
+  [`plot_cell_tracks()`](https://ljwharbers.github.io/lasco/reference/plot_cell_tracks.md)
 
 ## Value
 

@@ -177,7 +177,7 @@ real data they come from your own annotation through
 <span><span class="co">#&gt;   regions: 97</span></span>
 <span><span class="co">#&gt;   calls: 13446 rows, 735 called, 653 reportable</span></span>
 <span><span class="co">#&gt;   clones: 0</span></span>
-<span><span class="co">#&gt;   notes: 24</span></span></code></pre></div>
+<span><span class="co">#&gt;   notes: 27</span></span></code></pre></div>
 <p>Calls are per cell and region; <code>events</code> merges a cell’s
 overlapping calls into events.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
@@ -323,12 +323,20 @@ with one legend per page. The figure shows the depth on the copy-number
 scale (each window’s log2 ratio converted to copies with the clone’s
 baseline and contrast) in one window size chosen by the cell’s fragment
 count (1 Mb from 100,000 fragments, 5 Mb from 20,000, else 10 Mb, among
-the sizes the tracks have; <code>bin</code> overrides it), the B-allele
-fraction, the fitted copy number and a strip of the copies of the minor
-allele; points are coloured by the call as in the copy-number heatmap,
-lighter where the cell inherits the call from its clone without
-confirming it. <code>style = "classic"</code> draws the log2 figure of
-lasco 0.2.2. They need the features with their allele votes
+the sizes the tracks have; <code>bin</code> overrides it), the haplotype
+fraction (the fraction of the cell’s molecule votes for haplotype A in
+each window; with <code>orient = "clone"</code> A is the haplotype the
+cell’s clone favours, with <code>"none"</code> haplotype A of the
+phasing input), the fitted copy number with its nA:nB state in a lane
+above the depth panel (<code>labels</code>; on a male chrX the copies,
+e.g. “2 (X)”) and a strip of the copies of the minor allele. Windows
+above the copy-number axis are marked as triangles on its top edge
+(<code>mark_clamped</code>); the line at the minor fraction is left out
+for cells oriented to their clone (<code>mirror</code>). Points are
+coloured by the call as in the copy-number heatmap, lighter where the
+cell inherits the call from its clone without confirming it.
+<code>style = "classic"</code> draws the log2 figure of lasco 0.2.2.
+They need the features with their allele votes
 (<code><a href="../reference/cell_features.html">cell_features()</a></code>; the result does not keep them) and the
 suggested packages ggplot2 and patchwork (ggrastr, when installed,
 rasterises the points). For a tumour-mode run,
@@ -345,13 +353,14 @@ the same figure for each clone pseudobulk from the result alone.</p>
 <code>plot_cells.R --run &lt;output dir&gt;</code> does the same for a
 written run (one PDF per clone or depth stratum, see
 <code>--help</code>; <code>--style classic</code> for the figure of
-0.2.2, <code>--bin</code> for a fixed window size). For a tumour-mode
-run it also writes the copy-number heatmaps of the clones and of all
-cells, <code>cn_heatmap_clones.pdf</code> and
-<code>cn_heatmap_cells.pdf</code> (<code>--heatmap off</code> leaves
-them out), and the tracks of every clone pseudobulk,
-<code>clone_profiles.pdf</code> (<code>--clone-profiles off</code>
-leaves it out).</p>
+0.2.2, <code>--bin</code> for a fixed window size,
+<code>--labels off</code> and <code>--mirror on|off</code> for the state
+labels and the minor fraction’s line). For a tumour-mode run it also
+writes the copy-number heatmaps of the clones and of all cells,
+<code>cn_heatmap_clones.pdf</code> and <code>cn_heatmap_cells.pdf</code>
+(<code>--heatmap off</code> leaves them out), and the tracks of every
+clone pseudobulk, <code>clone_profiles.pdf</code>
+(<code>--clone-profiles off</code> leaves it out).</p>
 </div>
 <div class="section level2">
 <h2 id="copy-number-heatmap">Copy-number heatmap<a class="anchor" aria-label="anchor" href="#copy-number-heatmap"></a>
@@ -361,8 +370,14 @@ row per clone or per cell: the total copy number relative to the
 chromosome’s baseline, and the copies of the minor allele as a strip
 under each row or as a second panel (<code>loh = "strip"</code>,
 <code>"panel"</code>, <code>"none"</code>; <code>"auto"</code> picks the
-strip up to 60 rows). Calls inherited from the clone but not confirmed
-in the cell are drawn lighter. It needs ggplot2 and patchwork.</p>
+strip up to 60 rows). The two neutrals differ: light grey for two copies
+in total, a darker grey for one minor copy; haploid chromosomes (a male
+chrX) are left white in the minor-allele panel, and the key says that
+their copies are one fewer than it shows. Calls inherited from the clone
+but not confirmed in the cell are drawn lighter, with a second key row
+for those tones. The lines between the clones of the cell heatmap have a
+white casing (<code>group_line_colour</code>,
+<code>group_line_casing</code>). It needs ggplot2 and patchwork.</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">tum</span> <span class="op">=</span> <span class="fu"><a href="../reference/read_lasco.html">read_lasco</a></span><span class="op">(</span><span class="st">"results/tumour/caller"</span><span class="op">)</span>                   <span class="co"># a tumour-mode run</span></span>
 <span><span class="fu"><a href="../reference/plot_cn_heatmap.html">plot_cn_heatmap</a></span><span class="op">(</span><span class="va">tum</span><span class="op">)</span>                                        <span class="co"># clones, minor-allele strip</span></span>

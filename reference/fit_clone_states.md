@@ -32,7 +32,8 @@ fit_clone_states(
   baselines = c(1.5, 2, 2.5, 3, 3.25, 3.5, 4, 4.5, 5),
   lam = 1,
   min_df = 0.1,
-  ploidy_tol = 0.01
+  ploidy_tol = 0.01,
+  baseline_rule = c("refined", "scan")
 )
 ```
 
@@ -103,7 +104,13 @@ fit_clone_states(
 - ploidy_tol:
 
   log-likelihood tolerance per window within which half the best
-  baseline is preferred
+  baseline is preferred, and within which `baseline_rule = "refined"`
+  compares the candidates on their full fits
+
+- baseline_rule:
+
+  with `baseline = "fit"`: `"refined"` (default) or `"scan"` (the rule
+  up to 0.2.2), see above
 
 ## Value
 
@@ -111,12 +118,15 @@ list(ll = data.table clone, window, chrom, start, end, ploidy, state,
 label, ll (emission log-likelihood at the chosen parameters), windows =
 the profile with `se_eff` and `base`, par = data.table clone, c, a, rho,
 s_sys, loglik, n_win, base (the baseline B), grid (the B = 2 grid),
-grids (per clone), baseline_scan (with "fit": clone, B, ll, c, a per
-candidate), baseline_sample, baseline_informative (with "fit": TRUE when
-at least one clone had allelic information on the scale, i.e. the sample
-baseline was fitted, not the default 2), contrast_floor (the lower bound
-of `contrast`: a clone whose `c` sits there has a poorly determined
-scale, and its states can be off by one copy))
+grids (per clone), baseline_scan (with "fit": clone, B, ll, c, a,
+n_cells, n_win per candidate, and c_fit, the contrast of the clone's
+full fit at the candidate: the chosen baseline and the candidates the
+rule compared, NA for the others), baseline_sample, baseline_informative
+(with "fit": TRUE when at least one clone had allelic information on the
+scale, i.e. the sample baseline was fitted, not the default 2),
+contrast_floor (the lower bound of `contrast`: a clone whose `c` sits
+there has a poorly determined scale, and its states can be off by one
+copy))
 
 ## Details
 
@@ -128,11 +138,41 @@ most copies of `grid`, without the near-balanced imbalanced ones, prior
 centred on B and normalised, so the baselines compare on one likelihood
 scale; a coarse (c, a) grid, no refinement). A clone whose best
 attenuation `a` is above the floor of `atten` has allelic information on
-the scale and takes its best baseline, or half of it when that is within
-`ploidy_tol` x windows (a whole-genome doubling of the same profile fits
-as well); the sample baseline is the cell-weighted median of these
-clones; the other clones take the better of 2 and the sample baseline.
-Each clone is then fitted at its baseline (B = 2: `grid`).
+the scale and takes its baseline by `baseline_rule` (below), or half of
+it when that is within `ploidy_tol` x windows of the best scan
+likelihood (a whole-genome doubling of the same profile fits as well);
+the sample baseline is the cell-weighted median of these clones; the
+other clones take 2 or the sample baseline, whichever has the better
+scan likelihood (with either rule: without allelic information the
+fitted contrast does not tell the two apart). Each clone is then fitted
+at its baseline (B = 2: `grid`).
+
+`baseline_rule = "refined"` (default): the candidates within
+`ploidy_tol` x windows of the best scan likelihood are a tie that the
+scan cannot resolve: its contrast `c` sits at the floor of `contrast`
+for almost every candidate, and a baseline a quarter step away with
+another contrast fits the same depths. The tied candidates within half a
+copy of the best one are fitted in full (the fit of the clone, with the
+refinement), in the order whole numbers, halves, quarter steps (each by
+scan likelihood), and the clone takes the first whose fitted contrast is
+above the floor of `contrast` and not below the fitted contrast of the
+best scan candidate. When none is, the best candidate and its neighbours
+are all at the floor, and the first in this order is taken. A tied
+candidate further away (3 for a best of 2 or 2.25) is another scale, not
+a neighbouring step, and never replaces the best one. The profile is
+centred on its median window, so the baseline is the copy number of that
+window, a whole number, or a half when the median falls between two copy
+numbers that each cover about half the genome; a quarter step only
+absorbs an offset of the median. A contrast at the floor of its grid is
+set by the floor, not by the data (the run note of
+[`caller_tumour()`](https://ljwharbers.github.io/lasco/reference/caller_tumour.md)
+says so), and a tied candidate with a lower contrast than the best one
+would buy its place in the order with a compressed scale. Half the
+baseline is not taken when its contrast is at the floor and that of the
+baseline is not. The fit of the chosen candidate is the clone's fit, so
+the rule adds fits only for the other candidates it compares.
+`baseline_rule = "scan"`: the best scan likelihood (the rule up to
+0.2.2).
 
 The parameters (c, a, rho, and the baseline scan) are fitted at B = 2 on
 the ten states of

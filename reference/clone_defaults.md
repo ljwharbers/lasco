@@ -31,9 +31,9 @@ named list (see
 
 ## Details
 
-Allele scale of discovery and tests (coverage-free by default since the
-development version): `disc_allele` = the allelic columns of the
-discovery feature matrices
+Allele scale of discovery and tests (coverage-free by default since
+0.2.0): `disc_allele` = the allelic columns of the discovery feature
+matrices
 ([`clone_feature_matrix()`](https://ljwharbers.github.io/lasco/reference/clone_feature_matrix.md),
 [`discover_within()`](https://ljwharbers.github.io/lasco/reference/discover_within.md));
 `test_allele` = the per-cell allele values of the merge / split

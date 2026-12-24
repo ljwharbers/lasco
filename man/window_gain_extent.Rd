@@ -25,14 +25,17 @@ window_gain_extent(
 
 \item{tpar}{Student-t fits per class x stratum (\code{\link[=fit_depth_null]{fit_depth_null()}}, completed as in \code{\link[=caller_normal]{caller_normal()}}); NULL = N(0, 1)}
 
-\item{params}{\code{\link[=caller_defaults]{caller_defaults()}} (\code{shifts}, \code{sd_floor})}
+\item{params}{\code{\link[=caller_defaults]{caller_defaults()}} (\code{shifts}, \code{sd_floor}, \code{eps}, \code{win_min})}
 
 \item{regions}{optional regions table for the coordinates of an arm that is not in the calls}
 
-\item{w2}{the second-tier threshold of \code{\link[=resolve_window_gain]{resolve_window_gain()}} (used only when \code{scores} has no \code{window_gain} column)}
+\item{w2}{the second-tier threshold of \code{\link[=resolve_window_gain]{resolve_window_gain()}}: the rule's verdicts when \code{scores} has no
+\code{window_gain} column, and the windowed gain LLR an arm needs to carry a second-tier chromosome gain (\code{Inf}, the
+default here: second-tier gains are not narrowed)}
 }
 \value{
-\code{calls} with \code{reportable} and \code{resolved} updated on the rows reported at an arm's extent
+\code{calls} with \code{reportable} and \code{resolved} updated on the rows reported at an arm's extent, and the arm rows
+that report a second-tier gain
 }
 \description{
 An arm-scale gain also passes the window rule (\code{\link[=resolve_window_gain]{resolve_window_gain()}}) on its chromosome row, and the event is then
@@ -51,9 +54,23 @@ allele condition, e.g. few votes), has no usable row (an acrocentric or ineligib
 reportable.
 }
 \details{
-With the chromosome row, the passing window gains of the chromosome that overlap the passing arm without lying
-within it (50 Mb / 20 Mb tiles across the arm boundary; rows with coordinates) are switched off the same way, so
-that the gain is one event at the arm. The rule is not applied one level down (arm vs its 50 Mb tiles): the tiles
-are not aligned with the arms. Nothing else changes (\code{state}, \code{score}, \code{called}, other rows).
+\strong{Second-tier gains.} Arms have no second tier, so the arm that carries a second-tier chromosome gain
+(\code{\link[=resolve_window_gain]{resolve_window_gain()}}, \code{resolved} \code{"score gain, window support"}) usually passes neither tier, and the rule above
+never applies to it. For such a chromosome row with no passing arm, an arm \strong{carries} the gain when it meets the
+tier-2 conditions that are measured per region, the depth condition (z above \code{up} at \code{q}) and a windowed gain LLR
+above \code{w2}, and the other arm \strong{does not} when it shows no depth gain in the sense above (usable, z not above its
+bound, not labelled gain by its z). When exactly one arm carries the gain and the other does not (and no passing
+tile lies within the other arm), the gain is reported at that arm: the chromosome row is not reportable
+(\code{"extent <arm>"}, as above) and the arm row becomes a called, reportable gain with its own \code{score} and \code{thr} (its
+combined score and threshold; a row the calls lack, best state neutral, is added from \code{scores}), \code{resolved} gets
+\code{"second-tier gain of <chromosome> at this arm"} (\code{"... (was <state>)"} when it was called as another state), and
+\code{wg}, \code{wg_f}, \code{gate_z}, \code{gate_thr} and \code{config} (as for a window gain: \code{"3:0"} when the LOH window term is above
+\code{win_min} or it was called loss / CN-LOH, else the configuration of \code{wg_f}) are the arm's. A whole-chromosome gain
+whose arms both pass the depth condition stays a chromosome event; no event is added or removed.
+
+With the chromosome row, the passing window gains of the chromosome that overlap the passing (or carrying) arm
+without lying within it (50 Mb / 20 Mb tiles across the arm boundary; rows with coordinates) are switched off the
+same way, so that the gain is one event at the arm. The rule is not applied one level down (arm vs its 50 Mb tiles):
+the tiles are not aligned with the arms. Nothing else changes (\code{state}, \code{score}, \code{called}, other rows).
 }
 \keyword{internal}

@@ -128,7 +128,10 @@ state set (\code{params$states_normal}, \code{\link[=normal_state_set]{normal_st
 per-cell calls by \code{\link[=call_policy]{call_policy()}}; 6. pools within cell type
 (\code{\link[=make_pools]{make_pools()}}) and, with an \code{embedding}, kNN pools (\code{\link[=knn_pools]{knn_pools()}}),
 pooled null thresholds (\code{\link[=pooled_thresholds]{pooled_thresholds()}}) and pooled calls; 7.
-events (\code{\link[=consolidate_calls]{consolidate_calls()}}). Rows with \code{eligible = FALSE} are dropped first.
+events (\code{\link[=consolidate_calls]{consolidate_calls()}} with \code{min_overlap = params$event_min_overlap}: per cell or pool, chromosome and
+state, a called region nested in a larger one, or overlapping it by at least half of its own length by default,
+is part of the larger one's event, which keeps the larger call's extent and scores). Rows with
+\code{eligible = FALSE} are dropped first.
 }
 }
 \details{

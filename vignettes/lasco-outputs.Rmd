@@ -22,7 +22,7 @@ both). `read_lasco(out)` reads a written run back. The rules behind the columns 
 | `cells.tsv` | one row per called cell; see [Cells](#cells) |
 | `calls.tsv` | per cell x region calls (normal mode: the called rows; tumour mode: every clone row and every per-cell inherited / confirmed row); see [Calls](#calls) |
 | `pooled_calls.tsv` | normal mode: called rows of the cell pools; a screen, see [Reading the results](#reading-the-results). Named `event` regions only with `pool_events` (off by default: experimental, not calibrated per event) |
-| `events.tsv` | a cell's nested called regions merged into events; see [Events](#events) |
+| `events.tsv` | a cell's nested (normal mode also overlapping) called regions of one state merged into events; see [Events](#events) |
 | `thresholds.tsv` | the null thresholds per score, region class and depth stratum |
 | `regions.tsv` | the regions scored (arms, chromosomes, 5-50 Mb tiles, events; tumour mode also clone pieces) |
 | `null_fit.tsv` | the depth null and the allelic overdispersion `rho` |
@@ -106,16 +106,22 @@ the better allelic fit) another gain. NA on uncalled rows, pools and depth-only 
 ## Events
 
 `events.tsv` merges the reportable called regions of a cell (pool, clone) and one `state` on a chromosome into events:
-a region nested in a larger called region joins it, overlapping regions that are not nested stay separate events
-(`consolidate_calls()`). One row per event: `cell`, `chrom`, `start`, `end`, `state`, `top_region` (the event's
-largest called region, ties to the higher score; it gives `start` and `end`), `score` (the score of the top region),
-`level`, `top_class` (the class of the top region) and `n_regions` (the called regions merged). Normal mode adds:
+a region nested in a larger called region joins it; in normal mode so does a region that overlaps a larger called
+region by at least half of its own length (`event_min_overlap`, `caller_defaults()`; 1 gives the nested-only rule of
+earlier versions, which tumour mode keeps), e.g. a 50 Mb tile across the centromere that lies mostly in an arm called
+with the same state. The event keeps the extent of its largest region, never the union, and a region that overlaps a
+larger one by less than half stays an event of its own (`consolidate_calls()`). One row per event: `cell`, `chrom`,
+`start`, `end`, `state`, `top_region` (the event's largest called region, ties to the higher score; it gives `start`
+and `end`), `score` (the score of the top region), `level`, `top_class` (the class of the top region) and
+`n_regions` (the called regions merged). Normal mode adds:
 
 | column | meaning |
 |---|---|
 | `config` | the `config` of the event's top region |
 | `p`, `q`, `null_borrowed` | those of the event's top region; `q` is descriptive, not a false discovery rate ([Two limits of q](lasco-calling-details.html#two-limits-of-q)) |
 | `null_cell` | the event is in a selected null cell |
+| `retained_hap` | per-cell loss and CN-LOH events on chromosome-scale phasing: the retained homolog, `A` or `B` in the haplotype labels of the phasing input (A the first allele of the phased genotype, `GT` `a|b`, of the VCF the extraction read; B the second), i.e. the haplotype with more votes in the top region; NA for gains, pools, block-phased input (orientation by a pseudobulk, or votes of the event in several phase sets: the largest holds less than 90 %) and when the fraction is not decisive (two-sided beta-binomial p of a balanced fraction, with the run's rho, not below `retained_p`, 0.01) |
+| `retained_frac`, `retained_votes` | the fraction of the top region's votes on the haplotype with more votes, and the votes; given for the per-cell loss and CN-LOH events on chromosome-scale phasing also when `retained_hap` is NA for want of a decisive fraction |
 
 ## Regions and features
 

@@ -146,7 +146,18 @@ phase sets hold 90 \% of them counts as chromosome-scale and is capped too. One 
 chromosome at that span (bp). \code{"off"}, \code{NULL} or \code{Inf}: no cap (the behaviour before the parameter; \code{"off"} is
 the yaml and command-line form, since a yaml \code{null} keeps the default, and a list without the key, e.g. after
 \code{params$phase_span = NULL}, is filled with the default \code{"auto"}). Normal mode ignores it (an explicit number
-gives a run note).
+gives a run note);
+\item \code{event_min_overlap} normal mode: two called regions of one cell (or pool), chromosome and state are one event
+when the smaller lies within the larger or overlaps it by at least this fraction of its own length (0.5); the
+event keeps the extent and scores of the larger (\code{\link[=consolidate_calls]{consolidate_calls()}} \code{min_overlap}). 1 = nested regions only
+(the rule of earlier versions), 0 = any overlap. At 0.5 a 50 Mb tile across a centromere that lies mostly in
+an arm called with the same state is part of the arm's event, and one that lies mostly in the other arm stays
+an event of its own; a 20 Mb tile across a 50 Mb tile boundary (half in each) joins a called 50 Mb tile.
+Tumour mode merges nested calls only;
+\item \code{retained_p} normal mode, the retained homolog of a per-cell loss or CN-LOH event (\code{retained_hap} of
+\code{events.tsv}, \code{\link[=call_scn]{call_scn()}}): the haplotype with more votes in the event's top region is named only when the
+two-sided beta-binomial p-value of its vote count against a balanced fraction of 0.5 (with the run's allelic
+rho) is below this value (0.01)
 }
 
 The guard bound (about 9.2) is below \code{win_min} (15), so the windowed term never raises a selected null cell's

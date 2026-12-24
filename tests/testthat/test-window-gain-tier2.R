@@ -109,6 +109,87 @@ test_that("tier 2: the extent rule treats a second-tier chromosome gain like a f
   expect_match(window_gain_note(x, e, 0.99, 15, c(2 / 3, 0.75, 0.8)), "second tier off", fixed = TRUE)
 })
 
+# a second-tier chromosome gain whose q arm carries the depth (z 8.4, windowed gain LLR 9.7: fails tier 1, w 15)
+# while p shows none (z -0.3); sd_null 0.2: depth bound 2.326 at q 0.99
+t2arm = function(zp = -0.3, wq = 9.7, q_called = TRUE) {
+  rg = data.table(region = c("chr16", "chr16p", "chr16q", "50Mb|chr16:50000000", "20Mb|chr16:20000000"),
+                  class = c("chrom", "arm", "arm", "50Mb", "20Mb"), chrom = "chr16",
+                  start = c(0, 0, 38.3e6, 50e6, 20e6), end = c(90.3e6, 36.3e6, 90.3e6, 90.3e6, 40e6))
+  sc = data.table(cell = "c1", region = rg$region, class = rg$class, chrom = "chr16", stratum = "s", sd_null = 0.2,
+                  z = c(6.5, zp, 8.4, 8, 0), wag_f667 = c(3.1, 1, wq, 9, 1), wag_f750 = c(2, 0, wq - 1, 8, 0),
+                  wag_f800 = c(1, 0, wq - 2, 7, 0), wal_f980 = -50,
+                  state_comb = c("gain", "neutral", "gain", "gain", "neutral"), s_comb = c(3.18, -4, 6.2, 5, -3),
+                  thr_s_comb = c(-1.8, 2, 2, 4.7, 9), eligible = TRUE, allelic_ok = TRUE, n_hap = 300, fold = 1L, f = 0.6)
+  x = sc[state_comb == "gain" & (q_called | region != "chr16q"),
+         .(cell, region, class, chrom, state = state_comb, score = s_comb, thr = thr_s_comb, called = above_thr(s_comb, thr_s_comb),
+           level = "cell", source = "cell", reportable = class == "chrom", resolved = NA_character_, stratum, fold, z, f, n_hap)]
+  x = add_coords(x, rg)
+  list(calls = x, scores = sc, regions = rg)
+}
+
+test_that("tier 2: a one-arm gain that passes only as a chromosome is reported at the arm's extent with the arm's scores", {
+  h = t2arm()
+  wr = window_gain_rows(h$scores, 0.99, 15, NULL, caller_defaults(), 3)
+  expect_identical(setNames(wr$tier, h$scores$region),
+                   c(chr16 = 2L, chr16p = NA, chr16q = NA, `50Mb|chr16:50000000` = NA, `20Mb|chr16:20000000` = NA))
+  r = resolve_window_gain(h$calls, h$scores, q = 0.99, w = 15, w2 = 3, regions = h$regions)
+  expect_identical(r[region == "chr16", resolved], "score gain, window support")
+  expect_identical(r[region == "chr16q", .(resolved, reportable)], data.table(resolved = "no window gain", reportable = FALSE))
+  e = window_gain_extent(r, h$scores, w2 = 3, regions = h$regions)
+  # the chromosome stays called, is not reportable and points at the arm
+  expect_identical(e[region == "chr16", .(resolved, reportable, called)],
+                   data.table(resolved = "score gain, window support; extent chr16q", reportable = FALSE, called = TRUE))
+  # the arm reports the gain with its own score and threshold, window columns and configuration
+  q = e[region == "chr16q"]
+  expect_identical(q[, .(state, called, reportable, resolved, config)],
+                   data.table(state = "gain", called = TRUE, reportable = TRUE,
+                              resolved = "no window gain; second-tier gain of chr16 at this arm", config = "2:1"))
+  expect_equal(c(q$score, q$thr, q$wg, q$wg_f, q$gate_z, q$gate_thr), c(6.2, 2, 9.7, 2 / 3, 8.4, qnorm(0.99)))
+  # one event, with the arm's extent and score
+  ev = consolidate_calls(e, h$regions, min_overlap = 0.5)
+  expect_identical(ev[, .(chrom, start, end, state, top_region, score)],
+                   data.table(chrom = "chr16", start = 38.3e6, end = 90.3e6, state = "gain", top_region = "chr16q", score = 6.2))
+  # nothing else changes
+  expect_identical(t2_noidx(e[!region %in% c("chr16", "chr16q")]), t2_noidx(r[!region %in% c("chr16", "chr16q")]))
+  # the scores' verdicts and window columns (caller_normal()) give the same
+  sw = copy(h$scores)[, `:=`(window_gain = fifelse(wr$scope, wr$pass, NA), wg = wr$wg, wg_f = wr$wg_f)]
+  expect_identical(t2_noidx(window_gain_extent(r, sw, w2 = 3, regions = h$regions)), t2_noidx(e))
+  # without w2 (Inf, the default here) the second-tier gain stays a chromosome event
+  expect_identical(t2_noidx(window_gain_extent(r, h$scores, regions = h$regions)), t2_noidx(r))
+  # the run note counts it
+  nt = window_gain_note(h$calls, e, 0.99, 15, c(2 / 3, 0.75, 0.8), 3)
+  expect_match(nt, "1 chromosome window gains reported at arm level (one arm passes, or for a second-tier gain one arm carries it (1)",
+               fixed = TRUE)
+})
+
+test_that("tier 2 extent: an arm the calls lack is added; a real whole-chromosome gain stays a chromosome event", {
+  # the q arm's best state neutral (not in the calls): added from the scores, with its coordinates
+  h = t2arm(q_called = FALSE)
+  r = resolve_window_gain(h$calls, h$scores, q = 0.99, w = 15, w2 = 3, regions = h$regions)
+  expect_false("chr16q" %in% r$region)
+  e = window_gain_extent(r, h$scores, w2 = 3, regions = h$regions)
+  q = e[region == "chr16q"]
+  expect_identical(q[, .(state, called, reportable, resolved, start, end, score, thr)],
+                   data.table(state = "gain", called = TRUE, reportable = TRUE, resolved = "second-tier gain of chr16 at this arm",
+                              start = 38.3e6, end = 90.3e6, score = 6.2, thr = 2))
+  expect_identical(e$region, h$scores$region[h$scores$region %in% e$region])   # rows in the order of the scores
+  expect_false(e[region == "chr16", reportable])
+  # both arms with a depth gain (p: z 5): a whole-chromosome gain, reported as the chromosome
+  b = t2arm(zp = 5)
+  rb = resolve_window_gain(b$calls, b$scores, q = 0.99, w = 15, w2 = 3, regions = b$regions)
+  expect_identical(t2_noidx(window_gain_extent(rb, b$scores, w2 = 3, regions = b$regions)), t2_noidx(rb))
+  # the arm's windowed support not above w2: it does not carry the gain, the chromosome stays
+  w = t2arm(wq = 2.5)
+  rw = resolve_window_gain(w$calls, w$scores, q = 0.99, w = 15, w2 = 3, regions = w$regions)
+  expect_identical(t2_noidx(window_gain_extent(rw, w$scores, w2 = 3, regions = w$regions)), t2_noidx(rw))
+  # a first-tier chromosome gain without a passing arm is left alone (only second-tier gains are narrowed this way)
+  f = t2arm()
+  f$scores[region == "chr16", `:=`(wag_f667 = 20)]
+  rf = resolve_window_gain(f$calls, f$scores, q = 0.99, w = 15, w2 = 3, regions = f$regions)
+  expect_identical(rf[region == "chr16", resolved], "window gain")
+  expect_identical(t2_noidx(window_gain_extent(rf, f$scores, w2 = 3, regions = f$regions)), t2_noidx(rf))
+})
+
 test_that("null_false_calls counts both tiers as window gains and the second tier apart", {
   sc = data.table(cell = c("n1", "n2", "n3", "n4"), region = "chr1", class = "chrom", chrom = "chr1", stratum = "s",
                   state_comb = c("gain", "neutral", "gain", "neutral"), call_s_comb = c(TRUE, FALSE, TRUE, FALSE),

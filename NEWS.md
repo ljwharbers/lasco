@@ -1,5 +1,44 @@
 # lasco (development version)
 
+* **Normal mode: overlapping calls of one cell and state are one event (new caller parameter `event_min_overlap`,
+  default 0.5; new argument `min_overlap` of `consolidate_calls()`).** The events merged only nested calls, so a
+  50 Mb tile across a centromere next to an arm called with the same state (e.g. a 7q CN-LOH and the 50-100 Mb tile of
+  chr7) was a second event of the same lesion. Now a called region that overlaps a larger called region of the same
+  cell (or pool), chromosome and state by at least `event_min_overlap` of its own length joins that region's event.
+  The event keeps the extent, class, score and configuration of the larger region (ties to the higher score), never
+  the union: the tile's part in the other arm, which can be balanced, does not extend the event. A region merged into
+  an event does not extend it, so chains do not join (B overlapping A and C joins one of them; A and C stay apart).
+  A tile that lies mostly outside the arm (less than half of it inside) stays an event of its own, since its signal
+  can lie in the other arm; a 20 Mb tile across a 50 Mb tile boundary lies half in each and joins a called one. Calls,
+  scores and thresholds do not change; events and the event counts of the cells table can (`n_events`, the false
+  events of `expected_false`). `event_min_overlap: 1` gives the events of earlier versions; tumour mode and
+  `consolidate_calls()` called without `min_overlap` keep the nested-only rule. The label inheritance of nested LOH
+  rows stays nested-only.
+
+* **Normal mode: a second-tier chromosome gain is reported at the arm that carries it.** Arms have no second tier of
+  the window gain rule, so a one-arm gain whose windowed gain LLR is below `gain_window_min` on the arm but that
+  passes the second tier on its chromosome was reported as a gain of the whole chromosome, also when the other arm
+  shows no depth gain. Now, for a second-tier chromosome gain without a passing arm, an arm carries the gain when its z
+  passes the depth condition and its windowed gain LLR is above `gain_window_min2`; when exactly one arm carries it and
+  the other shows no depth gain (the condition of the existing extent rule), the chromosome row is not reportable
+  (`resolved` `extent <arm>`) and the arm row is a called, reportable gain with its own score, threshold, window
+  columns and configuration (`resolved` `second-tier gain of <chromosome> at this arm`; a row the calls lacked is
+  added). No event is added or removed; a gain with depth on both arms stays a chromosome event. No new parameter.
+  `event_fdr()` tests the arm by the p-value of its combined score, as the second-tier gains. The run note of the
+  window rule counts these gains.
+
+* **Normal mode: the retained homolog of per-cell loss and CN-LOH events (new columns `retained_hap`,
+  `retained_frac`, `retained_votes` at the end of `events.tsv`; new caller parameter `retained_p`, default 0.01).**
+  On chromosome-scale phasing the allele features count the votes of the two haplotypes of the phasing input as they
+  are, so cells that keep the same homolog of a region have vote fractions on the same side of 0.5. `retained_hap` is
+  `A` (the first allele of the phased genotype in the phasing VCF) or `B` (the second): the haplotype with more votes
+  in the event's top region, named when the cell's votes in the event's extent lie in one phase set (the largest holds
+  at least 90 % of them) and the two-sided beta-binomial p-value of a balanced fraction (with the run's allelic rho)
+  is below `retained_p`. `retained_frac` is the fraction of the votes on that haplotype and `retained_votes` the
+  votes, given for every per-cell loss / CN-LOH event on chromosome-scale phasing (also when the fraction is not
+  decisive). NA for gains, pools, block-phased input and events over several phase sets. A run note counts the events
+  by outcome. Tumour mode's `events.tsv` has a schema of its own and is unchanged.
+
 * **Track plots: depth on the copy-number scale by default (new arguments `style`, `bin` and `cn_max` of
   `plot_cell_tracks()`; new `clone_tracks()`, `plot_clone_tracks()` and `plot_clones_pdf()`).** This changes the
   default figure of `plot_cell_tracks()`, `plot_cells_pdf()` and `plot_cells.R`. The new figure (`style = "cn"`) has

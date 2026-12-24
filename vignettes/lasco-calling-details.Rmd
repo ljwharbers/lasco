@@ -48,8 +48,10 @@ would be labelled gain and one event reported as several. The last label step th
 (`inherit_loh_label()`). The LOH family is the called per-cell rows of chromosomes, arms, 50 Mb and 20 Mb tiles whose
 label and `config` are `loss` 1:0, `cnloh` 2:0 or `gain` 3:0 (a relabelled LOH row, or a window gain with complete
 LOH). Per cell and chromosome, from the largest row down, a family row that lies within a larger called, reportable
-family row (nested as for the events: coordinates contained, a row without coordinates only in its chromosome) takes
-the label and `config` of the smallest such row, which was decided before it.
+family row (nested: coordinates contained, a row without coordinates only in its chromosome) takes the label and
+`config` of the smallest such row, which was decided before it. A row that only overlaps a larger one inherits
+nothing: part of it lies where the larger row says nothing (the events, by contrast, also merge overlapping rows of
+one label, `event_min_overlap`).
 
 The exception is a decisive sub-event: an arm or 50 Mb row whose own label is loss or gain and whose z passes the
 bound of that label at the stricter null quantile 0.99 (an arm loss within a chromosome-wide CN-LOH) keeps its label,
@@ -169,6 +171,16 @@ then reports the gain, and passing 50 Mb / 20 Mb tiles across the arm boundary (
 are switched off with the chromosome, so the gain is one event. When the other arm carries a depth gain but fails only
 the allele condition (e.g. few votes), or has no usable row (an acrocentric or ineligible p arm), the chromosome stays
 reportable.
+
+Arms have no second tier, so the arm that carries a second-tier chromosome gain usually passes neither tier: its
+windowed gain LLR is below `gain_window_min` while the chromosome's combined score calls the gain. For a second-tier
+chromosome gain without a passing arm, an arm carries the gain when it meets the tier-2 conditions that are measured
+per region (z above its depth bound, windowed gain LLR above `gain_window_min2`), and the other arm does not carry it
+when it shows no gain in the sense above. When exactly one arm carries it, the gain is reported at that arm: the
+chromosome row is not reportable (`extent <arm>`), and the arm row becomes a called, reportable gain with its own
+score and threshold, window columns and configuration (`resolved` `second-tier gain of <chromosome> at this arm`). A
+gain with depth on both arms stays a chromosome event, and no event is added or removed. In `event_fdr()` the arm is
+tested by the p-value of its combined score, as the second-tier gains are.
 
 The step (`window_gain_extent()`) runs after the LOH labels and before the label inheritance, which takes labels only
 from reportable rows and changes no `reportable` flag, so neither undoes the other. A chromosome reported at arm level

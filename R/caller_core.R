@@ -158,7 +158,18 @@ utils::globalVariables(c("z", "t_m", "t_s", "t_df", "snp1", "rho", "n_rows", "nA
 #'     chromosome at that span (bp). `"off"`, `NULL` or `Inf`: no cap (the behaviour before the parameter; `"off"` is
 #'     the yaml and command-line form, since a yaml `null` keeps the default, and a list without the key, e.g. after
 #'     `params$phase_span = NULL`, is filled with the default `"auto"`). Normal mode ignores it (an explicit number
-#'     gives a run note).
+#'     gives a run note);
+#'   * `event_min_overlap` normal mode: two called regions of one cell (or pool), chromosome and state are one event
+#'     when the smaller lies within the larger or overlaps it by at least this fraction of its own length (0.5); the
+#'     event keeps the extent and scores of the larger ([consolidate_calls()] `min_overlap`). 1 = nested regions only
+#'     (the rule of earlier versions), 0 = any overlap. At 0.5 a 50 Mb tile across a centromere that lies mostly in
+#'     an arm called with the same state is part of the arm's event, and one that lies mostly in the other arm stays
+#'     an event of its own; a 20 Mb tile across a 50 Mb tile boundary (half in each) joins a called 50 Mb tile.
+#'     Tumour mode merges nested calls only;
+#'   * `retained_p` normal mode, the retained homolog of a per-cell loss or CN-LOH event (`retained_hap` of
+#'     `events.tsv`, [call_scn()]): the haplotype with more votes in the event's top region is named only when the
+#'     two-sided beta-binomial p-value of its vote count against a balanced fraction of 0.5 (with the run's allelic
+#'     rho) is below this value (0.01)
 #'
 #' The guard bound (about 9.2) is below `win_min` (15), so the windowed term never raises a selected null cell's
 #' chromosome or arm row: the per-row null false-call rates are those of the oriented scores, and the windowed calls are
@@ -218,7 +229,9 @@ caller_defaults = function() {
     win_score = "max",
     win_min = 15,
     null_win_guard = TRUE,
-    phase_span = "auto"
+    phase_span = "auto",
+    event_min_overlap = 0.5,
+    retained_p = 0.01
   )
 }
 
@@ -308,6 +321,11 @@ check_params = function(params, where = "caller") {
                                     (is.numeric(v) && length(v) == 1L && !is.na(v) && v > 0),
        paste("NULL (off) or one number > 0, \"auto\" (the default: 1e5 on the chromosomes with chromosome-scale phasing) or",
              "\"off\": the tumour-mode cap on the phase-set length (bp; Inf = off)"), null_ok = TRUE)
+  rule("event_min_overlap", function(v) num1(v) && v >= 0 && v <= 1,
+       paste("one number in [0, 1]: the overlap, as a fraction of the smaller region, at which two called regions of one",
+             "cell, chromosome and state are one event in normal mode (0.5; 1 = nested only)"))
+  rule("retained_p", function(v) num1(v) && v > 0 && v < 1,
+       "one number in (0, 1): the p-value below which the retained homolog of a loss / CN-LOH event is named (0.01)")
   tiles = setdiff(region_classes(), c("arm", "chrom", "event", "segment"))
   rule("tile_sizes", function(v) is.numeric(v) && (!length(v) || (!is.null(names(v)) && all(names(v) %in% tiles) &&
                                                                     !anyDuplicated(names(v)) && all(is.finite(v) & v > 0))),

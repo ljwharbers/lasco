@@ -509,7 +509,9 @@ utils::globalVariables(c("st", "k", "region", "wgn_", "k0_", "n_window_gain", "w
 #'   = all) and the regime and orientation before and after the cap, which [cell_tracks()] reads), `scores`
 #'   (normal, `keep_scores`), `thresholds`, `calls`, `events`, `pools`, `null_fit`, `false_calls` (normal:
 #'   [null_false_calls()]), normal mode: `p`, `q`, `null_borrowed` on the per-cell calls and `null_cell`, `p`, `q`,
-#'   `null_borrowed` on the events ([event_fdr()]; `q` is descriptive: not a false discovery rate, not a filter),
+#'   `null_borrowed` on the events ([event_fdr()]; `q` is descriptive: not a false discovery rate, not a filter) and,
+#'   after them, `retained_hap`, `retained_frac`, `retained_votes` (the retained homolog of the per-cell loss and
+#'   CN-LOH events on chromosome-scale phasing, [retained_homolog()]; NA elsewhere),
 #'   `expected_false` (expected false calls / events per class x state, [event_fdr()]), `null_check` ([null_selection_check()], with `null_check = TRUE`), `embedding`, clone
 #'   components (tumour), `params` (the caller parameters plus the
 #'   arguments used: `normal` = every [caller_normal()] argument of the run, `tumour` = the full tumour options) and
@@ -833,6 +835,14 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
     res$events = fdr$events
     res$expected_false = fdr$expected_false
     res$fdr_info = c(fdr$info, list(groups = fdr$groups))
+    # the retained homolog of the per-cell loss / CN-LOH events (haplotype A / B of the phasing input)
+    if (!is.null(res$events)) {
+      res$events = retained_homolog(res$events, long, features$votes, features$atoms, features$cells$cell,
+                                    rho = res$null_fit$rho, p = params$retained_p %||% caller_defaults()$retained_p,
+                                    orientation = if (phasing_ok(features$phasing)) features$phasing[["orientation"]] else NA_character_)
+      res$notes = c(res$notes, attr(res$events, "note"))
+      setattr(res$events, "note", NULL)
+    }
     if (!keep_scores) res["scores"] = list(NULL)
     res$embedding = emb
   } else {

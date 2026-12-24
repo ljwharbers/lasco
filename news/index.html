@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">LASCO</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -39,9 +39,12 @@
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Changelog</h1>
-      <small>Source: <a href="https://github.com/ljwharbers/lasco/blob/v0.3.0/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/ljwharbers/lasco/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="development version" id="lasco-development-version">lasco (development version)<a class="anchor" aria-label="anchor" href="#lasco-development-version"></a></h2>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.3.0" id="lasco-030">lasco 0.3.0<a class="anchor" aria-label="anchor" href="#lasco-030"></a></h2>
 <ul><li><p><strong>Normal mode: overlapping calls of one cell and state are one event (new caller parameter <code>event_min_overlap</code>, default 0.5; new argument <code>min_overlap</code> of <code><a href="../reference/consolidate_calls.html">consolidate_calls()</a></code>).</strong> The events merged only nested calls, so a 50 Mb tile across a centromere next to an arm called with the same state (e.g. a 7q CN-LOH and the 50-100 Mb tile of chr7) was a second event of the same lesion. Now a called region that overlaps a larger called region of the same cell (or pool), chromosome and state by at least <code>event_min_overlap</code> of its own length joins that region’s event. The event keeps the extent, class, score and configuration of the larger region (ties to the higher score), never the union: the tile’s part in the other arm, which can be balanced, does not extend the event. A region merged into an event does not extend it, so chains do not join (B overlapping A and C joins one of them; A and C stay apart). A tile that lies mostly outside the arm (less than half of it inside) stays an event of its own, since its signal can lie in the other arm; a 20 Mb tile across a 50 Mb tile boundary lies half in each and joins a called one. Calls, scores and thresholds do not change; events and the event counts of the cells table can (<code>n_events</code>, the false events of <code>expected_false</code>). <code>event_min_overlap: 1</code> gives the events of earlier versions; tumour mode and <code><a href="../reference/consolidate_calls.html">consolidate_calls()</a></code> called without <code>min_overlap</code> keep the nested-only rule. The label inheritance of nested LOH rows stays nested-only.</p></li>

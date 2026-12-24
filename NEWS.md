@@ -1,5 +1,207 @@
 # lasco (development version)
 
+* **Normal mode: overlapping calls of one cell and state are one event (new caller parameter `event_min_overlap`,
+  default 0.5; new argument `min_overlap` of `consolidate_calls()`).** The events merged only nested calls, so a
+  50 Mb tile across a centromere next to an arm called with the same state (e.g. a 7q CN-LOH and the 50-100 Mb tile of
+  chr7) was a second event of the same lesion. Now a called region that overlaps a larger called region of the same
+  cell (or pool), chromosome and state by at least `event_min_overlap` of its own length joins that region's event.
+  The event keeps the extent, class, score and configuration of the larger region (ties to the higher score), never
+  the union: the tile's part in the other arm, which can be balanced, does not extend the event. A region merged into
+  an event does not extend it, so chains do not join (B overlapping A and C joins one of them; A and C stay apart).
+  A tile that lies mostly outside the arm (less than half of it inside) stays an event of its own, since its signal
+  can lie in the other arm; a 20 Mb tile across a 50 Mb tile boundary lies half in each and joins a called one. Calls,
+  scores and thresholds do not change; events and the event counts of the cells table can (`n_events`, the false
+  events of `expected_false`). `event_min_overlap: 1` gives the events of earlier versions; tumour mode and
+  `consolidate_calls()` called without `min_overlap` keep the nested-only rule. The label inheritance of nested LOH
+  rows stays nested-only.
+
+* **Normal mode: a second-tier chromosome gain is reported at the arm that carries it (new parameter `gain_at_arm`,
+  default `TRUE`).** Arms have no second tier of
+  the window gain rule, so a one-arm gain whose windowed gain LLR is below `gain_window_min` on the arm but that
+  passes the second tier on its chromosome was reported as a gain of the whole chromosome, also when the other arm
+  shows no depth gain. Now, for a second-tier chromosome gain without a passing arm, an arm carries the gain when its z
+  passes the depth condition and its windowed gain LLR is above `gain_window_min2`; when exactly one arm carries it and
+  the other shows no depth gain (the condition of the existing extent rule), the chromosome row is not reportable
+  (`resolved` `extent <arm>`) and the arm row is a called, reportable gain with its own score, threshold, window
+  columns and configuration (`resolved` `second-tier gain of <chromosome> at this arm`; a row the calls lacked is
+  added). An arm called loss or CN-LOH, also one whose label the depth has changed to gain since, is complete LOH with
+  raised depth (`config` `3:0`), and with `loh_label: "z"` the LOH tiles within it take its label and join its event. A
+  gain with depth on both arms stays a chromosome event. The gain stays one event, but other rows of the chromosome
+  can become events of their own where they lay in the chromosome's event and not in the arm's; with
+  `loh_label: "score"`, where no row takes another's label, so can a CN-LOH tile within an arm that was called CN-LOH
+  (as with an arm that passes the first tier). `gain_at_arm: false` (`normal:` block of `caller.yaml`, argument of
+  `caller_normal()`) gives the calls and events of 0.2.2 for these gains; the second tier does not depend on it.
+  `event_fdr()` tests the arm by the p-value of its combined score, as the second-tier gains. The run note of the
+  window rule counts these gains, and `null_false_calls()` (`false_calls.tsv`, `false_events.tsv`) counts one in a null
+  cell as a window gain of the arm, not of the chromosome.
+
+* **The selection-free null check by state and by reportable call (new table `null_selection_check_states.tsv`; new
+  argument `call_args` of `null_selection_check()`).** `--null-check` gave one rate per region class, over all states
+  and for every row above its threshold. The new table has one row per class, state (loss, gain, CN-LOH) and depth
+  stratum, with the exceedances by state (`n_exceed`; their sum over the states is that of
+  `null_selection_check.tsv`) and the reportable calls (`n_reportable`, after the depth labels, the gain rules and the
+  calling policy of the run), each per 1,000 measured rows with its confidence interval, so that the false-call rate
+  of losses and CN-LOH can be read apart from that of gains. `null_selection_check.tsv` is unchanged. In R it is the
+  attribute `states` of the check's table.
+
+* **Normal mode: the retained homolog of per-cell loss and CN-LOH events (new columns `retained_hap`,
+  `retained_frac`, `retained_votes` at the end of `events.tsv`; new caller parameter `retained_p`, default 0.01).**
+  On chromosome-scale phasing the allele features count the votes of the two haplotypes of the phasing input as they
+  are, so cells that keep the same homolog of a region have vote fractions on the same side of 0.5. `retained_hap` is
+  `A` (the first allele of the phased genotype in the phasing VCF) or `B` (the second): the haplotype with more votes
+  in the event's top region, named when the cell's votes in the event's extent lie in one phase set (the largest holds
+  at least 90 % of them) and the two-sided beta-binomial p-value of a balanced fraction (with the run's allelic rho)
+  is below `retained_p`. `retained_frac` is the fraction of the votes on that haplotype and `retained_votes` the
+  votes, given for every per-cell loss / CN-LOH event on chromosome-scale phasing (also when the fraction is not
+  decisive). NA for gains, pools, block-phased input and events over several phase sets. Switch errors of the phasing
+  input are not corrected: where the phase switches, which it does at the same position in every cell, A and B change
+  homolog, so labels are comparable between cells for the same region only. A run note counts the events by outcome. Tumour mode's `events.tsv` has a schema of its own and is unchanged.
+
+* **Normal mode: the one-copy model of the male sex chromosomes is now the default (caller parameter
+  `haploid_model`, default `"auto"`, was `FALSE`).** This changes the calls on chrX (and adds chrY) for every male
+  sample in normal mode. `"auto"` turns the model on for a male sample in normal mode and leaves it off for female
+  samples and in tumour mode; `TRUE` / `FALSE` force it as before, and `haploid_model: false` (`--caller-config`, or
+  `params$haploid_model = FALSE`) gives the two-copy chrX of 0.2.2 exactly. The value a run used is what `params.yaml`
+  and `NOTES.md` record (`TRUE` / `FALSE`). `cell_features()` resolves `"auto"` from the sex and the normalisation (on
+  for a male sample with `celltype` / `loo`) and records the value in its `params`; `caller_normal()` resolves it from
+  the features (on when they carry one-copy rows, `ploidy` 1; a warning for a male sample's features without them), as
+  do `score_cells()` and `event_fdr()`. Precomputed features of a male sample built without the model (0.2.2 or earlier) are scored with the
+  two-copy model, with a warning and a run note; features built with it and `haploid_model: false` still warn. Why:
+  with the two-copy states the single male chrX has no allele term, so a per-cell call there needs only a positive
+  depth log-likelihood ratio (the thresholds of the autosomal combined score, which a balanced allele channel keeps
+  below 0, do not bind), and the gain alternative (+0.57) passes at little more than half the deviation the loss alternative (-0.98)
+  needs (log2 +0.28 against -0.49). On a normal male cell line (727 cells) the two-copy model called chrX on 39 per
+  1,000 null cells against a budget of 1, and 52 chrX events (40 whole-chromosome gains, 24 of them in null cells);
+  the one-copy model calls 6 (3 losses). Outside chrX / chrY no call, event, score or threshold changes, only the
+  descriptive `q` (computed over all tested rows, and the one-copy rows are not tested).
+
+* **Normal mode: per-cell depth noise and a flag in `cells.tsv` (new columns `depth_noise` and `noisy_depth`; new
+  function `cell_depth_noise()`; new caller parameters `depth_noise_k`, default 3, and `depth_noise_min_cells`,
+  default 30).** `depth_noise` is the cell's arm-level depth noise, its `sd_null` of the arm class (1.4826 x the MAD of
+  its log2 depth ratios over its autosomal null arms, the scale its arm z are divided by; robust to a
+  few real events). `noisy_depth` flags a cell whose `log(depth_noise)` is above the median plus `depth_noise_k`
+  robust SDs (MAD) of the log over the cells of its depth stratum (a stratum with fewer than `depth_noise_min_cells`
+  cells is compared with the whole run; a run with fewer such cells gets NA). It marks damaged or unevenly
+  sampled nuclei, in which a real loss gets a small z and is labelled CN-LOH. A flag only: no cell is dropped and no
+  call changes. On a normal cell line (727 cells) it flags 16 cells, which hold 71 of the 171 autosomal events; on a
+  thyroid control 69 of 4,105 cells. It reads the depth only: a cell with many allelic calls but even depth is not
+  flagged. The run notes give the count. Tumour mode has no such
+  columns.
+
+* **Plots: haplotype-fraction axis, state labels off the data, marks for clamped windows, haploid chrX by copies,
+  two distinguishable neutrals (new arguments `mirror`, `labels` and `mark_clamped` of `plot_cell_tracks()`, `labels`
+  and `mark_clamped` of `plot_clone_tracks()`, `group_line_colour` and `group_line_casing` of `plot_cn_heatmap()`; new
+  options `--labels` and `--mirror` of `plot_cells.R`).** Changes to the default figures of the copy-number style
+  (`style = "classic"` still draws the figure of 0.2.2 unchanged) and of `plot_cn_heatmap()`:
+  - The vote track is titled "haplotype fraction" (was "BAF"; the figure title says "haplotype fraction 5 Mb" where it
+    said "BAF 5 Mb"): the fraction of a window's molecule votes for haplotype A, which is haplotype A of the phasing
+    input with `orient = "none"`, the haplotype the cell's clone favours with `"clone"`, the one the other cells favour
+    with `"pseudobulk"`, and for a clone pseudobulk the clone's major haplotype. The classic style keeps "BAF".
+  - `mirror` (default `"auto"`): the line at the expected minor fraction is left out for a cell whose tracks are
+    oriented to its clone (`orient = "clone"`, tumour mode), where its points follow the major fraction; drawn as before
+    for other cells (normal mode, unassigned cells) and in the classic style. `TRUE` / `FALSE` force it.
+  - `labels` (default `TRUE`): the nA:nB labels sit in a lane above the depth panel, off the data, only for segments of
+    at least 15 Mb (was 8 Mb, on the data next to the line); of overlapping labels the one of the longer segment is
+    drawn. `FALSE` leaves them out, a number sets the minimal segment length (bp).
+  - `mark_clamped` (default `TRUE`): windows above the copy-number axis are drawn as triangles on its top edge (they
+    were points clipped to half discs there); `FALSE` draws them as points as before.
+  - On a haploid chromosome (male chrX, chrY) a segment is labelled by its copies and the chromosome, "2 (X)", not by an
+    nA:nB state such as "2:0", which reads as LOH. The `state` columns of the tables are unchanged.
+  - The minor-allele strip shows a call over the cell's neutral row also where the call is longer than that row (normal
+    mode: an arm call from position 0 over a row that starts at the first window; it was drawn under the neutral row).
+  - One minor copy has its own grey (#b3b3b8), darker than the total's two copies (#e6e6ea), in the heatmap, its strip
+    band and the tracks' strip; in the minor-allele panel of `plot_cn_heatmap(loh = "panel")` it is the background, and
+    haploid chromosomes (and segments with ploidy 1) are left white there (they showed the neutral grey, which the key
+    reads as one minor copy).
+  - Calls not confirmed in a cell are drawn 30 % toward white (was 60 % in the heatmap, 50 % in the tracks; the
+    faded 3 copies are 1.29 to 1 against white, were 1.16 to 1 and 1.20 to 1), in the heatmap and the tracks alike, and
+    the keys get a second row with these tones whenever fading is drawn (the heatmap's total and minor-allele keys, the
+    legend of `plot_cells_pdf()` in tumour mode); the heatmap's caption "Lighter colours: ..." is gone with it.
+  - The lines between the cell groups of the heatmap are drawn over a white casing (`group_line_casing = "white"`), so
+    that they show on black LOH; `group_line_casing = NA` gives the black lines of 0.2.2.
+  - The total key's title on data with haploid chromosomes reads "haploid chromosomes: one copy fewer than the key"
+    (was "one copy less on haploid chromosomes"): a male chrX with two copies has the fill of three.
+
+* **Tumour mode: the clone baseline is chosen on the refined fit (new option `baseline_rule`, default `"refined"`;
+  new argument `baseline_rule` of `fit_clone_states()`).** This changes the default output of tumour mode with
+  `ploidy = "fit"` (issue #34). The coarse baseline scan cannot separate candidate baselines a quarter step apart: a
+  nearby baseline with another depth contrast `c` fits the same depths, and the scan's `c` sits at the floor of its
+  grid (0.6) for almost every candidate. A clone could then take a quarter step next to its true baseline (2.25 for
+  2, 2.75 for 3) with its `c` at the floor and states off by one copy. Now the candidates within `ploidy_tol` per
+  window of the best scan likelihood and within half a copy of the best candidate are fitted in full (contrast
+  refined), and a clone with allelic information takes the first of them in the order whole numbers, halves, quarter
+  steps whose fitted `c` is above the floor and not below that of the scan's best candidate (when none is, all of them
+  are at the floor, and the first in that order is taken). A tied candidate further away (3 for a best of 2 or 2.25)
+  never replaces the best one. Half the baseline (a whole-genome doubling of the same profile) is still preferred
+  within `ploidy_tol` of the best scan likelihood, but not when its `c` is at the floor and that of the baseline is
+  not. A clone without allelic information takes 2 or the sample baseline by the scan likelihood, as before. The profile is centred on its median window, so its
+  baseline is a whole copy number, or a half when the median falls between two copy numbers of about half the genome
+  each; a quarter step is kept when no whole or half baseline fits as well without compressing the depth scale. The
+  rule adds fits only for the other candidates it compares. `baseline_rule: "scan"` in the `tumour:`
+  section of the config (or `clone_defaults()`, or `fit_clone_states(baseline_rule = "scan")`) gives the choice of
+  0.2.2 (the best scan candidate). The `baseline_scan` table of `fit_clone_states()` has a new column `c_fit`, the
+  contrast of the clone's full fit at the candidate (NA where none was made). Measured: in 12 simulated tumour runs
+  (three fixtures at four seeds) 3 runs had a clone on a quarter step with the old rule, none with the new one. In 288
+  simulated profiles of a diploid clone with about 0.2 votes per window, no clone left baseline 2 that had it with the
+  old rule. On the
+  stored clone profiles of five seeds of a real near-triploid cell line (refit, not rerun), one clone per seed (two in
+  one seed) moved from 2.75 to 3: five of these six had their contrast at the floor and now match 94 % to 95 % of the
+  bulk-consensus bins instead of 81 % to 83 %, the sixth (contrast 0.75) went from 95.4 % to 95.1 %. One clone in one
+  seed went the other way, from 3 with its contrast at the floor to 2.75 with contrast 0.9, and its match rose from
+  73 % to 99 %. Two clones of a whole-genome-doubled tumour (no bulk truth) at 3 with their contrast at the floor moved
+  to 3.25 like the other clones of the sample; two near-diploid tumours did not change. Refitting the clone
+  states of one cell-line run took 9 % longer (mean of three; 36 % to 42 % in the slowest single case, the genome-doubled
+  tumour).
+
+* **Tumour mode: the result keeps the baseline scan of the run.** With `ploidy = "fit"`,
+  `null_fit$clones$baseline_scan` of a tumour result (`result.rds`, `read_lasco()`) has one row per fitted clone and
+  candidate baseline of the final clone fit: `clone` (the ids of `clones.tsv`), `B`, `ll` (scan log-likelihood), `c`
+  and `a` (contrast and attenuation at the scan's best point), `n_cells`, `n_win` and `c_fit`. The fixed normal clone
+  `N0` and doublet clones have no rows. The element is NULL with a fixed `ploidy` and absent from older results, which
+  read as before.
+
+* **Behaviour change, tumour mode without flagged normal cells: the run now stops when the selected null looks like
+  tumour (new parameters `null_max_rho`, default 0.1, and `allow_null_share`, default `FALSE`).** Without flagged null
+  cells the input null (depth t, allelic rho) is fitted on the cells that `tumour_null_fit()` selects. When these are
+  more than two thirds of the cells, there are two possible causes: a sample of mostly normal cells, whose null is
+  right, or a selection that has kept the tumour, whose cells share clonal events on the null rows; the null then takes
+  these events for noise, most cells become doublet-like and few are assigned. The allelic rho of the selected cells
+  tells the two apart in most cases: above `null_max_rho` the run stops with an error that names both causes and how to
+  proceed: flag copy-number-normal cells (`flat` in `cell_meta`, or `null_cells`), call the sample jointly with a normal
+  sample, or opt in with `params$allow_null_share = TRUE` (caller yaml `allow_null_share: true`,
+  `call_scn.R --allow-null-share`), which goes on as before. With a lower rho the run goes on with the warning and the
+  caution in the run notes, as before; the caution now gives the rho's side of the limit. A tumour whose imbalances are
+  hidden by switch errors in uncut phase sets (`phase_span: "off"`) has a low rho too and is not stopped. The stop
+  applies to `call_scn()`, `caller_tumour()` and `tumour_null_fit()`. Runs with flagged null cells never reach it, also
+  not with `null_cells = "select"`, nor do runs whose selection is not stable (null fitted on all cells, as before).
+
+* **Tumour mode: a depth re-pass that fails is rejected (new option `repass_max_doublet`, default 0.5).** The last
+  assignment round repeats the clone fit and the assignment with the depth relative to the clean reference pool. It
+  could turn every cell of a clone doublet-like (a mixture of the clone with the normal clone fits better than the
+  clone's own new states), which left the clone without members, every confirmation threshold infinite and no cell call,
+  while its clone-level events were still written and nothing said so. When the re-pass explains more than half of a
+  clone's confidently assigned cells as mixtures of the clone itself with another one, takes every confident cell of a
+  clone that stays fitted, or leaves no clone with events, the run now warns (console, R warning and run notes, with clones and counts) and keeps the round
+  before the re-pass, as with `repass = FALSE`. `repass_max_doublet: 1` (or `Inf`) in the `tumour:` block restores the
+  old behaviour. A clone of doublets whose cells the re-pass explains by two other clones is no failure. The counts per clone are in `null_fit$clones$repass` of the result. Two related states now have a
+  warning and a run note as well: clones with events but with too few confident cells to keep members (no null rows, infinite thresholds), and a
+  trunk whose cells all became doublet-like in the global round, so that the later rounds do not search it for clones.
+
+* **Tumour mode: flag for balanced segments that hide two cell groups (new columns `mirror_share`, `mirror_cn` and
+  `mirror` at the end of `clone_segments.tsv`).** When some cells of a clone gained one haplotype of a region and others
+  the other, the pooled haplotype fraction is balanced and the segment is called e.g. 2:2. `mirror` is TRUE for a
+  balanced segment whose cells hold two groups with opposite haplotype fractions, with or without truly balanced cells
+  next to them, when the two groups have the same depth (`mirror_cn`, in copies) and it does not contradict an imbalance
+  of that size (e.g. 1/3 and 2/3 at three copies, not at two); the depth of the whole clone need not fit it.
+  `mirror_share` is the share of the smaller group (0 without support for two groups). The flag is NA where a balanced
+  segment cannot be tested: too few cells, too few phase blocks per cell (long blocks or short segments), and chrX of a
+  female. It is NA for all clones when the normal clone `N0`, which is 1:1 everywhere, shows such groups on more than half
+  of its testable autosomal segments: the cells' haplotype fractions are then too variable for the flag (seen in tissue
+  samples with uneven depth), and a run note gives the counts. Without a normal clone, or with fewer than 5 testable
+  segments of it, this control is not available. The run notes list the flagged segments. The states, calls and assignments do not change. Options
+  `mirror_min_cells` (20), `mirror_min_votes` (20), `mirror_min_blocks` (10), `mirror_min_share` (0.1),
+  `mirror_min_llr` (10), `mirror_depth_tol` (0.5) and `mirror_group_tol` (0.25) of `clone_defaults()`.
+
 * **Track plots: depth on the copy-number scale by default (new arguments `style`, `bin` and `cn_max` of
   `plot_cell_tracks()`; new `clone_tracks()`, `plot_clone_tracks()` and `plot_clones_pdf()`).** This changes the
   default figure of `plot_cell_tracks()`, `plot_cells_pdf()` and `plot_cells.R`. The new figure (`style = "cn"`) has

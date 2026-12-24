@@ -295,7 +295,7 @@ score_cells = function(d, states = caller_states("normal"), tpar = NULL, rho, ep
   # one-copy rows (params$haploid_model, `ploidy` 1: male chrX / chrY): depth term at the one-copy shifts of
   # caller_states(ploidy = 1), per row at the expected count `e` with the features' pseudocount, under the one-sided
   # alternative; states without a one-copy row are excluded there
-  hp = if (isTRUE(params$haploid_model) && "ploidy" %in% names(d)) which(d$ploidy %in% 1) else integer()
+  hp = one_copy_rows(d, params)
   if (length(hp)) {
     hs = caller_states("normal", params, ploidy = 1)[state != "neutral"]
     ee = if ("e" %in% names(d)) as.numeric(d$e[hp]) else rep(NA_real_, length(hp))
@@ -1338,20 +1338,37 @@ call_table = function(d_scored, thr_applied = NULL, regions = NULL, policy = cal
   x[]
 }
 
-#' Consolidate nested calls into events
+#' Consolidate nested (and overlapping) calls into events
 #'
-#' Per cell (or pool / clone) x chromosome x state, called regions nested in a
-#' larger called region of the same state are merged into it (the largest
-#' called region, ties to the higher score); overlapping but not nested calls
-#' stay separate events.
+#' Per cell (or pool / clone) x chromosome x state, the called regions are taken from the largest down (ties to the
+#' higher score). A region that lies within a region already kept (nested), or, with `min_overlap` below 1, overlaps
+#' one by at least `min_overlap` of its own length, is merged into the first such kept region (the largest, ties to
+#' the higher score); otherwise it is kept as an event of its own. An event keeps the coordinates, class, score and
+#' configuration of its kept region (the top region), never the union of the merged regions, so a tile that reaches
+#' past an arm boundary does not extend the arm's event. A region merged into an event does not extend it either, so
+#' chains do not join: when B overlaps A and C but A and C do not overlap each other, B joins the first of A and C
+#' that was kept and the other stays an event of its own. Same-class tiles do not overlap (the tiles of one size
+#' tile the chromosome) and regions that only touch (one ends where the other starts) do not overlap.
+#'
+#' `min_overlap = 1` (the default here, and tumour mode) merges nested regions only. Normal mode ([caller_normal()])
+#' passes `params$event_min_overlap` ([caller_defaults()], 0.5): a 50 Mb tile across a centromere that lies mostly in
+#' an arm called with the same state joins the arm's event, while a tile that lies mostly outside the arm (its
+#' signal can be elsewhere) stays an event of its own; a 20 Mb tile across a 50 Mb tile boundary overlaps each of the
+#' two 50 Mb tiles by exactly half and joins a called one. Calls without coordinates nest by name only (a call
+#' nests in its chromosome's call) and overlap nothing.
 #' @param calls calls table ([call_table()], [call_pools()])
 #' @param regions optional regions table to fill missing coordinates
 #' @param reportable_only only reportable calls
-#' @return data.table cell, chrom, start, end, state, top_region, score, level, top_class, n_regions; plus `config`
-#'   (that of the top region) when the calls have a `config` column ([caller_normal()] with `loh_label = "z"` or
-#'   `gain_rule = "window"`)
+#' @param min_overlap a region joins a larger kept region of the same cell, chromosome and state that it overlaps by
+#'   at least this fraction of its own length (one number in 0 to 1; 0 = any overlap); 1 (default) = nested only, the
+#'   rule of earlier versions
+#' @return data.table cell, chrom, start, end, state, top_region, score, level, top_class, n_regions (the called
+#'   regions in the event); plus `config` (that of the top region) when the calls have a `config` column
+#'   ([caller_normal()] with `loh_label = "z"` or `gain_rule = "window"`)
 #' @export
-consolidate_calls = function(calls, regions = NULL, reportable_only = TRUE) {
+consolidate_calls = function(calls, regions = NULL, reportable_only = TRUE, min_overlap = 1) {
+  if (!is.numeric(min_overlap) || length(min_overlap) != 1 || is.na(min_overlap) || min_overlap < 0 || min_overlap > 1)
+    stop("consolidate_calls: min_overlap must be one number in [0, 1] (1 = nested only)", call. = FALSE)
   x = as.data.table(calls)[called == TRUE]
   if (reportable_only) x = x[reportable == TRUE]
   empty = data.table(cell = character(), chrom = character(), start = numeric(), end = numeric(), state = character(),
@@ -1369,13 +1386,15 @@ consolidate_calls = function(calls, regions = NULL, reportable_only = TRUE) {
   # chromosome call of the same chromosome; a call without coordinates nests in no other call, and no call nests in an
   # arm or event without coordinates (the other arm, or a tile that may lie elsewhere on the chromosome). Calls with
   # coordinates on both sides nest by containment. The sort (largest first) puts such regions after the chromosome.
+  # With min_overlap < 1 a call with coordinates also joins a kept call with coordinates that it overlaps by at least
+  # min_overlap of its own length (merges_in()); it is compared with the kept calls only, so chains do not join
   x[, `:=`(start_ = fifelse(is.na(start), 0, start), end_ = fifelse(is.na(end), fifelse(class == "chrom", Inf, 1e12), end))]
   x[, `:=`(size_ = end_ - start_, open_ = is.na(start) | is.na(end), chr_ = class == "chrom")]
   setorder(x, level, cell, chrom, state, -size_, -score)
   nest = function(s, e, open, chr) {
     id = integer(length(s)); es = numeric(); ee = numeric(); eo = logical(); ec = logical()
     for (i in seq_along(s)) {
-      h = which(nests_in(s[i], e[i], open[i], es, ee, eo, ec))
+      h = which(merges_in(s[i], e[i], open[i], es, ee, eo, ec, min_overlap))
       if (length(h)) id[i] = h[1] else {
         es = c(es, s[i]); ee = c(ee, e[i]); eo = c(eo, open[i]); ec = c(ec, chr[i]); id[i] = length(es)
       }
@@ -1397,6 +1416,16 @@ utils::globalVariables(c("size_", "open_", "chr_"))
 # row's lie within the larger one's; when either has none, only when the larger row is the chromosome. Coordinates of
 # open rows as consolidate_calls() sets them (start 0, end Inf for a chromosome, 1e12 otherwise)
 nests_in = function(s, e, open, ps, pe, popen, pchr) fifelse(popen | open, pchr, s >= ps & e <= pe)
+# The merge rule of consolidate_calls(): nested (nests_in()), or, with min_overlap < 1 and coordinates on both sides,
+# an overlap (> 0 bp) of at least min_overlap of the row's own length e - s. min_overlap = 1 is nests_in()
+merges_in = function(s, e, open, ps, pe, popen, pchr, min_overlap = 1) {
+  m = nests_in(s, e, open, ps, pe, popen, pchr)
+  if (min_overlap < 1 && length(ps)) {
+    ov = pmin(e, pe) - pmax(s, ps)
+    m = m | (!open & !popen & ov > 0 & ov >= min_overlap * (e - s))
+  }
+  m
+}
 nest_coords = function(start, end, class) {
   open = is.na(start) | is.na(end)
   s = fifelse(is.na(start), 0, as.numeric(start))
@@ -1548,7 +1577,7 @@ depth_null_bounds = function(rows, scores, gate_q, tpar, params, what = "resolve
   mu_l = params$shifts[["loss"]] / sdp
   # one-copy rows of the one-copy model (`ploidy` 1 with params$haploid_model): their gain / loss are the one-copy
   # states, scored by score_cells() on z / z_scale with the per-row one-copy shifts, so the bounds use the same scale
-  h1 = if (isTRUE(params$haploid_model) && "ploidy" %in% names(src)) which(src$ploidy %in% 1) else integer()
+  h1 = one_copy_rows(src, params)
   if (length(h1)) {
     hs = params$haploid_shifts %||% caller_defaults()$haploid_shifts
     ee = if ("e" %in% names(src)) as.numeric(src$e[h1]) else rep(NA_real_, length(h1))
@@ -1719,8 +1748,10 @@ LABEL_DECISIVE_Q = 0.99
 #'
 #' **Rule**: per cell x chromosome the family rows are taken from the largest down (size, then class: chromosome, arm,
 #' 50 Mb, 20 Mb, then region name; independent of the row order). A row nested in a larger family row that is called
-#' and reportable (nesting as in [consolidate_calls()]: coordinates contained, and a row without coordinates only in
-#' the chromosome; the smallest such row is its parent, which has been decided before it) takes the parent's label and
+#' and reportable (nesting as in [consolidate_calls()] with `min_overlap = 1`: coordinates contained, and a row without
+#' coordinates only in the chromosome; the smallest such row is its parent, which has been decided before it; a row
+#' that only overlaps a larger row inherits nothing, since part of it lies where the larger row says nothing, even
+#' where the events merge overlapping rows of one label) takes the parent's label and
 #' its configuration, unless the row is of class `arm` or `50Mb` and its own label is `loss` or `gain` (not the
 #' parent's) and its z passes the bound of that label at the null quantile `q` (0.99; `gain`: z above `up`, `loss`: z
 #' below `dn` of `depth_null_bounds()`): a decisive sub-event, e.g. an arm loss within a chromosome-wide CN-LOH, keeps
@@ -1781,6 +1812,7 @@ inherit_loh_rows = function(calls, scores = NULL, q = 0.99, tpar = NULL, params 
     set(fr, i = dc, j = "dec_", value = fifelse(fr$state[dc] == "gain", b$z > b$up, b$z < b$dn) %in% TRUE)
   }
   # per group, from the largest row down: the smallest containing reportable row (decided before) is the parent
+  # (containment only, not the overlap rule of the events: a label says nothing about the part of a row outside it)
   inherit = function(s, e, open, chr, rp, st, dec, cls) {
     lab = st; par = rep(NA_integer_, length(s)); kept = 0L
     for (i in seq_along(s)[-1]) {
@@ -1975,19 +2007,46 @@ resolve_window_gain = function(calls, scores, q = 0.99, w = 15, tpar = NULL, par
 #' 50 Mb / 20 Mb window gain within it (the gain extends into it; rows with coordinates), the chromosome row stays
 #' reportable.
 #'
-#' With the chromosome row, the passing window gains of the chromosome that overlap the passing arm without lying
-#' within it (50 Mb / 20 Mb tiles across the arm boundary; rows with coordinates) are switched off the same way, so
-#' that the gain is one event at the arm. The rule is not applied one level down (arm vs its 50 Mb tiles): the tiles
-#' are not aligned with the arms. Nothing else changes (`state`, `score`, `called`, other rows).
+#' **Second-tier gains.** Arms have no second tier, so the arm that carries a second-tier chromosome gain
+#' ([resolve_window_gain()], `resolved` `"score gain, window support"`) usually passes neither tier, and the rule above
+#' never applies to it. For such a chromosome row with no passing arm, an arm **carries** the gain when it meets the
+#' tier-2 conditions that are measured per region, the depth condition (z above `up` at `q`) and a windowed gain LLR
+#' above `w2`, and the other arm **does not** when it shows no depth gain in the sense above (usable, z not above its
+#' bound, not labelled gain by its z). When exactly one arm carries the gain and the other does not (and no passing
+#' tile lies within the other arm), the gain is reported at that arm: the chromosome row is not reportable
+#' (`"extent <arm>"`, as above) and the arm row becomes a called, reportable gain with its own `score` and `thr` (its
+#' combined score and threshold; a row the calls lack, best state neutral, is added from `scores`), `resolved` gets
+#' `"second-tier gain of <chromosome> at this arm"` (`"... (was <state>)"` when it was called as another state), and
+#' `wg`, `wg_f`, `gate_z`, `gate_thr` and `config` (as for a window gain: `"3:0"` when the LOH window term is above
+#' `win_min` or it was called loss / CN-LOH, also when [resolve_loh_label()] has relabelled it gain since, else the
+#' configuration of `wg_f`) are the arm's. A whole-chromosome gain whose arms both pass the depth condition stays a
+#' chromosome event.
+#'
+#' The gain stays one event, but the number of events of the chromosome can change with its extent, as for a
+#' first-tier gain reported at an arm: a reportable gain row that lay in the chromosome's event and does not join the
+#' arm's (e.g. an LOH tile labelled gain by its z in the other arm) becomes an event of its own. With
+#' `loh_label = "z"` the LOH rows nested in a `"3:0"` arm take its label ([inherit_loh_label()]) and are part of its
+#' event. With `loh_label = "score"` no row takes the label of another: an arm called CN-LOH that carries the gain is
+#' a `"3:0"` gain (`"(was cnloh)"`, as an arm that passes the first tier) and a reportable CN-LOH tile within it, until
+#' then part of the arm's CN-LOH event, is an event of its own.
+#'
+#' With the chromosome row, the passing window gains of the chromosome that overlap the passing (or carrying) arm
+#' without lying within it (50 Mb / 20 Mb tiles across the arm boundary; rows with coordinates) are switched off the
+#' same way, so that the gain is one event at the arm. The rule is not applied one level down (arm vs its 50 Mb tiles):
+#' the tiles are not aligned with the arms. Nothing else changes (`state`, `score`, `called`, other rows).
 #' @param calls cell-level calls table after [resolve_window_gain()] (and [resolve_loh_label()])
 #' @param scores scored rows as for [resolve_window_gain()]; their `window_gain` column (the rule's verdict, set by
 #'   [caller_normal()]) when present, else the rule is evaluated on them
 #' @param q,w the window rule's null quantile and windowed LLR threshold ([resolve_window_gain()])
 #' @param tpar Student-t fits per class x stratum ([fit_depth_null()], completed as in [caller_normal()]); NULL = N(0, 1)
-#' @param params [caller_defaults()] (`shifts`, `sd_floor`)
+#' @param params [caller_defaults()] (`shifts`, `sd_floor`, `eps`, `win_min`)
 #' @param regions optional regions table for the coordinates of an arm that is not in the calls
-#' @param w2 the second-tier threshold of [resolve_window_gain()] (used only when `scores` has no `window_gain` column)
-#' @return `calls` with `reportable` and `resolved` updated on the rows reported at an arm's extent
+#' @param w2 the second-tier threshold of [resolve_window_gain()]: the rule's verdicts when `scores` has no
+#'   `window_gain` column, and the windowed gain LLR an arm needs to carry a second-tier chromosome gain (`Inf`, the
+#'   default here: second-tier gains are not narrowed; [caller_normal()] passes `gain_window_min2`, or `Inf` with
+#'   `gain_at_arm = FALSE`)
+#' @return `calls` with `reportable` and `resolved` updated on the rows reported at an arm's extent, and the arm rows
+#'   that report a second-tier gain
 #' @keywords internal
 window_gain_extent = function(calls, scores, q = 0.99, w = 15, tpar = NULL, params = caller_defaults(), regions = NULL,
                               w2 = Inf) {
@@ -2013,25 +2072,42 @@ window_gain_extent = function(calls, scores, q = 0.99, w = 15, tpar = NULL, para
   ka = match(key(sc$cell[ar], sc$region[ar]), xk)
   zlab = if ("label_z_up" %in% names(x)) !is.na(ka) & x$called[ka] %in% TRUE & x$state[ka] %in% "gain" & !is.na(x$label_z_up[ka]) else
     rep(FALSE, length(ar))
+  # second-tier chromosome gains: an arm carries one with the per-region tier-2 conditions (depth, windowed gain LLR
+  # above w2); the arms' windowed gain LLR and its fraction from the scores (window_gain_rows() when they lack them)
+  t2 = rep(FALSE, nrow(x))
+  t2[cp] = !is.na(x$resolved[cp]) & grepl(WINDOW_TIER2_RE, x$resolved[cp])
+  wa = if (any(t2) && is.finite(w2)) {
+    if (all(c("wg", "wg_f") %in% names(sc))) list(wg = as.numeric(sc$wg[ar]), wg_f = as.numeric(sc$wg_f[ar])) else
+      window_gain_rows(sc[ar], q, w, tpar, params, w2)[c("wg", "wg_f")]
+  } else list(wg = rep(NA_real_, length(ar)), wg_f = rep(NA_real_, length(ar)))
   a = data.table(g = key(sc$cell[ar], sch[ar]), region = sc$region[ar], pass = wpass[ar],
                  depth = (b$z > b$up) %in% TRUE | zlab, usable = !is.na(b$z) & !is.na(b$up))
-  # one passing arm, and the other arm usable and without a depth gain
-  s = a[, .(n = .N, n_pass = sum(pass), arm = region[pass][1], other = region[!pass][1],
-            other_ok = all(usable[!pass]) & !any(depth[!pass])), by = g]
-  s = s[n == 2L & n_pass == 1L & other_ok == TRUE]
+  a[, carry := (b$z > b$up) %in% TRUE & (wa$wg > w2) %in% TRUE]
+  # one passing arm, and the other arm usable and without a depth gain (tier 1 or 2); or, for a second-tier
+  # chromosome gain without a passing arm, one carrying arm and the other usable and without a depth gain
+  s = a[, .(n = .N, n_pass = sum(pass), n_carry = sum(carry), arm = region[pass][1], other = region[!pass][1],
+            other_ok = all(usable[!pass]) & !any(depth[!pass]), arm2 = region[carry][1], other2 = region[!carry][1],
+            other2_ok = all(usable[!carry]) & !any(depth[!carry])), by = g]
+  s[, tier2 := g %in% key(x$cell[t2], x$chrom[t2]) & n == 2L & n_pass == 0L & n_carry == 1L & other2_ok %in% TRUE]
+  s[tier2 == TRUE, `:=`(arm = arm2, other = other2)]
+  s = s[(n == 2L & n_pass == 1L & other_ok == TRUE) | tier2]
   if (!nrow(s)) return(x[])
+  # coordinates of an arm: from its call row, else from `regions`
+  arm_coords = function(cell, arm) {
+    ko = match(key(cell, arm), xk)
+    os = as.numeric(x$start[ko]); oe = as.numeric(x$end[ko])
+    if (!is.null(regions)) {
+      rg = as.data.table(regions); kr = match(arm, rg$region)
+      os = fifelse(is.na(os), as.numeric(rg$start[kr]), os); oe = fifelse(is.na(oe), as.numeric(rg$end[kr]), oe)
+    }
+    list(s = os, e = oe)
+  }
   # a passing window gain (50 Mb / 20 Mb tile) lying within the other arm is evidence that the gain extends into it:
   # the chromosome stays reportable (rows with coordinates; the arm's from the calls, else from `regions`)
   pt = which(pass & x$class %in% c("50Mb", "20Mb") & key(x$cell, x$chrom) %in% s$g & !is.na(x$start) & !is.na(x$end))
   if (length(pt)) {
-    oth = s$other[match(key(x$cell[pt], x$chrom[pt]), s$g)]
-    ko = match(key(x$cell[pt], oth), xk)
-    os = as.numeric(x$start[ko]); oe = as.numeric(x$end[ko])
-    if (!is.null(regions)) {
-      rg = as.data.table(regions); kr = match(oth, rg$region)
-      os = fifelse(is.na(os), as.numeric(rg$start[kr]), os); oe = fifelse(is.na(oe), as.numeric(rg$end[kr]), oe)
-    }
-    inside = !is.na(os) & !is.na(oe) & x$start[pt] >= os & x$end[pt] <= oe
+    oc = arm_coords(x$cell[pt], s$other[match(key(x$cell[pt], x$chrom[pt]), s$g)])
+    inside = !is.na(oc$s) & !is.na(oc$e) & x$start[pt] >= oc$s & x$end[pt] <= oc$e
     s = s[!g %in% key(x$cell[pt], x$chrom[pt])[inside]]
     if (!nrow(s)) return(x[])
   }
@@ -2042,17 +2118,71 @@ window_gain_extent = function(calls, scores, q = 0.99, w = 15, tpar = NULL, para
                !is.na(x$start) & !is.na(x$end))
   if (length(ti)) {
     ta = s$arm[match(key(x$cell[ti], x$chrom[ti]), s$g)]
-    kt = match(key(x$cell[ti], ta), xk)
-    as_ = x$start[kt]; ae = x$end[kt]
+    tc = arm_coords(x$cell[ti], ta)
+    as_ = tc$s; ae = tc$e
     across = !is.na(as_) & !is.na(ae) & x$start[ti] < ae & x$end[ti] > as_ & !(x$start[ti] >= as_ & x$end[ti] <= ae)
     red = c(red, ti[across]); arm = c(arm, ta[across])
   }
   txt = paste("extent", arm)
   set(x, i = red, j = "reportable", value = FALSE)
   set(x, i = red, j = "resolved", value = fifelse(is.na(x$resolved[red]), txt, paste(x$resolved[red], txt, sep = "; ")))
+  # second tier: the carrying arm reports the gain with its own scores
+  s2 = s[tier2 == TRUE]
+  if (nrow(s2)) x = report_arm_gain(x, sc, s2, a, ar, b, wa, xk, key, params, regions)
   x[]
 }
-utils::globalVariables(c("g", "n_pass", "other_ok", "usable", "depth", "other"))
+utils::globalVariables(c("g", "n_pass", "other_ok", "usable", "depth", "other", "carry", "n_carry", "arm2", "other2",
+                         "other2_ok", "tier2"))
+
+# The arm rows of window_gain_extent() that report a second-tier chromosome gain (`s2`: groups g = cell x chromosome
+# with the carrying `arm`): called, reportable gains with their own score / thr (a row the calls lack is added from the
+# scores, with the coordinates of `regions`), `resolved` "second-tier gain of <chromosome> at this arm", and the window
+# columns and configuration of a window gain (resolve_window_gain()). `a`, `ar`, `b`, `wa`: the arm rows of the
+# scores, their depth bounds and windowed gain LLR; `xk` the cell x region keys of the calls
+report_arm_gain = function(x, sc, s2, a, ar, b, wa, xk, key, params, regions) {
+  j = match(key(s2$g, s2$arm), key(a$g, a$region))                  # rows of `a` / `ar`
+  r = ar[j]                                                          # rows of `sc`
+  chr = sub("\r.*$", "", sub("^[^\r]*\r", "", s2$g))
+  add = which(!key(sc$cell[r], sc$region[r]) %in% xk)
+  if (length(add)) {
+    ra = r[add]
+    nw = sc[ra, .(cell = as.character(cell), region, class, state = "gain", score = s_comb, thr = thr_s_comb)]
+    for (e in intersect(c("chrom", "stratum", "fold", "z", "f", "n_hap", "f_state"), intersect(names(x), names(sc))))
+      set(nw, j = e, value = sc[[e]][ra])
+    nw = add_coords(nw, regions)
+    nw[, `:=`(called = FALSE, level = "cell", source = "cell", reportable = FALSE)]
+    if (!"level" %in% names(x)) x[, level := "cell"]
+    x = rbind(x, nw, fill = TRUE)
+    # cell-level rows in the order of the scores, as call_table() writes them; other levels after them
+    skey = key(sc$cell, sc$region)
+    x = x[order(x$level != "cell", match(key(x$cell, x$region), skey))]
+  }
+  lv = if ("level" %in% names(x)) x$level else rep("cell", nrow(x))
+  xi = match(key(sc$cell[r], sc$region[r]), fifelse(lv == "cell", key(x$cell, x$region), NA_character_))
+  for (cn in c("wg", "wg_f", "gate_z", "gate_thr")) if (!cn %in% names(x)) set(x, j = cn, value = NA_real_)
+  if (!"config" %in% names(x)) x[, config := NA_character_]
+  was = x$called[xi] %in% TRUE & x$state[xi] != "gain"
+  old = x$state[xi]
+  wl = win_col(1 - params$eps)
+  # an LOH row: called loss / CN-LOH, also when its z has already relabelled it gain (resolve_loh_label() sets
+  # label_z_up on the called LOH rows only)
+  loh = was & old %in% c("loss", "cnloh")
+  if ("label_z_up" %in% names(x)) loh = loh | (x$called[xi] %in% TRUE & old %in% "gain" & !is.na(x$label_z_up[xi]))
+  if (wl %in% names(sc)) loh = loh | (as.numeric(sc[[wl]][r]) > (params$win_min %||% caller_defaults()$win_min)) %in% TRUE
+  txt = sprintf("second-tier gain of %s at this arm%s", chr, fifelse(was, sprintf(" (was %s)", old), ""))
+  set(x, i = xi, j = "wg", value = wa$wg[j])
+  set(x, i = xi, j = "wg_f", value = wa$wg_f[j])
+  set(x, i = xi, j = "gate_z", value = b$z[j])
+  set(x, i = xi, j = "gate_thr", value = b$up[j])
+  set(x, i = xi, j = "config", value = fifelse(loh, "3:0", gain_config(wa$wg_f[j])))
+  set(x, i = xi, j = "score", value = as.numeric(sc$s_comb[r]))
+  set(x, i = xi, j = "thr", value = as.numeric(sc$thr_s_comb[r]))
+  set(x, i = xi, j = "resolved", value = fifelse(is.na(x$resolved[xi]), txt, paste(x$resolved[xi], txt, sep = "; ")))
+  set(x, i = xi, j = "state", value = "gain")
+  set(x, i = xi, j = "called", value = TRUE)
+  set(x, i = xi, j = "reportable", value = TRUE)
+  x
+}
 utils::globalVariables(c("wg", "wg_f", "window_gain", "s_comb", "thr_s_comb"))
 
 # The conditions of resolve_window_gain() per row of the scored table `sc`: scope (eligible, class chrom / arm /
@@ -2100,8 +2230,9 @@ window_gain_rows = function(sc, q, w, tpar, params, w2 = Inf) {
 }
 
 # run note of the window gain rule in caller_normal(): the rule, the window gains by class, the second-tier chromosome
-# gains and the score-based reportable gains it switched off (cell-level calls before and after resolve_window_gain())
-window_gain_note = function(before, after, q, w, fr, w2 = Inf) {
+# gains and the score-based reportable gains it switched off (cell-level calls before and after resolve_window_gain());
+# at_arm: gain_at_arm of caller_normal()
+window_gain_note = function(before, after, q, w, fr, w2 = Inf, at_arm = TRUE) {
   b = as.data.table(before); a = as.data.table(after)
   wgain = a[level == "cell" & called %in% TRUE & !is.na(resolved) & grepl("(^|; )window gain", resolved)]
   bys = wgain[, .N, by = class][order(match(class, region_classes()))]
@@ -2113,17 +2244,22 @@ window_gain_note = function(before, after, q, w, fr, w2 = Inf) {
   ra = a[level == "cell" & (reportable %in% TRUE | ext)]
   ne = a[level == "cell" & ext, .N, by = class]
   nt = function(cl) if (cl %in% ne$class) ne$N[ne$class == cl] else 0L
+  # second-tier chromosome gains reported at the arm that carries them (window_gain_extent())
+  n2a = a[level == "cell" & called %in% TRUE & !is.na(resolved) & grepl(ARM_TIER2_RE, resolved), .N]
   sprintf(paste("per-cell gains by the window rule (gain_rule \"window\": z above the larger of the gain midpoint and the %g",
                 "null quantile, and the windowed gain LLR over f %s above %g): %d window gains%s; %s; %d reportable",
-                "score-based gains switched off; %d chromosome window gains reported at arm level (one arm passes, the",
+                "score-based gains switched off; %d chromosome window gains reported at arm level (one arm passes,%s the",
                 "other arm shows no gain; with them %d tiles across the arm boundary)"),
           q, paste(round(fr, 3), collapse = "/"), w, nrow(wgain),
           if (nrow(bys)) paste0(" (", paste(sprintf("%s %d", bys$class, bys$N), collapse = ", "), ")") else "",
           if (is.finite(w2) && w2 < w) sprintf(paste("%d chromosome gains of the second tier (called by the combined score,",
                                                     "the same depth condition, windowed gain LLR above gain_window_min2 %g)"), n2, w2) else
             "second tier off (gain_window_min2 not below gain_window_min)",
-          sum(!kk(rb) %in% kk(ra)), nt("chrom"), sum(ne$N) - nt("chrom"))
+          sum(!kk(rb) %in% kk(ra)), nt("chrom"),
+          if (at_arm) sprintf(" or for a second-tier gain one arm carries it (%d),", n2a) else "", sum(ne$N) - nt("chrom"))
 }
+# `resolved` text of an arm row that reports a second-tier chromosome gain (window_gain_extent())
+ARM_TIER2_RE = "(^|; )second-tier gain of [^;]* at this arm"
 
 # orientation of the allele features for gain_rule "auto" of caller_normal(): the phasing record's `orientation`
 # (cell_features(); call_scn() passes it), else from the long table's `orient` labels of the allelic rows ("anchored"
@@ -2687,7 +2823,10 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #'    per-cell calls by [call_policy()]; 6. pools within cell type
 #'    ([make_pools()]) and, with an `embedding`, kNN pools ([knn_pools()]),
 #'    pooled null thresholds ([pooled_thresholds()]) and pooled calls; 7.
-#'    events ([consolidate_calls()]). Rows with `eligible = FALSE` are dropped first.
+#'    events ([consolidate_calls()] with `min_overlap = params$event_min_overlap`: per cell or pool, chromosome and
+#'    state, a called region nested in a larger one, or overlapping it by at least half of its own length by default,
+#'    is part of the larger one's event, which keeps the larger call's extent and scores). Rows with
+#'    `eligible = FALSE` are dropped first.
 #'
 #' Calibration policy (defaults): null cells are selected on autosomal rows
 #' and null rows are autosomal ([select_null_cells()] `chroms`, `null_chroms`);
@@ -2778,7 +2917,8 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #' rows are called, reportable gains (also rows whose best state was neutral, loss or CN-LOH); called gains in scope
 #' that pass neither tier are no longer reportable. A chromosome window gain with exactly one passing arm, whose other arm
 #' shows no gain, is reported at the arm's extent ([window_gain_extent()]: the chromosome row stays called,
-#' not reportable; the run note counts them). Scores, thresholds, null cells and pools are not changed; chrX,
+#' not reportable; the run note counts them), and so is, with `gain_at_arm = TRUE`, a second-tier gain that one arm
+#' carries without passing. Scores, thresholds, null cells and pools are not changed; chrX,
 #' depth-only rows and named events keep the score rule. The calls then carry `wg`, `wg_f`, `gate_z`, `gate_thr` and
 #' `config` (as with `loh_label = "z"`; a window gain is `3:0` when its LOH window term is above `win_min`, else the
 #' configuration of the best gain fraction), the scores `wg`, `wg_f` and `window_gain` (the rule's verdict, NA out of
@@ -2797,7 +2937,8 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #' `params$win_f_gain = numeric()` (yaml: `loh_label: "score"` and `gain_rule: "score"` in the `normal:` block,
 #' `win_f_gain: []`) give the calls, events, thresholds, null cells and scores of the version before these defaults.
 #' @param feat features long table (`vignette("lasco-outputs", package = "lasco")`)
-#' @param params [caller_defaults()]; a partial list is completed with the defaults (keys it lacks take their default)
+#' @param params [caller_defaults()]; a partial list is completed with the defaults (keys it lacks take their default);
+#'   `haploid_model = "auto"` (the default) uses the one-copy model when the features carry one-copy rows (`ploidy` 1)
 #' @param cell_meta optional table `cell` (+ `cell_type`) overriding the features' cell types; cells it gives no type
 #'   (absent, or NA there) keep the features' cell type
 #' @param multiplets cells flagged as multiplets (never null cells, never pooled)
@@ -2842,6 +2983,9 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #'   small 2:1 chromosome gains when the population phase is right and admits more score-called gains without
 #'   orientation-free support (the null windowed LLR of such rows exceeds 3 about four times as often as 5); 5 is the
 #'   stricter setting. `gain_window_min` or more, or `Inf`, switches the tier off
+#' @param gain_at_arm report a second-tier chromosome gain that one arm carries at that arm ([window_gain_extent()];
+#'   default `TRUE`). `FALSE` leaves it a gain of the whole chromosome, as in lasco 0.2.2; the second tier itself and
+#'   the extent of the gains with a passing arm do not depend on it
 #' @return `lasco` (mode normal) with `scores`, `thresholds` (column `level`:
 #'   cell (folds 0 to `n_folds`), pool_type, pool_knn (fold 0 only)), `calls` (cell and pool level; `resolved`
 #'   for gains changed by [resolve_nested()]; with `gain_gate = "z"` also its `gate_z`, `gate_thr`; with
@@ -2860,12 +3004,22 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
                          sex = NULL, resolve_gains = TRUE, gain_min_dl = 0, gain_gate = "dl", gain_gate_q = 0.95,
                          pool_loo = TRUE, pool_standardize = TRUE, null_chroms = paste0("chr", 1:22), phasing = NULL,
                          loh_label = "z", loh_label_q = 0.80, gain_rule = "auto", gain_window_q = 0.99,
-                         gain_window_min = 15, gain_window_min2 = 3) {
+                         gain_window_min = 15, gain_window_min2 = 3, gain_at_arm = TRUE) {
   rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   params = fill_params(params)                                 # a partial list means the defaults for the rest
   check_params(params, "caller_normal")
+  # haploid_model "auto": the one-copy model when the features carry one-copy rows (`ploidy` 1: cell_features() builds
+  # them for a male sample by default); the value used is the run's params$haploid_model
+  hap_auto = identical(params$haploid_model, "auto")
+  if (hap_auto)
+    params$haploid_model = any(feat[["ploidy"]] %in% 1) || (!is.null(regions) && any(regions[["ploidy"]] %in% 1))
   null_cells = match.arg(null_cells); depth_model = match.arg(depth_model)
   sex = check_sex(sex, "caller_normal")
+  # as in call_scn() (which resolves "auto" before this call): the default model cannot be used on these features
+  if (hap_auto && !params$haploid_model && identical(sex, "male") && any(feat[["chrom"]] %in% "chrX"))
+    warning(paste("caller_normal: the features of this male sample have no one-copy rows (built by lasco 0.2.2 or earlier, or",
+                  "with haploid_model FALSE), so chrX is scored with the two-copy model, not with the default one-copy model:",
+                  "recompute the features (cell_features()) to use it, or set params$haploid_model FALSE"), call. = FALSE)
   if (!identical(length(gain_gate), 1L) || !gain_gate %in% c("dl", "z"))
     stop("caller_normal: gain_gate must be 'dl' or 'z', not '", paste(gain_gate, collapse = ", "), "'", call. = FALSE)
   if (gain_gate == "z" && (!is.numeric(gain_gate_q) || length(gain_gate_q) != 1 || is.na(gain_gate_q) || gain_gate_q <= 0 || gain_gate_q >= 1))
@@ -2885,6 +3039,8 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
   if (gain_rule != "score" && (!is.numeric(gain_window_min2) || length(gain_window_min2) != 1 || is.na(gain_window_min2) ||
                                gain_window_min2 < 0))
     stop("caller_normal: gain_window_min2 must be one number >= 0 (Inf: no second tier)", call. = FALSE)
+  if (gain_rule != "score" && (!is.logical(gain_at_arm) || length(gain_at_arm) != 1 || is.na(gain_at_arm)))
+    stop("caller_normal: gain_at_arm must be TRUE or FALSE", call. = FALSE)
   # state set (params$states_normal): validated before any work; "auto" needs to know whether there are votes
   ss = normal_state_set(params, phasing, votes = any(as.data.table(feat)$n_hap > 0, na.rm = TRUE))
   states = caller_states(ss$set, params)
@@ -3090,8 +3246,8 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
   # can show a depth gain of the other arm)
   if (gain_win) {
     calls = window_gain_extent(calls, sc, q = gain_window_q, w = gain_window_min, tpar = tpar, params = params,
-                               regions = regions, w2 = gain_window_min2)
-    gain_note = window_gain_note(pre, calls, gain_window_q, gain_window_min, gf, gain_window_min2)
+                               regions = regions, w2 = if (gain_at_arm) gain_window_min2 else Inf)
+    gain_note = window_gain_note(pre, calls, gain_window_q, gain_window_min, gf, gain_window_min2, gain_at_arm)
   }
   if (loh_label == "z" || gain_win) calls = label_config(calls, sc, states, if (has_win) win_score else "none", params)
   # with loh_label "z": nested rows of the LOH family take the label of the larger called row they lie in
@@ -3211,7 +3367,9 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
     }
   }
   all_calls = rbindlist(c(list(calls), pcalls), fill = TRUE)
-  events = consolidate_calls(all_calls, regions)
+  # 7. events: nested calls, and calls that overlap a larger call of the same state by params$event_min_overlap of
+  # their length, are one event with the larger call's extent and scores
+  events = consolidate_calls(all_calls, regions, min_overlap = params$event_min_overlap %||% 1)
   # regions left without any threshold after borrowing (a class without null rows whose sd_class has no thresholds
   # either, e.g. an event whose sd_class is not among the region classes): scored but never called. Without
   # pool_events the pools of classes without null pools are left uncalled by design and not listed

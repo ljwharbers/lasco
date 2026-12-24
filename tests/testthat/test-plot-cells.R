@@ -529,6 +529,10 @@ pc_old_tracks = function(tr, agg = 5e6) {
 pc_layers = function(p, n = 3) lapply(seq_len(n), function(i) lapply(seq_along(p[[i]]$layers), function(j) ggplot2::layer_data(p[[i]], j)))
 # index of the first layer of a ggplot whose geom is `geom`
 pc_layer_of = function(p, geom) which(vapply(p$layers, function(l) inherits(l$geom, geom), logical(1)))[1]
+# the y of all point layers of a depth panel (the windows: points, and triangles on the top edge for clamped ones)
+pc_points_y = function(p) unlist(lapply(which(vapply(p$layers, function(l) inherits(l$geom, "GeomPoint"), logical(1))),
+                                        function(i) ggplot2::layer_data(p, i)$y), use.names = FALSE)
+pc_n_points = function(p) length(pc_points_y(p))
 
 test_that("cell_tracks: bins add depth and BAF sizes; the rows of earlier versions stay as they were", {
   feat = pc_features()
@@ -568,7 +572,8 @@ test_that("style = \"classic\" draws the figure of 0.2.2, also from tracks of ea
   skip_if_not_installed("ggplot2")
   skip_if_not_installed("patchwork")
   expect_identical(names(formals(plot_cell_tracks)),
-                   c("tracks", "cell", "ylim_log2", "min_hap", "raster", "base_size", "style", "bin", "cn_max"))
+                   c("tracks", "cell", "ylim_log2", "min_hap", "raster", "base_size", "style", "bin", "cn_max", "mirror",
+                     "labels", "mark_clamped"))
   expect_identical(eval(formals(plot_cell_tracks)$style), c("cn", "classic"))
   feat = pc_features()
   res = pc_result(feat)
@@ -653,8 +658,8 @@ test_that("bin = \"auto\" picks the window size by the fragment count; a number 
   expect_identical(nrow(ggplot2::layer_data(p[[1]], pt)), nrow(tr$depth[size == want]))
   # one window size per figure: 1 Mb depth with the BAF at agg (not below it), named in the title
   p1 = plot_cell_tracks(tr, cb, raster = FALSE, bin = 1e6)
-  expect_match(p1[[1]]$labels$title, "1 Mb bins (BAF 5 Mb)", fixed = TRUE)
-  expect_identical(nrow(ggplot2::layer_data(p1[[1]], pt)), nrow(tr$depth[size == 1e6]))
+  expect_match(p1[[1]]$labels$title, "1 Mb bins (haplotype fraction 5 Mb)", fixed = TRUE)
+  expect_identical(pc_n_points(p1[[1]]), nrow(tr$depth[size == 1e6]))   # points and clamped-window triangles
   expect_identical(nrow(ggplot2::layer_data(p1[[2]], pc_layer_of(p1[[2]], "GeomPoint"))), nrow(tr$baf[size == 5e6 & n_hap >= 3]))
   p10 = plot_cell_tracks(tr, cb, raster = FALSE, bin = 1e7)
   expect_identical(nrow(ggplot2::layer_data(p10[[2]], pc_layer_of(p10[[2]], "GeomPoint"))), nrow(tr$baf[size == 1e7 & n_hap >= 3]))
@@ -705,10 +710,10 @@ test_that("the copy-number axis ends at the highest call of the result: at least
   expect_error(plot_cell_tracks(tr, cb[1], cn_max = "big"), "`cn_max` must be NULL or one number")
   # tracks of earlier versions: the highest copy number of their segments, at least 4
   expect_equal(yr(plot_cell_tracks(pc_old_tracks(tr), cb[1], raster = FALSE)), c(-0.15, 4.75))
-  # points above the axis are drawn on its top edge
+  # points above the axis are drawn on its top edge: as triangles (mark_clamped, the default), or as points
   t2 = copy(tr)
   t2$depth = copy(tr$depth)[cell == cb[1] & chrom == "chr2", log2 := 3]
-  p2 = plot_cell_tracks(t2, cb[1], raster = FALSE)[[1]]
+  p2 = plot_cell_tracks(t2, cb[1], raster = FALSE, mark_clamped = FALSE)[[1]]
   d = ggplot2::layer_data(p2, pc_layer_of(p2, "GeomPoint"))
   expect_equal(max(d$y), 4.6)
 })
@@ -759,7 +764,7 @@ test_that("the copy-number style: depth on the copy-number scale, colours by the
   xx = tr$genome[chrom == "chrX", offset + len / 2]
   expect_identical(nrow(s[xmin <= xx & xmax > xx]), 0L)
   # BAF: the expected major and minor fractions (mirrored), a guide at 0.5
-  pb = plot_cell_tracks(tr, cb_conf, raster = FALSE)[[2]]
+  pb = plot_cell_tracks(tr, cb_conf, raster = FALSE, mirror = TRUE)[[2]]
   fl = ggplot2::layer_data(pb, pc_layer_of(pb, "GeomSegment"))
   expect_true(all(c(0.95, 0.05) %in% round(fl$y, 6)))
   # normal mode: an event on the cell's whole-chromosome neutral row; one fitted line at each position
@@ -820,13 +825,14 @@ test_that("plot_cells_pdf puts one legend on each page of the copy-number style"
   expect_length(pages, 2L)
   lg = pages[[1]][[3]]                                       # two cells, then the legend
   expect_s3_class(lg, "ggplot")
-  expect_identical(lg$scales$get_scales("colour")$labels, lasco:::hm_total_labels(8))
-  expect_identical(lg$scales$get_scales("fill")$labels, lasco:::hm_minor_labels())
+  # tumour mode: a second row of faded tones under each key
+  expect_identical(lg$scales$get_scales("colour")$labels, rep(lasco:::hm_total_labels(8), 2))
+  expect_identical(lg$scales$get_scales("fill")$labels, rep(lasco:::hm_minor_labels(), 2))
   expect_s3_class(ggplot2::ggplot_build(lg), "ggplot_built")
   # the last page holds one cell: the legend right under it, the free space below the legend (the cell keeps its height)
   p2 = pages[[2]]
   expect_s3_class(p2[[1]], "patchwork")
-  expect_identical(p2[[2]]$scales$get_scales("colour")$labels, lasco:::hm_total_labels(8))
+  expect_identical(p2[[2]]$scales$get_scales("colour")$labels, rep(lasco:::hm_total_labels(8), 2))
   expect_s3_class(p2[[3]], "spacer")
   expect_equal(p2$patches$layout$heights, c(1, 0.06, 1))
   expect_equal(pages[[1]]$patches$layout$heights, c(1, 1, 0.06))
@@ -923,7 +929,7 @@ test_that("clone_tracks and plot_clone_tracks draw a clone pseudobulk from a tum
   expect_equal(c3$fit[clone != k], ct$fit[clone != k])                   # the other clones unchanged
   expect_match(plot_clone_tracks(c3, k, raster = FALSE)[[1]]$labels$title, "baseline 3", fixed = TRUE)
   p3 = plot_clone_tracks(c3, k, raster = FALSE)[[1]]
-  y3 = ggplot2::layer_data(p3, pc_layer_of(p3, "GeomPoint"))$y
+  y3 = pc_points_y(p3)   # points and clamped-window triangles
   d3 = c3$depth[clone == k]
   top = attr(c3, "cn_max") + 0.6
   expect_equal(sort(y3), sort(pmin(pb$pbase[match(d3$chrom, pb$chrom)] * 3 / 2 * 2^(d3$log2 / ck), top)))
@@ -950,8 +956,8 @@ test_that("cells and clones without any BAF window plot in both styles", {
     for (i in 1:3) expect_s3_class(ggplot2::ggplot_build(p[[i]]), "ggplot_built")
   }
   # the title names the BAF size the tracks would have had
-  expect_match(plot_cell_tracks(tr, cb, raster = FALSE, bin = 1e6)[[1]]$labels$title, "1 Mb bins (BAF 5 Mb)", fixed = TRUE)
-  expect_false(grepl("BAF", plot_cell_tracks(tr, cb, raster = FALSE, bin = 1e7)[[1]]$labels$title))
+  expect_match(plot_cell_tracks(tr, cb, raster = FALSE, bin = 1e6)[[1]]$labels$title, "1 Mb bins (haplotype fraction 5 Mb)", fixed = TRUE)
+  expect_false(grepl("haplotype fraction", plot_cell_tracks(tr, cb, raster = FALSE, bin = 1e7)[[1]]$labels$title))
   # tracks of earlier versions without BAF rows (no `size` column)
   old = pc_old_tracks(cell_tracks(feat, res, cells = cb))
   old$baf = old$baf[0]
@@ -995,7 +1001,7 @@ test_that("plot_cells.R: --style, --bin and the clone profiles of a tumour run",
   od2 = file.path(tempdir(), "plotcells_cli_tum_out2")
   unlink(od2, recursive = TRUE)
   log = run("--run", rd, "--tracks", tf, "--out", od2, "--cores", "1", "--heatmap", "off", "--clone-profiles", "off",
-            "--style", "classic")
+            "--style", "classic", "--labels", "off", "--mirror", "off")
   expect_null(attr(log, "status"), info = paste(log, collapse = "\n"))
   expect_false(file.exists(file.path(od2, "clone_profiles.pdf")))
   expect_gt(nrow(fread(file.path(od2, "cells.tsv"))), 0)
@@ -1003,6 +1009,8 @@ test_that("plot_cells.R: --style, --bin and the clone profiles of a tumour run",
              list(args = c("--bin", "big"), msg = "--bin must be auto or a window size (bp)"),
              list(args = c("--bin", "-5"), msg = "--bin must be auto or a window size (bp)"),
              list(args = c("--clone-profiles", "maybe"), msg = "--clone-profiles must be on or off"),
+             list(args = c("--labels", "maybe"), msg = "--labels must be on or off"),
+             list(args = c("--mirror", "maybe"), msg = "--mirror must be auto, on or off"),
              list(args = c("--bin", "2e6", "--tracks", tf, "--out", od2), msg = "--bin 2000000 is not a window size of the tracks"),
              list(args = c("--bin", "1e7", "--tracks", tf, "--out", od2), msg = "--bin 10000000 is not a window size of the tracks (1000000, 5000000)"),
              list(args = c("--bin"), msg = "--bin needs a value"))
@@ -1023,7 +1031,144 @@ test_that("plot_cells.R: --style, --bin and the clone profiles of a tumour run",
   expect_false(any(grepl("reading features", log, fixed = TRUE)))
   expect_false(dir.exists(od3))
   log = run("--run", rd, "--features", ff, "--out", od3, "--cells", cl, "--cores", "1", "--heatmap", "off",
-            "--clone-profiles", "off", "--agg", "2e6", "--bin", "2e6")
+            "--clone-profiles", "off", "--agg", "2e6", "--bin", "2e6", "--labels", "off", "--mirror", "on")
   expect_null(attr(log, "status"), info = paste(log, collapse = "\n"))
   expect_true(file.exists(file.path(od3, "cells.tsv")))
+})
+
+test_that("the cn style: haplotype-fraction axis, mirror line, state labels off the data, clamped windows, haploid labels", {
+  skip_if_not_installed("ggplot2")
+  skip_if_not_installed("patchwork")
+  feat = pc_features()
+  res = pc_result(feat)
+  ca = res$assignments[clone == "CA", cell][1]
+  cb = intersect(res$assignments[clone == "CB", cell], res$calls[source == "confirmed", cell])[1]
+  tr = cell_tracks(feat, res, cells = c(ca, cb))
+  expect_identical(attr(tr, "orient"), "clone")
+  # the y title of the vote fraction; classic keeps "BAF"
+  p = plot_cell_tracks(tr, cb, raster = FALSE)
+  expect_identical(p[[2]]$scales$get_scales("y")$name, "haplotype\nfraction")
+  expect_identical(plot_cell_tracks(tr, cb, raster = FALSE, style = "classic")[[2]]$scales$get_scales("y")$name, "BAF")
+  # mirror: "auto" leaves the minor fraction's line out for a cell oriented to its clone; TRUE draws it
+  fl = function(p) round(ggplot2::layer_data(p[[2]], pc_layer_of(p[[2]], "GeomSegment"))$y, 6)
+  expect_true(0.95 %in% fl(p))
+  expect_false(0.05 %in% fl(p))
+  expect_true(all(c(0.95, 0.05) %in% fl(plot_cell_tracks(tr, cb, raster = FALSE, mirror = TRUE))))
+  expect_false(0.05 %in% fl(plot_cell_tracks(tr, cb, raster = FALSE, mirror = FALSE)))
+  # ... and draws it for unoriented tracks (normal mode, no clone)
+  nt = cell_tracks(feat, new_lasco("normal", cells = res$cells, regions = res$regions,
+                                    events = data.table(cell = cb, chrom = "chr1", start = NA_real_, end = NA_real_, state = "cnloh",
+                                                        top_region = "chr1", score = 5, level = "cell", top_class = "chrom",
+                                                        n_regions = 1L)),
+                   cells = cb, orient = "none")
+  expect_true(all(c(0, 1) %in% fl(plot_cell_tracks(nt, cb, raster = FALSE))))
+  expect_false(0 %in% fl(plot_cell_tracks(nt, cb, raster = FALSE, mirror = FALSE)))
+  # classic: "auto" keeps the mirrored line of 0.2.2, FALSE leaves it out
+  cl = function(p) round(ggplot2::layer_data(p[[2]], pc_layer_of(p[[2]], "GeomSegment"))$y, 6)
+  expect_true(all(c(0.95, 0.05) %in% cl(plot_cell_tracks(tr, cb, raster = FALSE, style = "classic"))))
+  expect_false(0.05 %in% cl(plot_cell_tracks(tr, cb, raster = FALSE, style = "classic", mirror = FALSE)))
+  expect_error(plot_cell_tracks(tr, cb, mirror = "yes"), "`mirror` must be")
+  # labels: in a lane above the panel (y = Inf, clipping off), longest segment first; FALSE: no label layer; a number
+  # sets the minimal segment length
+  pa = plot_cell_tracks(tr, ca, raster = FALSE)[[1]]
+  tl = pc_layer_of(pa, "GeomText")
+  lb = ggplot2::layer_data(pa, tl)
+  expect_true("2:1" %in% lb$label)
+  expect_true(all(is.infinite(lb$y)))
+  expect_false(pa$coordinates$clip == "on")
+  expect_true(is.na(pc_layer_of(plot_cell_tracks(tr, ca, raster = FALSE, labels = FALSE)[[1]], "GeomText")))
+  g21 = tr$genome[chrom == "chr21", len]
+  expect_true(is.na(pc_layer_of(plot_cell_tracks(tr, ca, raster = FALSE, labels = g21 + 1)[[1]], "GeomText")))
+  expect_false(is.na(pc_layer_of(plot_cell_tracks(tr, ca, raster = FALSE, labels = g21 - 1)[[1]], "GeomText")))
+  expect_error(plot_cell_tracks(tr, ca, labels = "yes"), "`labels` must be TRUE, FALSE or a minimal segment length")
+  # a segment shorter than the default minimum (15 Mb) is not labelled; the longer segment's label comes first
+  r2 = res
+  r2$segments = rbind(copy(res$segments)[!(clone == "CA" & chrom == "chr2")],
+                      data.table(clone = "CA", chrom = "chr2", start = c(0, 5e6, 15e6), end = c(5e6, 15e6, 242e6),
+                                 state = c("1:1", "3:1", "1:1"), n_win = 1L, nA = 0L, nB = 0L, cn = c(2L, 4L, 2L), log2 = 0,
+                                 f = 0.5, llr = 0, confident = TRUE, label = c("neutral", "gain", "neutral"), ploidy = 2L), fill = TRUE)
+  t2 = cell_tracks(feat, r2, cells = ca)
+  l2 = ggplot2::layer_data(plot_cell_tracks(t2, ca, raster = FALSE)[[1]], tl)
+  expect_false("3:1" %in% l2$label)
+  expect_identical(l2$label[1], "2:1")
+  expect_true("3:1" %in% ggplot2::layer_data(plot_cell_tracks(t2, ca, raster = FALSE, labels = 5e6)[[1]], tl)$label)
+  # clamped windows: triangles (shape 24) on the top edge, not among the points; mark_clamped = FALSE: points as before
+  t3 = copy(tr)
+  t3$depth = copy(tr$depth)[cell == ca & chrom == "chr2", log2 := 3]
+  p3 = plot_cell_tracks(t3, ca, raster = FALSE, bin = 5e6)[[1]]
+  n2 = nrow(t3$depth[cell == ca & chrom == "chr2" & size == 5e6])
+  pts = pc_layer_of(p3, "GeomPoint")
+  ly = which(vapply(p3$layers, function(l) inherits(l$geom, "GeomPoint"), logical(1)))
+  expect_length(ly, 2L)
+  tri = as.data.table(ggplot2::layer_data(p3, ly[2]))
+  g2 = t3$genome[chrom == "chr2"]
+  expect_identical(nrow(tri[x > g2$offset & x < g2$offset + g2$len + 2.5e6]), n2)
+  expect_equal(unique(tri$y), attr(tr, "cn_max") + 0.6)
+  expect_identical(unique(tri$shape), 24)
+  expect_true(all(ggplot2::layer_data(p3, pts)$y < attr(tr, "cn_max") + 0.6))
+  p3f = plot_cell_tracks(t3, ca, raster = FALSE, bin = 5e6, mark_clamped = FALSE)[[1]]
+  expect_length(which(vapply(p3f$layers, function(l) inherits(l$geom, "GeomPoint"), logical(1))), 1L)
+  expect_identical(nrow(ggplot2::layer_data(p3f, pts)), nrow(ggplot2::layer_data(p3, pts)) + nrow(tri))
+  # no clamped window, no triangle layer
+  expect_length(which(vapply(plot_cell_tracks(tr, cb, raster = FALSE, bin = 5e6)[[1]]$layers,
+                             function(l) inherits(l$geom, "GeomPoint"), logical(1))), 1L)
+  # a window without a depth value (NA log2) on a page without clamped windows: drawn without it, no triangle layer
+  tn = copy(tr)
+  tn$depth = copy(tr$depth)[cell == cb & size == 5e6 & chrom == "chr2" & start == 5e6, log2 := NA]
+  expect_identical(sum(is.na(tn$depth$log2)), 1L)
+  pn = plot_cell_tracks(tn, cb, raster = FALSE, bin = 5e6)[[1]]
+  expect_length(which(vapply(pn$layers, function(l) inherits(l$geom, "GeomPoint"), logical(1))), 1L)
+  expect_identical(nrow(ggplot2::layer_data(pn, pts)),
+                   nrow(ggplot2::layer_data(plot_cell_tracks(tr, cb, raster = FALSE, bin = 5e6)[[1]], pts)) - 1L)
+  expect_error(plot_cell_tracks(tr, ca, mark_clamped = NA), "`mark_clamped` must be TRUE or FALSE")
+  # male chrX: labelled by its copies, "2 (X)", never "2:0"; normal mode loss "0 (X)"
+  expect_identical(lasco:::track_state_text(c("2:0", "2:1", "0:0", "1:0"), c(2L, 3L, 0L, 1L), c(1L, 2L, 1L, 1L),
+                                            c("chrX", "chr1", "chrX", "chrY")), c("2 (X)", "2:1", "0 (X)", "1 (Y)"))
+  rx = res
+  rx$segments = copy(res$segments)[clone == "CA" & chrom == "chrX", `:=`(state = "2:0", label = "gain")]
+  tx = cell_tracks(feat, rx, cells = ca)
+  lx = ggplot2::layer_data(plot_cell_tracks(tx, ca, raster = FALSE)[[1]], tl)$label
+  expect_true("2 (X)" %in% lx)
+  expect_false("2:0" %in% lx)
+  gx = tx$genome[chrom == "chrX", offset + len / 2]
+  lxd = as.data.table(ggplot2::layer_data(plot_cell_tracks(tx, ca, raster = FALSE)[[1]], tl))
+  expect_identical(lxd[abs(x - gx) < 1, label], "2 (X)")
+  # the strip: a call longer than the cell's neutral row (normal mode, a call from 0 over a row that starts later)
+  # shows the call over the whole row
+  c1 = feat$win$windows[chrom == "chr1", .(s = min(start), e = max(end))]
+  ev = data.table(cell = cb, chrom = "chr1", start = 0, end = c1$e + 1e5, state = "cnloh", top_region = "chr1", score = 5,
+                  level = "cell", top_class = "chrom", n_regions = 1L)
+  n3 = cell_tracks(feat, new_lasco("normal", cells = res$cells, regions = res$regions, events = ev), cells = cb, orient = "none")
+  f3 = n3$fit[chrom == "chr1"]
+  expect_true(any(f3$label == "neutral" & f3$start >= min(f3$start[f3$label != "neutral"]) &
+                    f3$end <= max(f3$end[f3$label != "neutral"])))
+  s3 = as.data.table(ggplot2::layer_data(plot_cell_tracks(n3, cb, raster = FALSE)[[3]], 1))
+  g3 = n3$genome[chrom == "chr1"]
+  in3 = s3[xmin < g3$offset + g3$len & xmax > g3$offset]
+  expect_identical(unique(toupper(in3$fill)), toupper(lasco:::track_minor_colours()[["0"]]))
+  # plot_clone_tracks: labels and mark_clamped too
+  ct = clone_tracks(pc_tumour_run())
+  k = ct$meta$clone[1]
+  expect_true(is.na(pc_layer_of(plot_clone_tracks(ct, k, raster = FALSE, labels = FALSE)[[1]], "GeomText")))
+  expect_error(plot_clone_tracks(ct, k, labels = NA), "`labels` must be")
+  expect_identical(plot_clone_tracks(ct, k, raster = FALSE)[[2]]$scales$get_scales("y")$name, "haplotype\nfraction")
+})
+
+test_that("the track legend has a row of faded tones only when fading is drawn, and the haploid note", {
+  skip_if_not_installed("ggplot2")
+  lg = lasco:::track_legend(haploid = TRUE, faded = TRUE)
+  sc = lg$scales$get_scales("colour")
+  tk = names(lasco:::hm_total_colours(8))
+  expect_identical(sc$breaks, c(tk, paste0(tk, "f")))
+  expect_identical(sc$name, "Total copy number (haploid chromosomes: one copy fewer than the key)")
+  pal = lasco:::track_total_colours()
+  expect_identical(unname(pal[["0f"]]), unname(pal[["0"]]))                                # the baseline is never faded
+  expect_identical(unname(pal[["1f"]]), lasco:::hm_fade_colour(lasco:::hm_total_colours(8))[["1"]])
+  expect_match(lg$labels$caption, "Lower row of each key", fixed = TRUE)
+  l0 = lasco:::track_legend(haploid = FALSE, faded = FALSE)
+  expect_identical(l0$scales$get_scales("colour")$breaks, tk)
+  expect_identical(l0$scales$get_scales("fill")$breaks, c("0", "1", "2"))
+  expect_identical(l0$scales$get_scales("colour")$name, "Total copy number")
+  expect_null(l0$labels$caption)
+  expect_s3_class(ggplot2::ggplot_build(lg), "ggplot_built")
 })

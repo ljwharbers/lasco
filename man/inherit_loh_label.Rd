@@ -47,8 +47,10 @@ relabelled by \code{\link[=resolve_loh_label]{resolve_loh_label()}}, or a window
 
 \strong{Rule}: per cell x chromosome the family rows are taken from the largest down (size, then class: chromosome, arm,
 50 Mb, 20 Mb, then region name; independent of the row order). A row nested in a larger family row that is called
-and reportable (nesting as in \code{\link[=consolidate_calls]{consolidate_calls()}}: coordinates contained, and a row without coordinates only in
-the chromosome; the smallest such row is its parent, which has been decided before it) takes the parent's label and
+and reportable (nesting as in \code{\link[=consolidate_calls]{consolidate_calls()}} with \code{min_overlap = 1}: coordinates contained, and a row without
+coordinates only in the chromosome; the smallest such row is its parent, which has been decided before it; a row
+that only overlaps a larger row inherits nothing, since part of it lies where the larger row says nothing, even
+where the events merge overlapping rows of one label) takes the parent's label and
 its configuration, unless the row is of class \code{arm} or \verb{50Mb} and its own label is \code{loss} or \code{gain} (not the
 parent's) and its z passes the bound of that label at the null quantile \code{q} (0.99; \code{gain}: z above \code{up}, \code{loss}: z
 below \code{dn} of \code{depth_null_bounds()}): a decisive sub-event, e.g. an arm loss within a chromosome-wide CN-LOH, keeps

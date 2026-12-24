@@ -75,7 +75,11 @@ Clone baseline (\code{ploidy}): \code{"fit"} (default) fits per clone the copy n
 states are absolute copy numbers; a number in [1, 8] fixes B for every clone; \code{2} is the diploid baseline of 0.1.x (a
 near-triploid or whole-genome-doubled clone is then fitted on a compressed scale: 2:2 as 1:1, 2:0 as 1:0).
 \code{ploidy_tol} (log-likelihood per window, finite, >= 0) is the tolerance within which a baseline of half the best one
-(a whole-genome doubling of the same profile) is preferred. \code{max_cn} (whole number in [5, 20], default 8) is the most
+(a whole-genome doubling of the same profile) is preferred, and within which the candidate baselines are compared on
+their full fits. \code{baseline_rule}: \code{"refined"} (default) chooses, for a clone with allelic information, among those
+candidates within half a copy of the best one the first whole, then half, then quarter-step baseline whose fitted depth contrast is above the floor of its grid and not below that of the best
+candidate of the coarse scan; \code{"scan"} takes the best of the coarse scan, the rule up to 0.2.2 (see
+\code{\link[=fit_clone_states]{fit_clone_states()}} \code{baseline_rule}). \code{max_cn} (whole number in [5, 20], default 8) is the most
 copies in total of a clone state at baseline 2 (\code{\link[=cn_grid]{cn_grid()}}; a baseline B grid reaches max(\code{max_cn}, 2 B + 1)); 5 gives
 the state grids up to 0.2.1. Labels stay relative to the diploid normal (2:1 is a gain
 at any baseline, 1:1 neutral), so a clone with a baseline above 2 has non-neutral segments, and per-cell calls, over
@@ -96,7 +100,43 @@ the same states otherwise share each cell's posterior, few cells reach \code{mem
 \code{min_size} and be dropped before the merge, and their cells end in another clone (e.g. the normal clone).
 Reference: \code{ref_post}, \code{min_ref}. Other:
 \code{doublet_delta}, \code{multiplet_prob} (cells above it are excluded from discovery and pseudobulks), \code{control_min_len},
-\code{repass}, \code{allelic_exclude}.
+\code{allelic_exclude}, \code{repass} (the last assignment round, with the depth relative to the clean reference pool) and its
+guard \code{repass_max_doublet} (default 0.5): that round can fail as a whole, when the clone states fitted on the new
+depth scale fit the clone's own cells worse than a mixture of the clone with another one. When more than this share
+of the cells that were confidently in a clone become doublet-like, when a clone that stays fitted loses every
+confident cell, or when no clone with events is left, the run warns (console, warning and run note, with the clones
+and counts) and goes on from the round before the re-pass, as with \code{repass = FALSE}. 1 or \code{Inf} = no guard (the
+behaviour up to 0.2.2). The counts per clone are in \code{null_fit$clones$repass}. Only clones with at least \code{min_size}
+confident cells before the re-pass count; a clone that the re-pass dissolves (a doublet clone, or one without events,
+which becomes \code{N0}) while others stay is not a failure.
+
+Balanced segments that hide two cell groups (\code{mirror} of the segments; a flag, no state changes): when some cells of a
+clone gained one haplotype of a region and others the other one, the pooled haplotype fraction is balanced and the
+segment is called e.g. 2:2. \code{mirror} is TRUE when the haplotype fractions of a balanced segment's cells form two
+groups on opposite sides of 1/2, with or without balanced cells next to them, and the depth of the cells in these
+groups (\code{mirror_cn}, copies) fits together with their fraction an unbalanced state: some copy number within
+\code{mirror_depth_tol} (0.5, log2) of both groups' copies whose smallest imbalance is at most twice the one seen (two
+groups near 1/3 and 2/3 fit 2:1 at three copies, and nothing at two copies); the two groups' copies must also agree
+within \code{mirror_group_tol} (0.25, log2). The condition on the state is weak: from about 3.6 copies on it accepts every
+fraction that the test accepts, so the flag says that two opposite groups of the same depth exist, not which state
+they have. The depth is that of the groups, not of
+the clone: with balanced cells of four copies among them, the pooled depth fits no odd copy number. The phase blocks
+are oriented by one half of the clone's cells for the other half, so that no cell is scored under an orientation its own
+votes made. The blocks are not oriented against each other, so a cell with \code{B} effective blocks on the segment is only
+\code{sqrt(B)} standard errors away from a balanced one, however many votes it has: with a median below \code{mirror_min_blocks}
+(10; short segments, or megabase-long phase blocks) the flag is NA, as on the balanced chrX segments of a female, which
+are not tested. \code{mirror_min_cells} (20) = members with at least \code{mirror_min_votes} (20) votes on the segment that the
+test needs, else NA (\code{Inf}: no test); \code{mirror_min_share} (0.1) = smallest share of the smaller group
+(\code{mirror_share}); \code{mirror_min_llr} (10) = log-likelihood gain of two opposite groups over at most one (below it
+\code{mirror_share} is 0). The depth tolerance allows for a clone whose baseline or contrast is off. On a cell line
+with bulk profiles, haplotype labels shuffled within cells gave gains below 2, but a few cells per clone (up to 5 \%,
+misassigned ones among them) gave gains in the hundreds, so it is \code{mirror_min_share} that decides in large clones.
+The normal clone is the control: \code{N0} is 1:1 everywhere, so opposite groups there can only be cells with too variable
+haplotype fractions (seen in tissue samples with uneven depth, probably damaged nuclei). When \code{N0} shows such groups
+(the same test without the depth condition) on more than half of its testable autosomal segments, \code{mirror} is NA for
+all clones and a run note gives the counts; \code{mirror_share} and \code{mirror_cn} are kept. Without a normal clone, or with
+fewer than 5 testable \code{N0} segments, this control is not available and the flag is given unchecked: \code{TRUE} can then be
+such noise. The tests of all segments, before this control, are in \code{null_fit$clones$mirror}.
 
 \code{checkpoint} (resume cache, "" = off): an .rds path. When the file does not exist the global discovery
 (leaves, merged clones) and the first EM round (with the candidate baselines of \code{ploidy = "fit"} as that round left

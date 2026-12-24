@@ -39,7 +39,11 @@ final clone ids (\code{doublet} TRUE: flagged by an EM round since the clone ids
 has no segments, profiles or assigned cells); every clone id in it is unique. Every doublet flag of the run, with
 the round, the clone id at that time, the best pair, its members and its id set (\code{ids}: \code{global}, \code{trunk} or
 \code{split}), is in \code{null_fit$clones$doublet_log}; \code{null_fit$clones$doublet_clones} holds the ids of the \code{clones}
-rows
+rows. With \code{ploidy = "fit"}, \code{null_fit$clones$baseline_scan} is the baseline scan of the final clone fit (NULL with
+a fixed \code{ploidy}, absent from results of 0.2.2 and earlier): one row per fitted clone (the ids of \code{clones}; not N0,
+which is not fitted, nor doublet clones) and candidate baseline, with \code{clone}, \code{B}, \code{ll} (scan log-likelihood),
+\code{c} and \code{a} (depth contrast and attenuation at the scan's best point), \code{n_cells}, \code{n_win} and \code{c_fit} (the contrast
+of the full fit, NA for candidates that were not fitted; at the clone's \code{baseline} it is the \code{c} of \code{clones})
 }
 \description{
 Full loop: \code{\link[=split_votes]{split_votes()}} (discovery / test halves) -> clone feature matrix (discovery half, re-oriented by the
@@ -49,7 +53,8 @@ discovery (\code{\link[=discover_within]{discover_within()}}) -> \code{\link[=cl
 the singlets with posterior >= \code{member_post}; clones left with fewer than \code{min_size} members leave the member set; the
 assignment's \code{clone} is every cell's likelihood-best clone, \code{confident} = posterior >= \code{min_post} and not
 doublet-like) ->
-\code{\link[=clean_reference]{clean_reference()}} -> optional depth re-pass relative to the clean pool -> per-cell calls. Each cell
+\code{\link[=clean_reference]{clean_reference()}} -> optional depth re-pass relative to the clean pool (rejected when it turns most cells of a
+clone doublet-like: \code{opts$repass_max_doublet}, \code{\link[=clone_defaults]{clone_defaults()}}) -> per-cell calls. Each cell
 inherits its clone's non-neutral segments (\code{source = "inherited"}) and is \code{confirmed} when its own
 score under the clone state (depth + allele LLR vs neutral; allele term two-sided, or one-sided on the clone-oriented
 votes with \code{opts$confirm_sided = "one"}) is above the threshold of the tumour null and above 0 (\code{score > max(thr, 0)}: a negative null threshold never confirms a row on which neutral is at least as likely):

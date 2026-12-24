@@ -989,7 +989,8 @@ test_that("male chrX is depth-only in cell and pooled scores: no CN-LOH state, p
   ff[, cell_type := rep(c("epi", "fib"), length.out = .N)[match(cell, unique(cell))]]
   set.seed(42)
   emb = matrix(rnorm(400 * 5), 400, 5, dimnames = list(unique(ff$cell), NULL))
-  res = caller_normal(ff, regions = rg, embedding = emb, sex = "male", null_cells = "features", n_draws = 1500)
+  res = caller_normal(ff, regions = rg, embedding = emb, sex = "male", null_cells = "features", n_draws = 1500,
+                      params = modifyList(caller_defaults(), list(haploid_model = FALSE)))
   pc = res$calls[level == "pool" & chrom == "chrX"]
   expect_gt(nrow(pc), 100)
   expect_false(any(pc$state == "cnloh"))
@@ -1015,7 +1016,7 @@ test_that("male chrX is depth-only in cell and pooled scores: no CN-LOH state, p
   expect_setequal(unique(pt$sexgrp), c("A", "X"))
   expect_true(all(pt[sexgrp == "X", n_null] > 0))
   expect_true(all(is.na(res$thresholds[level == "cell", sexgrp])))
-  r_off = caller_normal(ff, regions = rg, sex = "male", null_cells = "features", n_draws = 1500, params = modifyList(caller_defaults(), list(pool_sex_thr = FALSE)))
+  r_off = caller_normal(ff, regions = rg, sex = "male", null_cells = "features", n_draws = 1500, params = modifyList(caller_defaults(), list(pool_sex_thr = FALSE, haploid_model = FALSE)))
   expect_false("sexgrp" %in% names(r_off$thresholds))
   # female: no sex chromosomes in the pooled null, so no sex groups and the old path
   rf = fake_regions(tiles = c("10Mb" = 1e7))
@@ -1302,7 +1303,7 @@ test_that("male sample: an autosomal and a chrX named event are both pooled-thre
   ffB[chrom == "chrX", `:=`(nA = 0, nB = 0, n_hap = 0, f = NA_real_)]
   ffB[, cell_type := rep(c("epi", "fib"), length.out = .N)[match(cell, unique(cell))]]
   run = function(ff, rg, pe = TRUE) caller_normal(ff, regions = rg, null_cells = "features", n_draws = 1500, sex = "male",
-                                                 params = modifyList(caller_defaults(), list(pool_events = pe)))
+                                                 params = modifyList(caller_defaults(), list(pool_events = pe, haploid_model = FALSE)))
   rB = run(ffB, rgB)
   rA = run(ffB[region != "evX"], rgA)
   r0 = run(ffB[class != "event"], rg0)
@@ -1848,8 +1849,10 @@ test_that("partial parameter lists mean defaults for the rest (caller_normal, se
   r1 = run(caller_defaults())
   r0 = run(pp)
   for (k in setdiff(names(r1), "params")) expect_identical(r0[[k]], r1[[k]], label = k)
-  expect_identical(r0$params[names(caller_defaults())], caller_defaults())
-  expect_identical(r1$params, caller_defaults())                       # a complete list is kept as it is
+  # haploid_model "auto" is recorded as the value used (FALSE: these features have no one-copy rows)
+  used = modifyList(caller_defaults(), list(haploid_model = FALSE))
+  expect_identical(r0$params[names(caller_defaults())], used)
+  expect_identical(r1$params, used)                                    # a complete list is otherwise kept as it is
   sc = r1$scores[is_null == TRUE]
   ct = setNames(r1$cells$cell_type, r1$cells$cell)
   fun = function(cc, seed) make_pools(cc, ct[cc], 20, seed)
@@ -1954,8 +1957,9 @@ test_that("score_cells: one-copy rows get the one-sided one-copy depth term only
   tp = complete_tpar(ff, fit_depth_null(ff[chrom != "chrX"]))
   st = caller_states("normal")
   p1 = modifyList(caller_defaults(), list(haploid_model = TRUE))
-  s0 = score_cells(ff, st, tp, rho = 0.002)
-  s0b = score_cells(ff[, !"ploidy"], st, tp, rho = 0.002)
+  p0 = modifyList(caller_defaults(), list(haploid_model = FALSE))         # the default "auto" follows the ploidy column
+  s0 = score_cells(ff, st, tp, rho = 0.002, params = p0)
+  s0b = score_cells(ff[, !"ploidy"], st, tp, rho = 0.002, params = p0)
   expect_identical(s0[, !"ploidy"], s0b)                                  # off: the ploidy column is ignored
   s1 = score_cells(ff, st, tp, rho = 0.002, params = p1)
   auto = s1$chrom != "chrX"
@@ -2071,7 +2075,7 @@ test_that("depth_null_bounds: one-copy rows use their one-copy shifts on z / z_s
   rows = data.table(cell = c("a", "b", "c"), region = "r", class = "chrom", stratum = "<20k", z = c(2, -30, 1.5),
                     sd_null = c(0.2, 0.3, 0.1), e = c(400, 50, 800), ploidy = c(2L, 1L, 1L), z_scale = c(NA, 1.5, 2))
   tp = data.table(class = "chrom", stratum = "<20k", t_m = 0.1, t_s = 1.1, t_df = 6)
-  p0 = caller_defaults()
+  p0 = modifyList(caller_defaults(), list(haploid_model = FALSE))
   p1 = modifyList(p0, list(haploid_model = TRUE))
   b0 = depth_null_bounds(rows, NULL, 0.95, tp, p0)
   # off: the ploidy column is ignored (the two-copy bounds of every row, as without the column)

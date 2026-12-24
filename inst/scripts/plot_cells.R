@@ -23,7 +23,7 @@
 
 defaults = list(run = "", tracks = "", features = "", dir = "", sex = "", centromeres = "", out = "", cells = "", per_page = 4,
                 chunk = 500, agg = 5e6, orient = "auto", cores = 8, save_tracks = FALSE, min_hap = 3, heatmap = "auto",
-                style = "cn", bin = "auto", clone_profiles = "on")
+                style = "cn", bin = "auto", clone_profiles = "on", labels = "on", mirror = "auto")
 usage = paste(
   "Single-cell depth / BAF track plots (lasco::cell_tracks, plot_cells_pdf) of one caller run.",
   "Needs the R packages ggplot2 and patchwork (ggrastr, when installed, rasterises the points).",
@@ -49,6 +49,10 @@ usage = paste(
   "  --bin <x>            auto | <bp>: window size of the depth points of the cn style (auto: 1 Mb from 100,000",
   "                       fragments, 5 Mb from 20,000, else 10 Mb); a number must be a window size of the tracks:",
   "                       1e6, 5e6, 1e7 or --agg (with --tracks: a size of those tracks)",
+  "  --labels <x>         on | off: nA:nB state labels of the cn style (segments of at least 15 Mb, above the depth",
+  "                       panel; on a haploid chromosome the copies, e.g. \"2 (X)\"); also in clone_profiles.pdf",
+  "  --mirror <x>         auto | on | off: the line at the expected minor haplotype fraction (auto: not for a cell",
+  "                       oriented to its clone in the cn style)",
   "  --orient <x>         auto | clone | pseudobulk | none (BAF phase-block orientation)",
   "  --min-hap <n>        minimal molecule votes of a BAF point",
   "  --cores <n>          data.table threads",
@@ -82,6 +86,10 @@ if (!is.character(a$heatmap) || !a$heatmap %in% c("auto", "strip", "panel", "non
   fail("--heatmap must be auto, strip, panel, none or off")
 if (!is.character(a$style) || !a$style %in% c("cn", "classic")) fail("--style must be cn or classic")
 if (!is.character(a$clone_profiles) || !a$clone_profiles %in% c("on", "off")) fail("--clone-profiles must be on or off")
+if (!is.character(a$labels) || !a$labels %in% c("on", "off")) fail("--labels must be on or off")
+if (!is.character(a$mirror) || !a$mirror %in% c("auto", "on", "off")) fail("--mirror must be auto, on or off")
+labels = a$labels == "on"
+mirror = switch(a$mirror, auto = "auto", on = TRUE, off = FALSE)
 bin = if (is.character(a$bin) && identical(a$bin, "auto")) "auto" else suppressWarnings(as.numeric(a$bin))
 if (!identical(bin, "auto") && !(length(bin) == 1 && is.finite(bin) && bin > 0)) fail("--bin must be auto or a window size (bp)")
 for (k in c("per_page", "chunk", "agg", "cores", "min_hap")) {
@@ -147,7 +155,7 @@ if (res$mode == "tumour" && a$clone_profiles == "on") {
   r = tryCatch({
     t0 = Sys.time()
     ctr = clone_tracks(res)
-    plot_clones_pdf(ctr, file.path(out, "clone_profiles.pdf"))
+    plot_clones_pdf(ctr, file.path(out, "clone_profiles.pdf"), labels = labels)
     cli_log(sprintf("clone_profiles.pdf: %d clones, %.1f min", nrow(ctr$meta), as.numeric(difftime(Sys.time(), t0, units = "mins"))))
   }, error = function(e) e)
   if (inherits(r, "error")) {
@@ -256,7 +264,8 @@ m[, page := (seq_len(.N) - 1L) %/% a$per_page + 1L, by = file]
 for (f in unique(m$file)) {
   t0 = Sys.time()
   cc = m[file == f, cell]
-  plot_cells_pdf(tr, file.path(out, f), cells = cc, per_page = a$per_page, min_hap = a$min_hap, style = a$style, bin = bin)
+  plot_cells_pdf(tr, file.path(out, f), cells = cc, per_page = a$per_page, min_hap = a$min_hap, style = a$style, bin = bin,
+                 labels = labels, mirror = mirror)
   cli_log(sprintf("%s: %d cells, %.1f MB, %.1f min", f, length(cc), file.size(file.path(out, f)) / 2^20,
                   as.numeric(difftime(Sys.time(), t0, units = "mins"))))
 }

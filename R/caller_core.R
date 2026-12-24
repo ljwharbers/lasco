@@ -67,8 +67,17 @@ utils::globalVariables(c("z", "t_m", "t_s", "t_df", "snp1", "rho", "n_rows", "nA
 #'   * `n_folds` cross-validation folds of the null thresholds (4);
 #'   * `n_pool` cells per pool (20);
 #'   * `chrx_centromere` chrX centromere (bp, hg38) for female chrX arms;
-#'   * `haploid_model` opt-in one-copy model of the male sex chromosomes in normal mode (FALSE; ignored for females
-#'     and in tumour mode): the usable chrY bins enter the features (depth only, expected depth from the same-sample
+#'   * `haploid_model` one-copy model of the male sex chromosomes in normal mode: `"auto"` (the default; on for a
+#'     male sample in normal mode, off otherwise), TRUE or FALSE (FALSE, the default up to lasco 0.2.2, is the
+#'     two-copy model of those versions; TRUE for a female sample or in tumour mode is ignored, with a note or a
+#'     warning). [call_scn()] resolves `"auto"` from the sex and the mode and records the value it used (TRUE / FALSE)
+#'     in the result's `params` and `params.yaml`; [cell_features()] resolves it from the sex and the normalisation (on
+#'     for a male sample with `celltype` or `loo`), [caller_normal()] from the features (on when they carry one-copy
+#'     rows, `ploidy` 1), as do the lower-level scorers ([score_cells()], [event_fdr()]). Why it is the default: a male chrX row has no allele term, so with the two-copy states any positive depth
+#'     LLR is a call (a call needs a score above both its threshold and 0, and the null thresholds, set on autosomal
+#'     rows whose balanced alleles count against every state, are below 0). The gain LLR turns positive at half the
+#'     gain shift and the loss LLR at half the larger loss shift, so depth noise on the single chrX is called mostly as
+#'     gains. With the model on, the usable chrY bins enter the features (depth only, expected depth from the same-sample
 #'     pseudobulk with the cell's size factor of the other bins, so one copy is neutral), regions of male chrX / chrY
 #'     get `ploidy` 1 and are scored with `haploid_shifts` and a one-sided depth term ([ll_depth_shift()]
 #'     `one_sided`), and their per-cell thresholds come from the autosomal null rows scored the same way (`haploid_thr`). Loss of Y and male X
@@ -122,6 +131,12 @@ utils::globalVariables(c("z", "t_m", "t_s", "t_df", "snp1", "rho", "n_rows", "nA
 #'   * `pool_tail_k` shrinkage pseudo-count of the pooled tail factor (30 effective pools);
 #'   * `pool_tail_xfit` cross-fit the pooled tail ([pooled_thresholds()]): the region scale and the
 #'     threshold are estimated on pools of two disjoint halves of the null cells (TRUE);
+#'   * `depth_noise_k` normal mode, the `noisy_depth` flag of the cells table ([cell_depth_noise()]): a cell is flagged
+#'     when the log of its arm-level depth noise (`depth_noise`, the cell's `sd_null` of the arm class) is above the
+#'     median plus `depth_noise_k` robust SDs (MAD) of the log over the cells of its depth stratum (3). A flag only: no
+#'     cell is dropped and no call changes;
+#'   * `depth_noise_min_cells` the fewest cells with a measure that a depth stratum needs to be its own reference (the
+#'     cells of a smaller stratum are compared with all cells of the run); a run with fewer gets `noisy_depth` NA (30);
 #'   * `win_allelic` windowed, orientation-free allele term of [cell_features()] ([window_allelic_features()]):
 #'     `"auto"` (computed with chromosome-scale, i.e. hybrid, phasing), TRUE (always) or FALSE (never); any other value
 #'     stops;
@@ -158,7 +173,26 @@ utils::globalVariables(c("z", "t_m", "t_s", "t_df", "snp1", "rho", "n_rows", "nA
 #'     chromosome at that span (bp). `"off"`, `NULL` or `Inf`: no cap (the behaviour before the parameter; `"off"` is
 #'     the yaml and command-line form, since a yaml `null` keeps the default, and a list without the key, e.g. after
 #'     `params$phase_span = NULL`, is filled with the default `"auto"`). Normal mode ignores it (an explicit number
-#'     gives a run note).
+#'     gives a run note);
+#'   * `event_min_overlap` normal mode: two called regions of one cell (or pool), chromosome and state are one event
+#'     when the smaller lies within the larger or overlaps it by at least this fraction of its own length (0.5); the
+#'     event keeps the extent and scores of the larger ([consolidate_calls()] `min_overlap`). 1 = nested regions only
+#'     (the rule of earlier versions), 0 = any overlap. At 0.5 a 50 Mb tile across a centromere that lies mostly in
+#'     an arm called with the same state is part of the arm's event, and one that lies mostly in the other arm stays
+#'     an event of its own; a 20 Mb tile across a 50 Mb tile boundary (half in each) joins a called 50 Mb tile.
+#'     Tumour mode merges nested calls only;
+#'   * `retained_p` normal mode, the retained homolog of a per-cell loss or CN-LOH event (`retained_hap` of
+#'     `events.tsv`, [call_scn()]): the haplotype with more votes in the event's top region is named only when the
+#'     two-sided beta-binomial p-value of its vote count against a balanced fraction of 0.5 (with the run's allelic
+#'     rho) is below this value (0.01);
+#'   * `null_max_rho`, `allow_null_share` tumour mode without flagged null cells, when the selection of null cells keeps
+#'     more than two thirds of the cells ([tumour_null_fit()]): a rho of the selected cells above `null_max_rho` (0.1) is
+#'     not one of normal cells, and the run stops, because the selection has most likely kept the tumour. 0.1 is a
+#'     standard deviation of the haplotype fraction of 0.16, about the shift of one extra copy (1/6) in every cell; in
+#'     stored runs the normal cells of seven samples gave rho 0.0003 to 0.09, a cell line called without normal cells 0.35
+#'     to 0.39. `Inf` = never
+#'     stop. `allow_null_share` TRUE (default FALSE) goes on in that case, with a warning and a caution in the run notes.
+#'     Normal mode ignores both.
 #'
 #' The guard bound (about 9.2) is below `win_min` (15), so the windowed term never raises a selected null cell's
 #' chromosome or arm row: the per-row null false-call rates are those of the oriented scores, and the windowed calls are
@@ -185,7 +219,7 @@ caller_defaults = function() {
     n_folds = 4,
     n_pool = 20,
     chrx_centromere = c(58605580, 62412542),
-    haploid_model = FALSE,
+    haploid_model = "auto",
     haploid_shifts = c(loss = -6.16, gain = 0.98),
     haploid_thr = TRUE,
     haploid_scale = TRUE,
@@ -208,6 +242,8 @@ caller_defaults = function() {
     pool_tail_q = 0.99,
     pool_tail_k = 30,
     pool_tail_xfit = TRUE,
+    depth_noise_k = 3,
+    depth_noise_min_cells = 30,
     win_allelic = "auto",
     win_size = 1e6,
     win_f = 0.98,
@@ -218,7 +254,11 @@ caller_defaults = function() {
     win_score = "max",
     win_min = 15,
     null_win_guard = TRUE,
-    phase_span = "auto"
+    phase_span = "auto",
+    event_min_overlap = 0.5,
+    retained_p = 0.01,
+    null_max_rho = 0.1,
+    allow_null_share = FALSE
   )
 }
 
@@ -226,6 +266,22 @@ caller_defaults = function() {
 # with a hybrid phase it recovered the tumour-mode clone discovery of read-backed block phasing, which the uncapped
 # chromosome-scale phase loses (2e5 also worked); see caller_defaults().
 phase_span_auto = function() 1e5
+
+# The one-copy model of a run (caller parameter haploid_model, caller_defaults()): TRUE or FALSE as given, "auto" (the
+# default) resolved to TRUE for a male sample in normal mode and FALSE otherwise (female or unknown sex, tumour mode).
+# `normal` is TRUE for normal mode (call_scn()) or a normalisation that keeps a same-sample reference (cell_features():
+# celltype / loo). Any other value is returned as given, so that check_params() stops on it
+resolve_haploid_model = function(value, sex, normal = TRUE) {
+  if (!identical(value, "auto")) return(value)
+  identical(sex, "male") && isTRUE(normal)
+}
+
+# The rows of `d` that the one-copy model scores: those with `ploidy` 1, unless params$haploid_model is FALSE (or absent).
+# "auto" follows the features here as in caller_normal(): cell_features() writes `ploidy` 1 only when the model is on
+one_copy_rows = function(d, params) {
+  h = params$haploid_model
+  if ((isTRUE(h) || identical(h, "auto")) && "ploidy" %in% names(d)) which(d$ploidy %in% 1) else integer()
+}
 
 # A parameter list completed with caller_defaults() for the keys it lacks, so that a hand-built partial list means
 # "the defaults for the rest" in the user-facing entry points (caller_normal(), select_null_cells(),
@@ -257,8 +313,8 @@ warn_once = function() {
 # (call_scn(), cell_features(), caller_normal(), select_null_cells(), pooled_thresholds(), null_selection_check()).
 # Stops naming the parameter, what it means and the value given; returns `params` invisibly. Keys a list lacks are not
 # checked, and `strata_labels`, `win_min`, `win_size`, `win_f_gain`, `phase_span` may be NULL (generated labels; the code's
-# defaults; no cap). The logical options of the one-copy model (haploid_model, haploid_thr, haploid_scale) must be TRUE or
-# FALSE. The string options (calib, calib_rho, pool_events, states_normal, win_score, win_allelic, gc_method) keep their
+# defaults; no cap). The logical options of the one-copy model (haploid_thr, haploid_scale) must be TRUE or FALSE, and
+# haploid_model TRUE, FALSE or "auto". The string options (calib, calib_rho, pool_events, states_normal, win_score, win_allelic, gc_method) keep their
 # own checks where they are read.
 check_params = function(params, where = "caller") {
   bad = function(key, what, v) stop(sprintf("%s: params$%s must be %s, not %s", where, key, what,
@@ -286,6 +342,10 @@ check_params = function(params, where = "caller") {
        "a numeric vector named loss and gain with loss < 0 < gain: the log2 depth shifts of one-copy states (loss -0.98, gain 0.57)")
   rule("k_amp", function(v) num1(v) && v > 0, "one number > 0: the depth shift factor of cn >= 4 (0.975)")
   rule("seed", num1, "one finite number: the RNG seed (1)")
+  rule("depth_noise_k", function(v) num1(v) && v > 0,
+       "one number > 0: the robust SDs above the stratum median of the log depth noise that flag a cell noisy_depth (3)")
+  rule("depth_noise_min_cells", function(v) whole(v) && v >= 3,
+       "one whole number >= 3: the fewest cells a depth stratum needs as the reference of the noisy_depth flag (30)")
   rule("strata_breaks", function(v) is.numeric(v) && all(is.finite(v)) && !is.unsorted(v, strictly = TRUE),
        "strictly increasing finite numbers: the depth strata breaks on clean fragments per cell (20000, 50000)")
   if (has("strata_breaks") && has("strata_labels") && !is.null(params$strata_labels)) {
@@ -308,13 +368,23 @@ check_params = function(params, where = "caller") {
                                     (is.numeric(v) && length(v) == 1L && !is.na(v) && v > 0),
        paste("NULL (off) or one number > 0, \"auto\" (the default: 1e5 on the chromosomes with chromosome-scale phasing) or",
              "\"off\": the tumour-mode cap on the phase-set length (bp; Inf = off)"), null_ok = TRUE)
+  rule("event_min_overlap", function(v) num1(v) && v >= 0 && v <= 1,
+       paste("one number in [0, 1]: the overlap, as a fraction of the smaller region, at which two called regions of one",
+             "cell, chromosome and state are one event in normal mode (0.5; 1 = nested only)"))
+  rule("retained_p", function(v) num1(v) && v > 0 && v < 1,
+       "one number in (0, 1): the p-value below which the retained homolog of a loss / CN-LOH event is named (0.01)")
   tiles = setdiff(region_classes(), c("arm", "chrom", "event", "segment"))
   rule("tile_sizes", function(v) is.numeric(v) && (!length(v) || (!is.null(names(v)) && all(names(v) %in% tiles) &&
                                                                     !anyDuplicated(names(v)) && all(is.finite(v) & v > 0))),
        sprintf("tile sizes (bp, > 0) named by tile class (%s)", paste(tiles, collapse = ", ")))
-  # the one-copy model of the male sex chromosomes (normal mode, opt-in)
+  # the one-copy model of the male sex chromosomes (normal mode; "auto" = on for a male sample)
   flag = function(v) is.logical(v) && length(v) == 1L && !is.na(v)
-  rule("haploid_model", flag, "TRUE or FALSE: the opt-in one-copy model of male chrX / chrY in normal mode (FALSE)")
+  rule("haploid_model", function(v) flag(v) || identical(v, "auto"),
+       "TRUE, FALSE or \"auto\": the one-copy model of male chrX / chrY in normal mode (\"auto\": on for a male sample)")
+  rule("allow_null_share", flag, paste("TRUE or FALSE: tumour mode goes on when the selection of null cells keeps most cells of a sample",
+                                       "without flagged null cells and their rho is above null_max_rho (FALSE)"))
+  rule("null_max_rho", function(v) is.numeric(v) && length(v) == 1L && !is.na(v) && v > 0,
+       "one number > 0: the largest allelic rho that a selected null of normal cells can have (0.1; Inf = no limit)")
   rule("haploid_shifts", function(v) is.numeric(v) && all(c("loss", "gain") %in% names(v)) && all(is.finite(v[c("loss", "gain")])) &&
          v[["loss"]] < 0 && v[["gain"]] > 0,
        "a numeric vector named loss and gain with loss < 0 < gain: the log2 depth shifts of a one-copy region (loss -6.16, gain 0.98)")

@@ -102,6 +102,7 @@ reference:
       - normal_state_set
       - null_false_calls
       - realised_false_calls
+      - cell_depth_noise
       - clean_reference
   - title: Tumour mode
     desc: >

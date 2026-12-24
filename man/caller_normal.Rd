@@ -30,13 +30,15 @@ caller_normal(
   gain_rule = "auto",
   gain_window_q = 0.99,
   gain_window_min = 15,
-  gain_window_min2 = 3
+  gain_window_min2 = 3,
+  gain_at_arm = TRUE
 )
 }
 \arguments{
 \item{feat}{features long table (\code{vignette("lasco-outputs", package = "lasco")})}
 
-\item{params}{\code{\link[=caller_defaults]{caller_defaults()}}; a partial list is completed with the defaults (keys it lacks take their default)}
+\item{params}{\code{\link[=caller_defaults]{caller_defaults()}}; a partial list is completed with the defaults (keys it lacks take their default);
+\code{haploid_model = "auto"} (the default) uses the one-copy model when the features carry one-copy rows (\code{ploidy} 1)}
 
 \item{cell_meta}{optional table \code{cell} (+ \code{cell_type}) overriding the features' cell types; cells it gives no type
 (absent, or NA there) keep the features' cell type}
@@ -105,6 +107,10 @@ which artefacts of the oriented allele term mostly lack (\code{\link[=resolve_wi
 small 2:1 chromosome gains when the population phase is right and admits more score-called gains without
 orientation-free support (the null windowed LLR of such rows exceeds 3 about four times as often as 5); 5 is the
 stricter setting. \code{gain_window_min} or more, or \code{Inf}, switches the tier off}
+
+\item{gain_at_arm}{report a second-tier chromosome gain that one arm carries at that arm (\code{\link[=window_gain_extent]{window_gain_extent()}};
+default \code{TRUE}). \code{FALSE} leaves it a gain of the whole chromosome, as in lasco 0.2.2; the second tier itself and
+the extent of the gains with a passing arm do not depend on it}
 }
 \value{
 \code{lasco} (mode normal) with \code{scores}, \code{thresholds} (column \code{level}:
@@ -128,7 +134,10 @@ state set (\code{params$states_normal}, \code{\link[=normal_state_set]{normal_st
 per-cell calls by \code{\link[=call_policy]{call_policy()}}; 6. pools within cell type
 (\code{\link[=make_pools]{make_pools()}}) and, with an \code{embedding}, kNN pools (\code{\link[=knn_pools]{knn_pools()}}),
 pooled null thresholds (\code{\link[=pooled_thresholds]{pooled_thresholds()}}) and pooled calls; 7.
-events (\code{\link[=consolidate_calls]{consolidate_calls()}}). Rows with \code{eligible = FALSE} are dropped first.
+events (\code{\link[=consolidate_calls]{consolidate_calls()}} with \code{min_overlap = params$event_min_overlap}: per cell or pool, chromosome and
+state, a called region nested in a larger one, or overlapping it by at least half of its own length by default,
+is part of the larger one's event, which keeps the larger call's extent and scores). Rows with
+\code{eligible = FALSE} are dropped first.
 }
 }
 \details{
@@ -221,7 +230,8 @@ even this weak orientation-free support. Arms and tiles have no second tier. Pas
 rows are called, reportable gains (also rows whose best state was neutral, loss or CN-LOH); called gains in scope
 that pass neither tier are no longer reportable. A chromosome window gain with exactly one passing arm, whose other arm
 shows no gain, is reported at the arm's extent (\code{\link[=window_gain_extent]{window_gain_extent()}}: the chromosome row stays called,
-not reportable; the run note counts them). Scores, thresholds, null cells and pools are not changed; chrX,
+not reportable; the run note counts them), and so is, with \code{gain_at_arm = TRUE}, a second-tier gain that one arm
+carries without passing. Scores, thresholds, null cells and pools are not changed; chrX,
 depth-only rows and named events keep the score rule. The calls then carry \code{wg}, \code{wg_f}, \code{gate_z}, \code{gate_thr} and
 \code{config} (as with \code{loh_label = "z"}; a window gain is \code{3:0} when its LOH window term is above \code{win_min}, else the
 configuration of the best gain fraction), the scores \code{wg}, \code{wg_f} and \code{window_gain} (the rule's verdict, NA out of

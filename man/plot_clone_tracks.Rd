@@ -10,7 +10,9 @@ plot_clone_tracks(
   min_hap = 50,
   cn_max = NULL,
   raster = TRUE,
-  base_size = 11
+  base_size = 11,
+  labels = TRUE,
+  mark_clamped = TRUE
 )
 }
 \arguments{
@@ -25,6 +27,10 @@ plot_clone_tracks(
 \item{raster}{rasterise the points (ggrastr)}
 
 \item{base_size}{base font size}
+
+\item{labels}{state labels as in \code{\link[=plot_cell_tracks]{plot_cell_tracks()}} (TRUE, FALSE or a minimal segment length in bp)}
+
+\item{mark_clamped}{windows above the axis as triangles on its top edge, as in \code{\link[=plot_cell_tracks]{plot_cell_tracks()}}}
 }
 \value{
 a patchwork object
@@ -34,8 +40,11 @@ The figure of \code{\link[=plot_cell_tracks]{plot_cell_tracks()}} (\code{style =
 the copy-number scale (\code{base * 2^(log2 / c)} with the clone's contrast \code{c}; the windows of the profiles, 1 Mb by
 default), the split-half oriented B-allele fraction of the windows with at least \code{min_hap} molecule votes, a single
 line at the expected major fraction of each segment (the pseudobulk BAF is oriented to the major allele, so it is not
-mirrored), the called copy number as a thin dark line and the minor-allele strip. The title names the clone, the
-cells of its pseudobulk, its baseline, contrast and window size.
+mirrored), the called copy number as a thin dark line with its state label in the lane above the panel (on a
+haploid chromosome its copies, e.g. "2 (X)") and the minor-allele strip. The title names the clone, the
+cells of its pseudobulk, its baseline, contrast and window size. The haplotype fraction of a clone is the fraction
+of the votes of each window for the haplotype that the other half of the clone's cells favour (split-half
+orientation, \code{\link[=clone_profiles]{clone_profiles()}}), i.e. the major haplotype.
 }
 \seealso{
 \code{\link[=clone_tracks]{clone_tracks()}}, \code{\link[=plot_clones_pdf]{plot_clones_pdf()}}

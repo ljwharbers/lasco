@@ -9,6 +9,10 @@
 # See also: plot_cells.R (genome axis helpers, PDF devices, ggrastr check).
 
 HM_NEUTRAL = "#e6e6ea"
+# the neutral of the minor-allele layer (one minor copy): darker than the total's neutral HM_NEUTRAL (2 copies), so that
+# the two keys differ, also in greyscale (L* 73 against 91), and between the white of a haploid chromosome and the green
+# of two or more copies (L* 58)
+HM_MINOR_NEUTRAL = "#b3b3b8"
 
 # fill colours of the total copy number, keyed by the difference from the baseline: -2 (two or more below), -1, 0, and
 # one step per copy above up to max_cn - 2 (the diploid baseline's max_cn copies)
@@ -25,9 +29,19 @@ hm_total_labels = function(max_cn = 8) {
   lab[length(lab)] = paste(lab[length(lab)], "or more")
   lab
 }
-# fill colours of the minor allele, keyed by its copies: 0 (LOH), 1 (the diploid baseline), 2 or more
-hm_minor_colours = function() c("0" = "#111111", "1" = HM_NEUTRAL, "2" = "#3d9a8b")
+# fill colours of the minor allele, keyed by its copies: 0 (LOH), 1 (the diploid baseline; its own neutral, not the
+# total's), 2 or more
+hm_minor_colours = function() c("0" = "#111111", "1" = HM_MINOR_NEUTRAL, "2" = "#3d9a8b")
 hm_minor_labels = function() c("0 (LOH)", "1", "2 or more")
+# title of the total copy-number key; with haploid chromosomes (filled relative to one copy) a note that their copies
+# are one fewer than the key says
+hm_total_title = function(haploid = FALSE)
+  if (haploid) "Total copy number (haploid chromosomes: one copy fewer than the key)" else "Total copy number"
+# the faded tone of calls not confirmed in a cell (inherited from the clone): 30 % of the way to white, lighter than the
+# full colour and visible on white (3 copies, the palest: #FCDCCA, 1.29 to 1 against 1.16 to 1 at the 60 % of the
+# heatmap of lasco 0.2.2 and 1.20 to 1 at the 50 % of its tracks; the full colour is 1.45 to 1)
+HM_FADE_W = 0.3
+hm_fade_colour = function(col) stats::setNames(hm_blend(col, HM_FADE_W), names(col))
 # colour keys of a total copy number and of the minor allele's copies (names of hm_total_colours() and
 # hm_minor_colours()), relative to the chromosome's baseline: 2 copies, 1 on haploid chromosomes (ploidy 1), where the
 # minor-allele key is the baseline's "1"
@@ -306,27 +320,33 @@ print.cn_heatmap_data = function(x, ...) {
 #' - Fill: the total copy number relative to the chromosome's baseline (2 copies, 1 on haploid chromosomes): baseline
 #'   grey, one copy below light blue, two or more below dark blue, above the baseline a light-to-dark red ramp with
 #'   one step per copy up to `max_cn` (more copies are drawn as `max_cn`). The legend names the copies at the diploid
-#'   baseline.
-#' - LOH layer (`loh`): the copies of the minor allele relative to the baseline's (1; on haploid chromosomes there is
-#'   none and the layer stays neutral): 0 copies (loss of heterozygosity) black, 2 or more green. `"strip"` draws it in
+#'   baseline; with haploid chromosomes in the data its title says that their copies are one fewer than the key (a
+#'   male chrX with 2 copies has the fill of 3).
+#' - LOH layer (`loh`): the copies of the minor allele relative to the baseline's (1): 0 copies (loss of
+#'   heterozygosity) black, 1 a darker neutral grey than the total's (so that the two neutrals differ), 2 or more
+#'   green. Haploid chromosomes have no minor allele. `"strip"` draws it in
 #'   the lower 30 % of each row, only where the minor allele differs from the baseline; with a line colour
 #'   `strip_line`, the strip becomes a band across all diploid chromosomes of every row, whether or not a segment
-#'   covers them (neutral grey where the minor allele has one copy or there is no segment), with the total copy number
+#'   covers them (the grey of one minor copy where the minor allele has one copy or there is no segment), with the total copy number
 #'   above it and the line in between; on haploid chromosomes (those of the data's `haploid`) and under segments with
 #'   ploidy 1 there is no band and no line, and the total fills the row. `"panel"` draws it as a second heatmap to the
-#'   right, with the same rows and genome axis; `"none"` leaves it out; `"auto"` is `"strip"` up to 60 rows
+#'   right, with the same rows and genome axis, on the grey of one minor copy; haploid chromosomes and segments with
+#'   ploidy 1 are left white there. `"none"` leaves it out; `"auto"` is `"strip"` up to 60 rows
 #'   and `"panel"` above (a strip needs about 3 pixels per row).
-#' - Calls that are not confirmed (`faded`: the inherited calls at cell level) are drawn 60 % toward white
-#'   (`inherited = "faded"`; a call at the baseline of its layer stays grey), like the others (`"full"`), or not at all (`"hide"`).
+#' - Calls that are not confirmed (`faded`: the inherited calls at cell level) are drawn 30 % toward white
+#'   (`inherited = "faded"`; a call at the baseline of its layer stays grey), like the others (`"full"`), or not at all
+#'   (`"hide"`). When faded calls are drawn, each key gets a second row with the faded tones.
 #'
 #' Rows sit at y = n, n - 1, ..., 1 from the top (n rows; the first row of `rows` at y = n) on a continuous y axis with
 #' limits `c(0.5, n + 0.5)` and no expansion, so that a panel with the same convention (e.g. a ggtree tree whose tip
 #' order matches) aligns with it when patchwork puts it to the left. `row_gap` leaves white space between neighbouring
 #' rows: each row is drawn from y - 0.5 + row_gap / 2 to y + 0.5 - row_gap / 2, in the heatmaps and the annotation
-#' bars alike. The defaults (`row_gap = 0`, `strip_line = NA`) draw the figure of lasco 0.2.2; `row_gap = 0.15,
+#' bars alike. The defaults (`row_gap = 0`, `strip_line = NA`) draw the layout of lasco 0.2.2 (with the colours,
+#' keys and group lines described here, which differ from 0.2.2); `row_gap = 0.15,
 #' strip_line = "white"` gives rows separated by white space with a full strip band under a white line. Clone and
 #' table rows are labelled on the y axis (`row_labels`, default up to 60 rows). Cell rows carry no labels but an
-#' annotation bar on the left coloured by their group (clone), with thin lines at the group boundaries; a table with a
+#' annotation bar on the left coloured by their group (clone), with thin lines at the group boundaries (`group_line_colour`
+#' over a wider casing of `group_line_casing`, by default black on white, so that they show on black LOH); a table with a
 #' `group` column gets the same bar. Chromosome labels drop the "chr" prefix and skip labels that would overlap.
 #'
 #' A table of segments has columns `row`, `chrom`, `start`, `end` and the copy numbers: `major` + `minor`, `cn_a` +
@@ -352,6 +372,9 @@ print.cn_heatmap_data = function(x, ...) {
 #' @param strip_line colour of a line between the total copy number and the minor-allele strip, which then becomes a
 #'   full band on diploid chromosomes (`NA`, the default, or NULL: no line, the strip only where the minor allele
 #'   differs from one copy); ignored without the strip
+#' @param group_line_colour colour of the lines between groups of rows (cell level, tables with a `group`)
+#' @param group_line_casing colour of a wider line under each group line (default white; `NA` or NULL: none, the black
+#'   lines of lasco 0.2.2, which vanish on black LOH)
 #' @param ... passed to [cn_heatmap_data()] when `x` is not a `cn_heatmap_data` object (e.g. `level = "cell"`,
 #'   `min_frag`, `haploid`)
 #' @return a ggplot (a single panel) or a patchwork object
@@ -359,10 +382,16 @@ print.cn_heatmap_data = function(x, ...) {
 #' @export
 plot_cn_heatmap = function(x, loh = c("auto", "strip", "panel", "none"), inherited = c("faded", "full", "hide"), max_cn = 8,
                            chroms = NULL, annotate = NULL, row_labels = NULL, base_size = 11, raster = TRUE, row_gap = 0,
-                           strip_line = NA, ...) {
+                           strip_line = NA, group_line_colour = "black", group_line_casing = "white", ...) {
   loh = match.arg(loh)
   inherited = match.arg(inherited)
   need_plot_pkgs("plot_cn_heatmap")
+  is_colour = function(x) is.character(x) && length(x) == 1 && !is.na(x) &&
+    !inherits(try(grDevices::col2rgb(x), silent = TRUE), "try-error")
+  if (!is_colour(group_line_colour)) stop("plot_cn_heatmap: `group_line_colour` must be one colour", call. = FALSE)
+  no_casing = is.null(group_line_casing) || (length(group_line_casing) == 1 && is.na(group_line_casing))
+  if (!no_casing && !is_colour(group_line_casing))
+    stop("plot_cn_heatmap: `group_line_casing` must be one colour, NA or NULL", call. = FALSE)
   if (!(is.numeric(max_cn) && length(max_cn) == 1 && !is.na(max_cn) && max_cn >= 3 && max_cn == round(max_cn)))
     stop("plot_cn_heatmap: `max_cn` must be one whole number >= 3", call. = FALSE)
   max_cn = as.integer(max_cn)
@@ -418,11 +447,18 @@ plot_cn_heatmap = function(x, loh = c("auto", "strip", "panel", "none"), inherit
 
   tcols = hm_total_colours(max_cn)
   mcols = hm_minor_colours()
-  fills = c(stats::setNames(tcols, paste0("t", names(tcols))), stats::setNames(hm_blend(tcols), paste0("t", names(tcols), "f")),
-            stats::setNames(mcols, paste0("m", names(mcols))), stats::setNames(hm_blend(mcols), paste0("m", names(mcols), "f")),
+  # faded tones; the baseline keys are never faded (hm_fade_key()), so their "f" entries, shown in the key's row of
+  # faded tones only, keep the full colour
+  tfade = hm_fade_colour(tcols); tfade["0"] = tcols["0"]
+  mfade = hm_fade_colour(mcols); mfade["1"] = mcols["1"]
+  fills = c(stats::setNames(tcols, paste0("t", names(tcols))), stats::setNames(tfade, paste0("t", names(tcols), "f")),
+            stats::setNames(mcols, paste0("m", names(mcols))), stats::setNames(mfade, paste0("m", names(mcols), "f")),
             bg = HM_NEUTRAL, white = "white")
   hap = any(s$ploidy == 1L)
-  t_title = if (hap) "Total copy number (one copy less on haploid chromosomes)" else "Total copy number"
+  t_title = hm_total_title(hap)
+  # a key row of the faded tones whenever a faded call is drawn
+  fade_key = fade && any(s$f)
+  if (fade_key) t_title = paste0(t_title, "\nupper row: confirmed in the cell; lower row: inherited from the clone")
   aes = ggplot2::aes
   lay = function(l) if (rast) ggrastr::rasterise(l, dpi = 300) else l
   rects = function(d, fill_col, ymin_off = -half, ymax_off = half)
@@ -432,14 +468,19 @@ plot_cn_heatmap = function(x, loh = c("auto", "strip", "panel", "none"), inherit
   # at the antialiased edges of the rectangles); `show.legend` (fill) draws every key of the scale (ggplot2 >= 3.5
   # draws by default only the keys of the values in the layer). With a row gap the background is a white panel and
   # one neutral rectangle per row, so that the gaps stay white and the layer opaque
-  bg = if (row_gap > 0) {
+  # `bg_key`: the fill of the background, the total's neutral ("bg") or, in the minor-allele panel, one minor copy ("m1")
+  bg_of = function(bg_key) if (row_gap > 0) {
     rbind(data.table(gx0 = 0, gx1 = glen, y0 = 0.5, y1 = n + 0.5, k = "white"),
-          data.table(gx0 = 0, gx1 = glen, y0 = seq_len(n) - half, y1 = seq_len(n) + half, k = "bg"))
-  } else data.table(gx0 = 0, gx1 = glen, y0 = 0.5, y1 = n + 0.5, k = "bg")
-  heat_layer = function(...)
-    lay(ggplot2::geom_rect(data = rbind(bg, ...), aes(xmin = gx0, xmax = gx1, ymin = y0, ymax = y1, fill = k), colour = NA,
+          data.table(gx0 = 0, gx1 = glen, y0 = seq_len(n) - half, y1 = seq_len(n) + half, k = bg_key))
+  } else data.table(gx0 = 0, gx1 = glen, y0 = 0.5, y1 = n + 0.5, k = bg_key)
+  heat_layer = function(..., bg_key = "bg")
+    lay(ggplot2::geom_rect(data = rbind(bg_of(bg_key), ...), aes(xmin = gx0, xmax = gx1, ymin = y0, ymax = y1, fill = k), colour = NA,
                            show.legend = c(fill = TRUE)))
-  guide_row = function(nk) ggplot2::guide_legend(nrow = if (nk > 10) 2L else 1L, title.position = "top", order = 1)
+  guide_row = function(nk) if (fade_key) ggplot2::guide_legend(ncol = nk, byrow = TRUE, title.position = "top", order = 1) else
+    ggplot2::guide_legend(nrow = if (nk > 10) 2L else 1L, title.position = "top", order = 1)
+  # the breaks and labels of a key, with the row of faded tones under the full ones when fading is drawn
+  key_breaks = function(b) if (fade_key) c(b, paste0(b, "f")) else b
+  key_labels = function(l) if (fade_key) c(l, l) else l
   bnd = if (show_group && n > 1) {
     gr = rows$group
     i = which(gr[-1] != gr[-n])
@@ -452,7 +493,9 @@ plot_cn_heatmap = function(x, loh = c("auto", "strip", "panel", "none"), inherit
   }
   deco = list(if (is.null(vl)) ggplot2::geom_vline(xintercept = g$offset[-1], colour = "grey20", linewidth = 0.25) else
                 ggplot2::geom_segment(data = vl, aes(x = x, xend = x, y = y0, yend = y1), colour = "grey20", linewidth = 0.25),
-              if (length(bnd)) ggplot2::geom_hline(yintercept = bnd, colour = "black", linewidth = 0.3))
+              # group lines over a casing (a wider line under them), so that they show on black LOH and on light fills
+              if (length(bnd) && !no_casing) ggplot2::geom_hline(yintercept = bnd, colour = group_line_casing, linewidth = 0.9),
+              if (length(bnd)) ggplot2::geom_hline(yintercept = bnd, colour = group_line_colour, linewidth = 0.3))
   ylab = rev(rows$row)
   yscale = ggplot2::scale_y_continuous(limits = c(0.5, n + 0.5), expand = c(0, 0), breaks = if (row_labels) seq_len(n) else NULL,
                                        labels = if (row_labels) ylab else NULL)
@@ -479,7 +522,7 @@ plot_cn_heatmap = function(x, loh = c("auto", "strip", "panel", "none"), inherit
     e = cumsum(r$lengths)
     runs = data.table(gx0 = g$offset[e - r$lengths + 1], gx1 = g$offset[e] + g$len[e])[r$values]
     yb = rep(seq_len(n), each = nrow(runs))
-    band = runs[rep(seq_len(.N), n)][, .(gx0, gx1, y0 = yb - half, y1 = yb + strip_top, k = "bg")]
+    band = runs[rep(seq_len(.N), n)][, .(gx0, gx1, y0 = yb - half, y1 = yb + strip_top, k = "m1")]
     totals = rbind(rects(s[ploidy == 2L], "tfill", strip_top, half), rects(s[ploidy == 1L], "tfill"))
     p_tot = ggplot2::ggplot() + heat_layer(band, totals, rects(s[ploidy == 2L], "mfill", -half, strip_top))
     ln = band[, .(gx0, gx1, y = y1)]
@@ -501,23 +544,36 @@ plot_cn_heatmap = function(x, loh = c("auto", "strip", "panel", "none"), inherit
   if (loh == "strip") {
     # the legend of the strip: an invisible point layer on the colour aesthetic (the heatmap layer draws its keys too,
     # hence their fill)
-    dm = data.table(gx = 0, y = 1, mkey = factor(names(mcols), levels = names(mcols)))
+    mk = stats::setNames(c(mcols, mfade), c(names(mcols), paste0(names(mcols), "f")))
+    mb = key_breaks(names(mcols))
+    dm = data.table(gx = 0, y = 1, mkey = factor(mb, levels = mb))
     p_tot = p_tot + ggplot2::geom_point(data = dm, aes(gx, y, colour = mkey), alpha = 0, size = 0, shape = 15) +
-      ggplot2::scale_colour_manual(values = mcols, labels = hm_minor_labels(), name = "Minor-allele copies (strip)", drop = FALSE,
-                                   guide = ggplot2::guide_legend(title.position = "top", order = 2,
-                                                                 override.aes = list(alpha = 1, size = 4, fill = unname(mcols))))
+      ggplot2::scale_colour_manual(values = mk, breaks = mb, labels = key_labels(hm_minor_labels()), name = "Minor-allele copies (strip)",
+                                   drop = FALSE,
+                                   guide = ggplot2::guide_legend(title.position = "top", order = 2, ncol = if (fade_key) length(mcols),
+                                                                 byrow = fade_key,
+                                                                 override.aes = list(alpha = 1, size = 4, fill = unname(mk[mb]))))
   }
   p_tot = p_tot + deco +
-    ggplot2::scale_fill_manual(values = fills, limits = names(fills), breaks = paste0("t", tkeys), labels = hm_total_labels(max_cn),
-                               name = t_title, guide = guide_row(length(tkeys))) +
+    ggplot2::scale_fill_manual(values = fills, limits = names(fills), breaks = key_breaks(paste0("t", tkeys)),
+                               labels = key_labels(hm_total_labels(max_cn)), name = t_title, guide = guide_row(length(tkeys))) +
     xscale + yscale + ggplot2::labs(x = "Chromosome", y = NULL, title = if (loh == "panel") "Total copy number") + th
   plots = list(p_tot)
   widths = 1
 
   if (loh == "panel") {
-    p_min = ggplot2::ggplot() + heat_layer(rects(s[ploidy == 2L & minor != 1L], "mfill")) + deco +
-      ggplot2::scale_fill_manual(values = fills, limits = names(fills), breaks = paste0("m", names(mcols)), labels = hm_minor_labels(),
-                                 name = "Minor-allele copies", guide = ggplot2::guide_legend(title.position = "top", order = 2)) +
+    # the background is one minor copy; haploid chromosomes (and segments with ploidy 1) have no minor allele and stay
+    # white, as in the strip
+    hap_chr = if (!is.null(hd$haploid)) hd$haploid else hm_haploid(hd$segments)
+    gh = g[chrom %in% hap_chr]
+    blank = rbind(if (nrow(gh)) data.table(gx0 = gh$offset, gx1 = gh$offset + gh$len, y0 = 0.5, y1 = n + 0.5, k = "white"),
+                  if (any(s$ploidy == 1L & !s$chrom %in% hap_chr)) rects(s[ploidy == 1L & !chrom %in% hap_chr], "mfill")[, k := "white"])
+    p_min = ggplot2::ggplot() + heat_layer(blank, rects(s[ploidy == 2L & minor != 1L], "mfill"), bg_key = "m1") + deco +
+      ggplot2::scale_fill_manual(values = fills, limits = names(fills), breaks = key_breaks(paste0("m", names(mcols))),
+                                 labels = key_labels(hm_minor_labels()),
+                                 name = if (fade_key) "Minor-allele copies\n(upper: confirmed; lower: inherited)" else "Minor-allele copies",
+                                 guide = ggplot2::guide_legend(title.position = "top", order = 2, ncol = if (fade_key) length(mcols),
+                                                               byrow = fade_key)) +
       xscale + ggplot2::scale_y_continuous(limits = c(0.5, n + 0.5), expand = c(0, 0), breaks = NULL) +
       ggplot2::labs(x = "Chromosome", y = NULL, title = "Minor-allele copies") + th
     plots = c(plots, list(p_min))
@@ -567,10 +623,9 @@ plot_cn_heatmap = function(x, loh = c("auto", "strip", "panel", "none"), inherit
     plots = c(bp, plots)
     widths = c(rep(0.015 * sum(widths), length(bp)), widths)
   }
-  cap = if (fade && any(s$f)) "Lighter colours: calls not confirmed (inherited from the clone)"
-  if (length(plots) == 1L) return(plots[[1]] + ggplot2::labs(caption = cap))
-  p = patchwork::wrap_plots(plots, nrow = 1, widths = widths, guides = "collect") +
-    patchwork::plot_annotation(caption = cap) & ggplot2::theme(legend.position = "bottom", legend.justification = "left")
+  # (no caption for the faded calls: the key's row of faded tones, drawn whenever there is one, says what they are)
+  if (length(plots) == 1L) return(plots[[1]])
+  p = patchwork::wrap_plots(plots, nrow = 1, widths = widths, guides = "collect") & ggplot2::theme(legend.position = "bottom", legend.justification = "left")
   p
 }
 utils::globalVariables(c("tkey", "mkey", "tfill", "mfill", "f", "y0", "y1", "k", "value"))

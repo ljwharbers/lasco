@@ -11,7 +11,7 @@
 # Inputs: a normal-mode `lasco` with its scores ([caller_normal()], [call_scn()] before the scores are dropped);
 #         a features long table for the selection check.
 # Outputs: calls / events with p, q, null_cell, null_borrowed; the expected-false table (`expected_false.tsv`); the
-#          selection check table (`null_selection_check.tsv`).
+#          selection check tables (`null_selection_check.tsv`, by state `null_selection_check_states.tsv`).
 
 utils::globalVariables(c("p", "rep_", "s_", "key_", "grp_", "borrowed_", "n_rows", "n_tested", "n_events", "n_null_called",
                          "n_null_events", "expected_false_calls", "expected_false_events", "chrom_group", "n_exceed",
@@ -190,8 +190,13 @@ borrowed_stat = function(sc, idx, cls, pol, gate) {
 #' calls count once). Every row of the class counts as a null hypothesis (no estimate of the null fraction), and
 #' the null rate is measured on cells *selected* for having no chromosome / arm call at a stricter threshold
 #' ([select_null_cells()]), whose own rows are cleaner than those of an unselected normal cell: both estimates are
-#' lower bounds of the false load. chrX rows borrow the autosomal rate (`null_borrowed`), which ignores
-#' X-inactivation driven allelic imbalance. A class without null rows (named events) takes the rate of its
+#' lower bounds of the false load. chrX and chrY rows borrow the autosomal rate (`null_borrowed`), which ignores
+#' X-inactivation driven allelic imbalance. **For a male sample do not read the X and Y rows as an estimate of the
+#' false calls there**: the borrowed rate is that of autosomal rows called with their alleles (chromosome gains: by the
+#' window gain rule), while a male chrX / chrY row is called on depth alone, so the rate is too low. On a normal male
+#' cell line (727 cells) the table expects 0.21 chrX chromosome gains; the two-copy model called 40 and the one-copy
+#' model (`haploid_model`) calls 3. The one-copy thresholds are set at the `null_q` budget on autosomal null rows
+#' scored on depth alone, which called at 1.1 per 1,000 in that sample, or 0.8 chrX chromosome gains. A class without null rows (named events) takes the rate of its
 #' sd_class's null rows called as event rows (per sd_class x stratum; that call rate also stands for its events).
 #' [null_selection_check()] measures how much the selection lowers the rate.
 #'
@@ -317,7 +322,7 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
   # one-copy rows of the one-copy model (params$haploid_model, `ploidy` 1: male chrX / chrY) are not tested: their
   # thresholds come from the autosomal null rows scored depth-only as one-copy rows (haploid_thresholds()), not from the
   # null rows of their class, so a p-value against those would not describe them
-  if (isTRUE(params$haploid_model) && "ploidy" %in% names(sc)) tested = tested & !(sc$ploidy[k] %in% 1)
+  tested = tested & !(k %in% one_copy_rows(sc, params))
   # calibration groups on the scored rows of the calls (the thresholds' groups, from all null rows of the run)
   cols = intersect(c("class", "sd_class", "stratum", "hstratum"), names(sc))
   ck = calibration_keys(sc[, c(cols, "is_null"), with = FALSE], min_null)
@@ -555,6 +560,15 @@ utils::globalVariables(c("fin_", "top_null", "N", "score", "called", "thr"))
 #' without pools). With `calib_rho = "chrom"` the measured half has no null rows and takes the global rho.
 #' The selection and the scoring of both halves use the run's normal-mode state set (`params$states_normal`,
 #' [normal_state_set()] with `phasing`), as [caller_normal()] does.
+#'
+#' **By state and by reportable call** (attribute `states`; `null_selection_check_states.tsv` of [call_scn()]): the
+#' same measured rows, one table row per class x state x stratum. `n_exceed` splits the exceedances by the label of
+#' their call row (the best-scoring state where a class has no per-cell calls), so the states add up to the table
+#' above. `n_reportable` counts the reportable calls of the state, those a run writes as findings: after
+#' [resolve_nested()], the LOH labels, the window gain rule with its extent, and [call_policy()], with the settings of
+#' `call_args`. A window gain can be reportable without an exceedance, and an exceedance (e.g. of a sub-chromosome
+#' gain) need not be reportable. Every measured row is a null hypothesis of each state, so all rates are over
+#' `n_rows`, and the rate of losses and CN-LOH can be given apart from that of gains; as above, they are upper bounds.
 #' @param feat features long table (as for [caller_normal()])
 #' @param params [caller_defaults()]; a partial list is completed with the defaults
 #' @param multiplets cells never selected as null cells
@@ -567,20 +581,30 @@ utils::globalVariables(c("fin_", "top_null", "N", "score", "called", "thr"))
 #'   cross-validated rate on all null rows)
 #' @param conf confidence level of the intervals
 #' @param phasing the features' phasing record (`features$phasing`; [call_scn()] passes it) or NULL; used by
-#'   `params$states_normal = "auto"` only
+#'   `params$states_normal = "auto"` and by `gain_rule = "auto"` (the reportable calls)
+#' @param call_args named list of the [caller_normal()] arguments that decide the label and the reportable flag of a
+#'   call (`resolve_gains`, `gain_min_dl`, `gain_gate`, `gain_gate_q`, `loh_label`, `loh_label_q`, `gain_rule`,
+#'   `gain_window_q`, `gain_window_min`, `gain_window_min2`, `gain_at_arm`), for the table by state; default: those
+#'   of [caller_normal()]. The exceedances do not depend on them ([call_scn()] passes those of the run)
 #' @return data.table class, stratum (`all` = over the strata), n_rows (measured rows), n_exceed, per_1000 (null and
 #'   real-event exceedances per 1,000 measured rows: an upper bound of the null rate),
 #'   lo_per_1000, hi_per_1000, nominal_per_1000, insample_rows, insample_exceed, insample_per_1000 (the
 #'   cross-validated rate on the selection half's null rows of the same passes), cv_per_1000 (with `false_calls`);
-#'   attribute `halves` (half, select_chroms, measure_chroms, n_cells, n_null_cells)
+#'   attribute `halves` (half, select_chroms, measure_chroms, n_cells, n_null_cells); attribute `states`: data.table
+#'   class, state (loss, gain, cnloh), stratum, n_rows, n_exceed, per_1000, lo_per_1000, hi_per_1000, n_reportable,
+#'   reportable_per_1000, lo_reportable_per_1000, hi_reportable_per_1000 (the last four NA for classes without per-cell
+#'   calls)
 #' @export
 null_selection_check = function(feat, params = caller_defaults(), multiplets = NULL, regions = NULL, depth_model = c("t", "gauss"),
                                 select_args = list(), null_chroms = paste0("chr", 1:22), false_calls = NULL, conf = 0.95,
-                                phasing = NULL) {
+                                phasing = NULL, call_args = list()) {
   rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   params = fill_params(params)                                 # a partial list means the defaults for the rest
   check_params(params, "null_selection_check")
   depth_model = match.arg(depth_model)
+  bad = if (length(call_args)) setdiff(names(call_args) %||% "", NULL_CHECK_CALL_ARGS)
+  if (length(bad)) stop("null_selection_check: call_args takes ", paste(NULL_CHECK_CALL_ARGS, collapse = ", "), ", not ",
+                        paste(dQuote(bad, FALSE), collapse = ", "), call. = FALSE)
   d = copy(as.data.table(feat))
   d[, cell := as.character(cell)]
   if (!"chrom" %in% names(d)) d[, chrom := region_chrom(region, class)]
@@ -598,7 +622,7 @@ null_selection_check = function(feat, params = caller_defaults(), multiplets = N
   # the run's state set (params$states_normal), for the selection as in caller_normal()
   if (!"states" %in% names(sa0))
     sa0$states = caller_states(normal_state_set(params, phasing, votes = any(d$n_hap > 0, na.rm = TRUE))$set, params)
-  meas = list(); ins = list(); hv = list()
+  meas = list(); ins = list(); hv = list(); bys = list()
   # the two half passes repeat the warnings of the data (e.g. no allele votes, window columns): each text once per check
   once = warn_once()
   for (h in names(halves)) {
@@ -611,9 +635,9 @@ null_selection_check = function(feat, params = caller_defaults(), multiplets = N
     # pass: its rows are not measured here (call_s_comb NA), so caller_normal's "no threshold" warning is expected; a
     # half pass has about half the null rows of the run, so its few-null-rows warning is expected too
     r = withCallingHandlers(
-      caller_normal(d, params = params, multiplets = multiplets, regions = regions, null_cells = "features",
-                    depth_model = depth_model, pool_classes = character(), resolve_gains = FALSE, null_chroms = sel_ch,
-                    phasing = phasing),
+      do.call(caller_normal, c(list(d, params = params, multiplets = multiplets, regions = regions, null_cells = "features",
+                                    depth_model = depth_model, pool_classes = character(), null_chroms = sel_ch,
+                                    phasing = phasing), call_args)),
       warning = function(w) {
         if (grepl("^caller_normal: (no threshold for|per-cell thresholds from fewer than)", conditionMessage(w)))
           invokeRestart("muffleWarning")
@@ -625,6 +649,14 @@ null_selection_check = function(feat, params = caller_defaults(), multiplets = N
     irow = k & sc$is_null %in% TRUE
     meas[[h]] = sc[mrow, .(n_rows = .N, n_exceed = sum(call_s_comb)), by = .(class, stratum = as.character(stratum))]
     ins[[h]] = sc[irow, .(insample_rows = .N, insample_exceed = sum(call_s_comb)), by = .(class, stratum = as.character(stratum))]
+    # the measured rows by state: the label of the call row (else the best-scoring state) and its reportable flag
+    ms = sc[mrow, .(class, stratum = as.character(stratum), state = state_comb, ex_ = call_s_comb, rp_ = FALSE)]
+    cc = r$calls[level == "cell"]
+    kc = match(paste(sc$cell, sc$region, sep = "\r")[mrow], paste(cc$cell, cc$region, sep = "\r"))
+    hc = which(!is.na(kc))
+    set(ms, i = hc, j = "state", value = as.character(cc$state[kc[hc]]))
+    set(ms, i = hc, j = "rp_", value = (cc$called & cc$reportable)[kc[hc]] %in% TRUE)
+    bys[[h]] = ms[, .(n_exceed = sum(ex_), n_reportable = sum(rp_)), by = .(class, stratum, state)]
     hv[[h]] = data.table(half = h, select_chroms = paste(sel_ch, collapse = ","), measure_chroms = paste(oth, collapse = ","),
                          n_cells = uniqueN(d$cell), n_null_cells = length(sel$null_cells))
   }
@@ -636,10 +668,12 @@ null_selection_check = function(feat, params = caller_defaults(), multiplets = N
   i = agg(ins, c("insample_rows", "insample_exceed"))
   out = merge(m, i, by = c("class", "stratum"), all = TRUE)
   for (cn in c("n_rows", "n_exceed", "insample_rows", "insample_exceed")) set(out, i = which(is.na(out[[cn]])), j = cn, value = 0L)
+  # Clopper-Pearson bounds per 1,000
   a = (1 - conf) / 2
+  cp_lo = function(k, n) fifelse(k > 0, 1000 * stats::qbeta(a, k, n - k + 1), 0)
+  cp_hi = function(k, n) fifelse(n > k, 1000 * stats::qbeta(1 - a, k + 1, n - k), 1000)
   out[, `:=`(per_1000 = fifelse(n_rows > 0, 1000 * n_exceed / n_rows, NA_real_),
-             lo_per_1000 = fifelse(n_exceed > 0, 1000 * stats::qbeta(a, n_exceed, n_rows - n_exceed + 1), 0),
-             hi_per_1000 = fifelse(n_rows > n_exceed, 1000 * stats::qbeta(1 - a, n_exceed + 1, n_rows - n_exceed), 1000),
+             lo_per_1000 = cp_lo(n_exceed, n_rows), hi_per_1000 = cp_hi(n_exceed, n_rows),
              nominal_per_1000 = 1000 * (1 - params$null_q),
              insample_per_1000 = fifelse(insample_rows > 0, 1000 * insample_exceed / insample_rows, NA_real_))]
   out[n_rows == 0, `:=`(lo_per_1000 = NA_real_, hi_per_1000 = NA_real_)]
@@ -651,6 +685,32 @@ null_selection_check = function(feat, params = caller_defaults(), multiplets = N
                      "insample_rows", "insample_exceed", "insample_per_1000", "cv_per_1000"))
   out = out[order(match(class, region_classes()), stratum != "all", stratum)]
   setattr(out, "halves", rbindlist(hv))
+  # by state: every state for every class x stratum of the table (0 where it has no exceedance; no rates without rows)
+  bs = agg_states(rbindlist(bys))
+  st = out[, .(state = c("loss", "gain", "cnloh")), by = .(class, stratum, n_rows)]
+  st[bs, on = .(class, stratum, state), `:=`(n_exceed = i.n_exceed, n_reportable = i.n_reportable)]
+  for (cn in c("n_exceed", "n_reportable")) set(st, i = which(is.na(st[[cn]])), j = cn, value = 0L)
+  st[!class %in% call_policy("normal")[level == "cell", class], n_reportable := NA_integer_]
+  st[, `:=`(per_1000 = 1000 * n_exceed / n_rows, lo_per_1000 = cp_lo(n_exceed, n_rows), hi_per_1000 = cp_hi(n_exceed, n_rows),
+            reportable_per_1000 = 1000 * n_reportable / n_rows, lo_reportable_per_1000 = cp_lo(n_reportable, n_rows),
+            hi_reportable_per_1000 = cp_hi(n_reportable, n_rows))]
+  for (cn in grep("per_1000$", names(st), value = TRUE)) set(st, i = which(st$n_rows == 0), j = cn, value = NA_real_)
+  setcolorder(st, c("class", "state", "stratum", "n_rows", "n_exceed", "per_1000", "lo_per_1000", "hi_per_1000",
+                    "n_reportable", "reportable_per_1000", "lo_reportable_per_1000", "hi_reportable_per_1000"))
+  st = st[order(match(class, region_classes()), match(state, c("loss", "gain", "cnloh")), stratum != "all", stratum)]
+  setattr(out, "states", st[])
   out[]
 }
+# the arguments of caller_normal() that null_selection_check(call_args = ) takes: those that decide the label and the
+# reportable flag of a call, none that changes a score or threshold
+NULL_CHECK_CALL_ARGS = c("resolve_gains", "gain_min_dl", "gain_gate", "gain_gate_q", "loh_label", "loh_label_q", "gain_rule",
+                         "gain_window_q", "gain_window_min", "gain_window_min2", "gain_at_arm")
+# counts of null_selection_check() by class x state x stratum, summed over the halves, with the rows of all strata
+agg_states = function(b) {
+  s = b[, .(n_exceed = sum(n_exceed), n_reportable = sum(n_reportable)), by = .(class, stratum, state)]
+  rbind(s, b[, .(stratum = "all", n_exceed = sum(n_exceed), n_reportable = sum(n_reportable)), by = .(class, state)],
+        use.names = TRUE)
+}
+utils::globalVariables(c("ex_", "rp_", "i.n_exceed", "i.n_reportable", "n_reportable", "reportable_per_1000",
+                         "lo_reportable_per_1000", "hi_reportable_per_1000"))
 utils::globalVariables(c("lo_per_1000", "hi_per_1000", "nominal_per_1000", "insample_per_1000", "cv_per_1000", "per_1000"))

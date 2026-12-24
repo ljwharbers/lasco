@@ -52,10 +52,11 @@ named vector of region strings (\verb{20q_gain = "chr20:28000000-"}; unnamed one
 features carry no \code{null_fit}; they are not the reference pool (the caller finds and cleans the normal clone
 itself). Without flagged null cells, or with "select", the input null is fitted on the cells without a call on
 the null rows that \code{\link[=tumour_null_fit]{tumour_null_fit()}} selects (on all cells when no stable set of such cells exists, e.g. a
-sample without normal cells). The run warns when no cell is flagged, and also when the selected cells are more
-than two thirds of the cells: a stable selection does not show that they are copy-number neutral (a tumour whose
-cells share clonal events on the null rows passes it too); the run notes say which null was used. Flagged
-copy-number-normal cells give the better null}
+sample without normal cells). The run warns when no cell is flagged, and says so when the selected
+cells are more than two thirds of the cells: a stable selection does not show that they are copy-number neutral
+(a tumour whose cells share clonal events on the null rows passes it too). When none is flagged and the selected
+cells' allelic rho is also above \code{params$null_max_rho} (0.1, more than normal cells have), the run stops;
+\code{params$allow_null_share = TRUE} goes on, with the warning. The run notes say which null was used. Flagged copy-number-normal cells give the better null}
 
 \item{multiplets}{NULL or multiplet flags (\code{\link[=multiplet_table]{multiplet_table()}} forms); normal mode: cells with prob > 0.5
 are never null cells and never pooled; tumour mode: cells with prob > 0.5 are left out of the input null fit
@@ -85,7 +86,8 @@ or a cells x components matrix with cell row names}
 \item{keep_scores}{keep the per cell x region scores in the result (normal mode; large)}
 
 \item{null_check}{normal mode: also run the selection-free check of the per-cell null (\code{\link[=null_selection_check]{null_selection_check()}};
-about doubles the scoring time), stored as \code{null_check} and written as \code{null_selection_check.tsv}}
+about doubles the scoring time), stored as \code{null_check} and written as \code{null_selection_check.tsv} and, by
+state and reportable call, \code{null_selection_check_states.tsv}}
 
 \item{caller_args}{extra arguments for \code{\link[=caller_normal]{caller_normal()}} / \code{caller_tumour()} (e.g. \code{n_draws}, \code{opts}); they take
 precedence over \code{params$normal} / \code{params$tumour} (tumour: \code{opts} merged key by key). Normal mode: the features
@@ -118,7 +120,9 @@ list of the span, the value asked for (\code{requested}: \code{"auto"} or the nu
 = all) and the regime and orientation before and after the cap, which \code{\link[=cell_tracks]{cell_tracks()}} reads), \code{scores}
 (normal, \code{keep_scores}), \code{thresholds}, \code{calls}, \code{events}, \code{pools}, \code{null_fit}, \code{false_calls} (normal:
 \code{\link[=null_false_calls]{null_false_calls()}}), normal mode: \code{p}, \code{q}, \code{null_borrowed} on the per-cell calls and \code{null_cell}, \code{p}, \code{q},
-\code{null_borrowed} on the events (\code{\link[=event_fdr]{event_fdr()}}; \code{q} is descriptive: not a false discovery rate, not a filter),
+\code{null_borrowed} on the events (\code{\link[=event_fdr]{event_fdr()}}; \code{q} is descriptive: not a false discovery rate, not a filter) and,
+after them, \code{retained_hap}, \code{retained_frac}, \code{retained_votes} (the retained homolog of the per-cell loss and
+CN-LOH events on chromosome-scale phasing, \code{\link[=retained_homolog]{retained_homolog()}}; NA elsewhere),
 \code{expected_false} (expected false calls / events per class x state, \code{\link[=event_fdr]{event_fdr()}}), \code{null_check} (\code{\link[=null_selection_check]{null_selection_check()}}, with \code{null_check = TRUE}), \code{embedding}, clone
 components (tumour), \code{params} (the caller parameters plus the
 arguments used: \code{normal} = every \code{\link[=caller_normal]{caller_normal()}} argument of the run, \code{tumour} = the full tumour options) and

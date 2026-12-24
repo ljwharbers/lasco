@@ -23,6 +23,9 @@ test_that("tumour mode dispatches to the tumour mode", {
   expect_s3_class(res, "lasco")
   expect_equal(res$mode, "tumour")
   expect_true(all(c("clone", "posterior") %in% names(res$cells)))
+  # the depth-noise columns are normal mode's (tumour cells carry clonal arm events); the one-copy model is off
+  expect_false(any(c("depth_noise", "noisy_depth") %in% names(res$cells)))
+  expect_false(res$params$haploid_model)
   expect_identical(res$cells[match(mult$cell, cell), multiplet], c(FALSE, FALSE, TRUE, TRUE))
   asg = as.data.table(res$assignments)
   expect_identical(res$cells[match(asg$cell, cell), multiplet], asg$multiplet)
@@ -117,7 +120,7 @@ test_that("call_scn tumour: flagged null cells give the old result; without them
   expect_true(any(grepl("the features' own null fit", r1$notes)))
 })
 
-test_that("tumour_null_fit / call_scn: a selection that keeps most of the cells carries a caution and warns", {
+test_that("tumour_null_fit / call_scn: a selection that keeps most of the cells carries a caution, which the run warns with", {
   feat = tum2_features()
   nn = tum2_normal_cells()
   nf = tumour_null_fit(feat$long)                                         # the normal cells, about a third: no caution
@@ -125,24 +128,74 @@ test_that("tumour_null_fit / call_scn: a selection that keeps most of the cells 
   expect_lt(nf$share, 2 / 3)
   expect_null(nf$caution)
   expect_false(grepl("caution", nf$note, fixed = TRUE))
-  # the normal cells and 15 tumour cells: the selection keeps most of the cells
+  # the normal cells and 15 tumour cells: the selection keeps most of the cells, and they are the normal ones (low rho)
   tc = head(setdiff(sim_tum2$scn$cells$cell[sim_tum2$scn$cells$cell_type == "cloneA" & !sim_tum2$truth$cells$multiplet], nn), 15)
   ls = feat$long[cell %in% c(nn, tc)]
   ns = tumour_null_fit(ls)
   expect_identical(ns$source, "selected")
   expect_gt(ns$share, 2 / 3)
+  expect_lt(ns$rho, caller_defaults()$null_max_rho)
   expect_match(ns$caution, "a stable selection does not show that they are copy-number neutral")
+  expect_match(ns$caution, "within the range of normal cells \\(null_max_rho 0.1\\), as in a sample of mostly normal cells")
   expect_match(ns$note, "; caution: the selection keeps [0-9]+ % of the cells")
   # the caution does not change the fit
   n1 = tumour_null_fit(ls, max_share = 1)
   expect_null(n1$caution)
   expect_identical(n1[c("tpar", "rho", "null_cells", "share")], ns[c("tpar", "rho", "null_cells", "share")])
   # call_scn: one warning, which carries the caution; the note too
-  x = call_w(sim_dir("sim_tum2"), "tumour", features = subset_features(feat, c(nn, tc)), verbose = FALSE)
+  fs = subset_features(feat, c(nn, tc))
+  x = call_w(sim_dir("sim_tum2"), "tumour", features = fs, verbose = FALSE)
   wn = grep("without flagged null cells", x$w, fixed = TRUE, value = TRUE)
   expect_length(wn, 1L)
   expect_match(wn, "does not show that they are copy-number neutral", fixed = TRUE)
   expect_true(any(grepl("; caution: the selection keeps", x$r$notes, fixed = TRUE)))
+})
+
+test_that("tumour_null_fit / call_scn: a selection of most cells with the rho of tumour cells stops; the opt-in goes on", {
+  feat = tum2_features()
+  # clone B alone: a tumour whose cells share the clonal events on the null rows and pass the selection together
+  tc = sim_tum2$scn$cells$cell[sim_tum2$scn$cells$cell_type == "cloneB" & !sim_tum2$truth$cells$multiplet]
+  ls = feat$long[cell %in% tc]
+  err = paste0("keeps [0-9]+ of 72 cells \\([0-9]+ %, more than 67 %\\).*allelic rho 0\\.3[0-9]*, above null_max_rho 0\\.1.*Most likely the selection has kept ",
+               "tumour cells.*the other possible cause.*`flat` in `cell_meta`.*allow_null_share = TRUE.*--allow-null-share")
+  expect_error(tumour_null_fit(ls), err)
+  # from every entry point
+  fs = subset_features(feat, tc)
+  expect_error(suppressWarnings(call_scn(sim_dir("sim_tum2"), "tumour", features = fs, verbose = FALSE)), err)
+  f0 = fs; f0$null_fit = NULL
+  expect_error(caller_tumour(f0, verbose = FALSE), err)
+  # some flagged cells: never this stop, also not with a selection asked for (caution as before)
+  lf = copy(ls)[, null_cell := cell %in% tc[1:10]]
+  expect_identical(tumour_null_fit(lf)$source, "flagged")
+  expect_match(tumour_null_fit(lf, select = TRUE)$caution, "a stable selection does not show that they are copy-number neutral")
+  # the opt-in, or a higher limit: the fit goes on with the caution
+  with_p = function(...) modifyList(caller_defaults(), list(...))
+  n1 = tumour_null_fit(ls, params = with_p(allow_null_share = TRUE))
+  expect_gt(n1$share, 2 / 3)
+  expect_match(n1$caution, "above that of normal cells (null_max_rho 0.1)", fixed = TRUE)
+  n2 = tumour_null_fit(ls, params = with_p(null_max_rho = Inf))
+  expect_identical(n2[c("tpar", "rho", "null_cells", "share")], n1[c("tpar", "rho", "null_cells", "share")])
+  for (bad in list(0, -1, NA_real_, "a", c(0.1, 0.2))) expect_error(check_params(with_p(null_max_rho = bad), "call_scn"), "null_max_rho")
+})
+
+test_that("call_scn.R --allow-null-share FALSE overrides the caller config's true", {
+  # the script loads the installed package: run it under R CMD check (or LASCO_TEST_CLI=true after an install)
+  skip_if_not(testthat::is_checking() || isTRUE(as.logical(Sys.getenv("LASCO_TEST_CLI", "FALSE"))))
+  tc = sim_tum2$scn$cells$cell[sim_tum2$scn$cells$cell_type == "cloneB" & !sim_tum2$truth$cells$multiplet]
+  cf = tempfile(fileext = ".txt"); writeLines(tc, cf)
+  fr = tempfile(fileext = ".rds"); saveRDS(subset_features(tum2_features(), tc), fr)
+  cc = tempfile(fileext = ".yaml"); writeLines("allow_null_share: true", cc)
+  run = function(...) {
+    log = suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
+      c(system.file("scripts", "call_scn.R", package = "lasco"), "--dir", sim_dir("sim_tum2"), "--mode", "tumour", "--sex", "male", "--cells", cf,
+        "--features", fr, "--caller-config", cc, "--no-embedding", "--cores", "1", "--out", tempfile("out"), ...), stdout = TRUE, stderr = TRUE))
+    list(stopped = any(grepl("the selection of null cells keeps", log)), log = paste(log, collapse = "\n"))
+  }
+  off = run("--allow-null-share", "FALSE")
+  expect_true(off$stopped, info = off$log)
+  yaml = run()                                                            # the config's own value: goes on with the caution
+  expect_false(yaml$stopped, info = yaml$log)
+  expect_match(yaml$log, "caution: the selection keeps")
 })
 
 test_that("tumour mode on chromosome-scale phasing warns once and notes it", {

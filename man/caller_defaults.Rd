@@ -55,8 +55,17 @@ is always added, so \code{normal_att} contains the rows of \code{normal};
 \item \code{n_folds} cross-validation folds of the null thresholds (4);
 \item \code{n_pool} cells per pool (20);
 \item \code{chrx_centromere} chrX centromere (bp, hg38) for female chrX arms;
-\item \code{haploid_model} opt-in one-copy model of the male sex chromosomes in normal mode (FALSE; ignored for females
-and in tumour mode): the usable chrY bins enter the features (depth only, expected depth from the same-sample
+\item \code{haploid_model} one-copy model of the male sex chromosomes in normal mode: \code{"auto"} (the default; on for a
+male sample in normal mode, off otherwise), TRUE or FALSE (FALSE, the default up to lasco 0.2.2, is the
+two-copy model of those versions; TRUE for a female sample or in tumour mode is ignored, with a note or a
+warning). \code{\link[=call_scn]{call_scn()}} resolves \code{"auto"} from the sex and the mode and records the value it used (TRUE / FALSE)
+in the result's \code{params} and \code{params.yaml}; \code{\link[=cell_features]{cell_features()}} resolves it from the sex and the normalisation (on
+for a male sample with \code{celltype} or \code{loo}), \code{\link[=caller_normal]{caller_normal()}} from the features (on when they carry one-copy
+rows, \code{ploidy} 1), as do the lower-level scorers (\code{\link[=score_cells]{score_cells()}}, \code{\link[=event_fdr]{event_fdr()}}). Why it is the default: a male chrX row has no allele term, so with the two-copy states any positive depth
+LLR is a call (a call needs a score above both its threshold and 0, and the null thresholds, set on autosomal
+rows whose balanced alleles count against every state, are below 0). The gain LLR turns positive at half the
+gain shift and the loss LLR at half the larger loss shift, so depth noise on the single chrX is called mostly as
+gains. With the model on, the usable chrY bins enter the features (depth only, expected depth from the same-sample
 pseudobulk with the cell's size factor of the other bins, so one copy is neutral), regions of male chrX / chrY
 get \code{ploidy} 1 and are scored with \code{haploid_shifts} and a one-sided depth term (\code{\link[=ll_depth_shift]{ll_depth_shift()}}
 \code{one_sided}), and their per-cell thresholds come from the autosomal null rows scored the same way (\code{haploid_thr}). Loss of Y and male X
@@ -110,6 +119,12 @@ null pools compared with the class (0 = off; e.g. 0.99);
 \item \code{pool_tail_k} shrinkage pseudo-count of the pooled tail factor (30 effective pools);
 \item \code{pool_tail_xfit} cross-fit the pooled tail (\code{\link[=pooled_thresholds]{pooled_thresholds()}}): the region scale and the
 threshold are estimated on pools of two disjoint halves of the null cells (TRUE);
+\item \code{depth_noise_k} normal mode, the \code{noisy_depth} flag of the cells table (\code{\link[=cell_depth_noise]{cell_depth_noise()}}): a cell is flagged
+when the log of its arm-level depth noise (\code{depth_noise}, the cell's \code{sd_null} of the arm class) is above the
+median plus \code{depth_noise_k} robust SDs (MAD) of the log over the cells of its depth stratum (3). A flag only: no
+cell is dropped and no call changes;
+\item \code{depth_noise_min_cells} the fewest cells with a measure that a depth stratum needs to be its own reference (the
+cells of a smaller stratum are compared with all cells of the run); a run with fewer gets \code{noisy_depth} NA (30);
 \item \code{win_allelic} windowed, orientation-free allele term of \code{\link[=cell_features]{cell_features()}} (\code{\link[=window_allelic_features]{window_allelic_features()}}):
 \code{"auto"} (computed with chromosome-scale, i.e. hybrid, phasing), TRUE (always) or FALSE (never); any other value
 stops;
@@ -146,7 +161,26 @@ phase sets hold 90 \% of them counts as chromosome-scale and is capped too. One 
 chromosome at that span (bp). \code{"off"}, \code{NULL} or \code{Inf}: no cap (the behaviour before the parameter; \code{"off"} is
 the yaml and command-line form, since a yaml \code{null} keeps the default, and a list without the key, e.g. after
 \code{params$phase_span = NULL}, is filled with the default \code{"auto"}). Normal mode ignores it (an explicit number
-gives a run note).
+gives a run note);
+\item \code{event_min_overlap} normal mode: two called regions of one cell (or pool), chromosome and state are one event
+when the smaller lies within the larger or overlaps it by at least this fraction of its own length (0.5); the
+event keeps the extent and scores of the larger (\code{\link[=consolidate_calls]{consolidate_calls()}} \code{min_overlap}). 1 = nested regions only
+(the rule of earlier versions), 0 = any overlap. At 0.5 a 50 Mb tile across a centromere that lies mostly in
+an arm called with the same state is part of the arm's event, and one that lies mostly in the other arm stays
+an event of its own; a 20 Mb tile across a 50 Mb tile boundary (half in each) joins a called 50 Mb tile.
+Tumour mode merges nested calls only;
+\item \code{retained_p} normal mode, the retained homolog of a per-cell loss or CN-LOH event (\code{retained_hap} of
+\code{events.tsv}, \code{\link[=call_scn]{call_scn()}}): the haplotype with more votes in the event's top region is named only when the
+two-sided beta-binomial p-value of its vote count against a balanced fraction of 0.5 (with the run's allelic
+rho) is below this value (0.01);
+\item \code{null_max_rho}, \code{allow_null_share} tumour mode without flagged null cells, when the selection of null cells keeps
+more than two thirds of the cells (\code{\link[=tumour_null_fit]{tumour_null_fit()}}): a rho of the selected cells above \code{null_max_rho} (0.1) is
+not one of normal cells, and the run stops, because the selection has most likely kept the tumour. 0.1 is a
+standard deviation of the haplotype fraction of 0.16, about the shift of one extra copy (1/6) in every cell; in
+stored runs the normal cells of seven samples gave rho 0.0003 to 0.09, a cell line called without normal cells 0.35
+to 0.39. \code{Inf} = never
+stop. \code{allow_null_share} TRUE (default FALSE) goes on in that case, with a warning and a caution in the run notes.
+Normal mode ignores both.
 }
 
 The guard bound (about 9.2) is below \code{win_min} (15), so the windowed term never raises a selected null cell's

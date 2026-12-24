@@ -24,7 +24,7 @@ utils::globalVariables(c("called", "reportable", "level", "cell", "n_calls", "n_
 #' [caller_defaults()] updated from a YAML file (default `inst/config/caller.yaml` of the package: one key per
 #' default, named vectors as maps) and then from `overrides`. Values are coerced to the type of the default
 #' (numeric, logical, character; names kept for named vectors; `phase_span` takes `"auto"`, `"off"` (also a yaml
-#' `off` / `false`) or a number, also as a string such as "100000"). Empty strings and nulls keep the default
+#' `off` / `false`) or a number, also as a string such as "100000"; `haploid_model` takes `true`, `false` or `"auto"`). Empty strings and nulls keep the default
 #' (e.g. `tabix: ""` = the `tabix` on the PATH); an empty list (`[]`) is an empty vector (e.g. `allelic_exclude: []`). Unknown keys in the file are ignored with a
 #' warning; unknown keys in `overrides` are added as-is.
 #'
@@ -114,8 +114,29 @@ coerce_param = function(v, def) {
   out
 }
 
-# a caller parameter from a yaml file or `overrides`: coerce_param(), except phase_span (a string or a number)
-coerce_key = function(k, v, def) if (identical(k, "phase_span")) coerce_phase_span(v) else coerce_param(v, def)
+# a caller parameter from a yaml file or `overrides`: coerce_param(), except phase_span (a string or a number) and
+# haploid_model (TRUE / FALSE or "auto")
+coerce_key = function(k, v, def) {
+  if (identical(k, "phase_span")) return(coerce_phase_span(v))
+  if (identical(k, "haploid_model")) return(coerce_haploid_model(v))
+  coerce_param(v, def)
+}
+
+# haploid_model from a yaml file, `overrides` or the command line: a yaml true / false (or the strings "true" / "false",
+# any case) is TRUE / FALSE, "auto" (any case, trimmed) is "auto"; NULL / "" / "null" / "~" keep the default. Anything
+# else is returned as given, so that check_params() stops on it naming the value
+coerce_haploid_model = function(v) {
+  if (is.null(v)) return(NULL)
+  if (is.list(v)) v = unlist(v, use.names = FALSE)
+  if (length(v) != 1L) return(v)
+  if (is.logical(v)) return(v)
+  if (!is.character(v)) return(v)
+  s = tolower(trimws(v))
+  if (s %in% c("", "null", "~")) return(NULL)
+  if (s %in% c("true", "false")) return(s == "true")
+  if (s == "auto") return("auto")
+  v
+}
 
 # phase_span from a yaml file, `overrides` or the command line: NULL / "" / "null" / "~" keep the default; "auto" / "off"
 # (any case, trimmed; a yaml `off` or `false`, which the yaml package reads as FALSE, is "off"); a number or a numeric
@@ -346,9 +367,11 @@ git_rev = function() {
 #'   columns, or `"window"`; the scores' `window_gain`
 #'   column) the rates also give `n_window_gain` and `window_gain_per_1000`, the null rows that pass the rule
 #'   ([resolve_window_gain()], either tier): its realised false rate per class x stratum and per 1,000 null rows
-#'   (`n_called` and `per_1000` stay those of the combined score), and `n_window_gain2`, those of them that pass the
+#'   (`n_called` and `per_1000` stay those of the combined score, on the row that has it), and `n_window_gain2`, those of them that pass the
 #'   second tier (chromosome gains of the combined score with window support; from the `resolved` text of their call
-#'   rows, so NA without `calls`); a null row passing it counts as a call in `events`, under the label
+#'   rows, so NA without `calls`). With `calls`, a second-tier chromosome gain that is reported at the arm that carries
+#'   it ([window_gain_extent()]) counts once, on the arm's row (both columns, and as a gain in `events`), not on the
+#'   chromosome's. A null row passing the rule counts as a call in `events`, under the label
 #'   of its call row when `calls` are given (gain, or the label a larger LOH row of the cell gave it with
 #'   `loh_label = "z"`, [inherit_loh_label()]), else as a gain. The null
 #'   cells are selected on the score rule ([select_null_cells()]), so a cell with a real gain that the scores do not
@@ -366,6 +389,7 @@ null_false_calls = function(scores, calls = NULL) {
                st = state_comb, k = !is.na(call_s_comb) & call_s_comb)]
   x[, has_call_ := FALSE]
   t2 = if (is.null(calls)) NA else FALSE
+  at_arm = rep(FALSE, nrow(x))
   if (!is.null(calls)) {
     cc = as.data.table(calls)
     if ("level" %in% names(cc)) cc = cc[level == "cell"]
@@ -373,11 +397,20 @@ null_false_calls = function(scores, calls = NULL) {
     set(x, i = which(!is.na(kc)), j = "st", value = as.character(cc$state[kc[!is.na(kc)]]))
     set(x, i = which(!is.na(kc)), j = "has_call_", value = TRUE)
     # second-tier window gains (resolve_window_gain(): `resolved` of the call row)
-    if ("resolved" %in% names(cc)) t2 = !is.na(kc) & grepl(WINDOW_TIER2_RE, cc$resolved[kc]) %in% TRUE
+    if ("resolved" %in% names(cc)) {
+      t2 = !is.na(kc) & grepl(WINDOW_TIER2_RE, cc$resolved[kc]) %in% TRUE
+      # those reported at the arm that carries them (window_gain_extent()): the gain is the arm's, not the chromosome's
+      if (wcol) at_arm = !is.na(kc) & grepl(ARM_TIER2_RE, cc$resolved[kc]) %in% TRUE
+    }
   }
   if (wcol) {
     # window gain rule: a null row passing it is a gain call (a row of the realised null rate of the rule)
     x[, wgn_ := d$window_gain[isn] %in% TRUE]
+    if (any(at_arm)) {
+      moved = x$class == "chrom" & t2 & paste(x$cell, x$chrom, sep = "\r") %in% paste(x$cell, x$chrom, sep = "\r")[at_arm]
+      x[, wgn_ := (wgn_ & !moved) | at_arm]
+      t2 = (t2 & !moved) | at_arm
+    }
     # (its label: that of its call row when `calls` are given, which a window gain nested in a larger LOH row of the
     # cell can take from that row (inherit_loh_label()); else gain)
     x[wgn_ == TRUE, k := TRUE]
@@ -408,6 +441,77 @@ null_false_calls = function(scores, calls = NULL) {
 }
 utils::globalVariables(c("st", "k", "region", "wgn_", "k0_", "n_window_gain", "window_gain_per_1000", "has_call_", "wg2_",
                          "n_window_gain2"))
+
+# ---- per-cell depth noise (normal mode) -----------------------------------------------------------------
+
+# the run note of the noisy_depth flag: cells flagged, their events, the run median of depth_noise
+depth_noise_note = function(ct, params) {
+  if (!"noisy_depth" %in% names(ct)) return(NULL)
+  if (all(is.na(ct$noisy_depth)))
+    return(sprintf("depth noise: noisy_depth not assessed (%d cells with an arm-level measure; depth_noise_min_cells %d)",
+                   sum(is.finite(ct$depth_noise)), as.integer(params$depth_noise_min_cells)))
+  f = ct$noisy_depth %in% TRUE
+  sprintf(paste("depth noise: %d of %d cells flagged noisy_depth (log arm depth noise above the depth stratum's median + %s MADs;",
+                "run median depth_noise %.3f); they hold %d of %d cell events"),
+          sum(f), nrow(ct), format(params$depth_noise_k), stats::median(ct$depth_noise, na.rm = TRUE),
+          sum(ct$n_events[f]), sum(ct$n_events))
+}
+
+#' Per-cell depth noise and its flag (normal mode)
+#'
+#' The `depth_noise` and `noisy_depth` columns of the normal-mode cells table ([call_scn()], `cells.tsv`).
+#' `depth_noise` is the cell's arm-level depth noise: its `sd_null` of the arm class in the features, i.e. 1.4826 x
+#' the MAD of its log2 depth ratios over its autosomal null arms ([depth_features()]), the scale its arm z are
+#' divided by. The MAD keeps it robust to a few real events (one arm loss of 39 arms does not move it), so a
+#' high value means depth that varies erratically between arms: a damaged or unevenly sampled nucleus (or a cell with
+#' changes on many arms). In such a cell real losses get small z and are labelled CN-LOH, and whole-chromosome calls
+#' are less reliable. It reads the depth only: a cell with many CN-LOH calls and even depth has a low value. It depends only weakly on the cell's fragment count in the samples checked (Spearman -0.19
+#' and -0.04), because the arm sums are large; the flag is still taken within depth strata.
+#'
+#' `noisy_depth`: `log(depth_noise)` above the median plus `params$depth_noise_k` (3) robust SDs (`stats::mad()`) of
+#' the log over the cells of the same depth stratum (`strata`), relative to the run because the noise level differs
+#' between samples (a run median of 0.12 on a lymphoblastoid line, 0.25 on a thyroid control). A stratum with fewer
+#' than `params$depth_noise_min_cells` (30) cells with a measure is compared with all cells of the run; with fewer
+#' such cells in the run, or for a cell without an arm row, the flag is NA. A flag only: no cell is dropped and no
+#' call changes. Tumour mode has no such columns: its cells carry clonal arm events, which the arm MAD does not
+#' separate from noise.
+#' @param long features long table ([cell_features()] `long`, or the `features` of a result) with `cell`, `class`,
+#'   `sd_class` (optional) and `sd_null`
+#' @param cells the cells of the table (NULL = the cells of `long`)
+#' @param strata depth stratum per cell of `cells` (NULL = one stratum)
+#' @param params [caller_defaults()] (`depth_noise_k`, `depth_noise_min_cells`)
+#' @return data.table `cell`, `depth_noise`, `noisy_depth` (one row per cell of `cells`, in its order)
+#' @export
+cell_depth_noise = function(long, cells = NULL, strata = NULL, params = caller_defaults()) {
+  params = fill_params(params)
+  check_params(params, "cell_depth_noise")
+  d = as.data.table(long)
+  for (cn in c("cell", "class", "sd_null")) if (!cn %in% names(d)) stop("cell_depth_noise: `long` lacks ", cn, call. = FALSE)
+  sdc = if ("sd_class" %in% names(d)) as.character(d$sd_class) else as.character(d$class)
+  a = d[sdc == "arm" & is.finite(sd_null), .(depth_noise = as.numeric(sd_null[1])), by = .(cell = as.character(cell))]
+  cells = if (is.null(cells)) unique(as.character(d$cell)) else as.character(cells)
+  out = data.table(cell = cells, depth_noise = a$depth_noise[match(cells, a$cell)])
+  st = if (is.null(strata)) rep("all", length(cells)) else as.character(strata)
+  if (length(st) != length(cells)) stop("cell_depth_noise: `strata` must have one value per cell", call. = FALSE)
+  st[is.na(st)] = "NA"
+  lv = log(out$depth_noise)
+  ok = is.finite(lv)
+  k = params$depth_noise_k
+  nmin = params$depth_noise_min_cells
+  flag = rep(NA, length(cells))
+  if (sum(ok) >= nmin) {
+    n_st = table(st[ok])
+    ref = ifelse(st %in% names(n_st)[n_st >= nmin], st, ".run")
+    for (g in unique(ref[ok])) {
+      i = which(ok & ref == g)
+      r = if (g == ".run") which(ok) else i
+      flag[i] = lv[i] > stats::median(lv[r]) + k * stats::mad(lv[r])
+    }
+  }
+  out[, noisy_depth := flag]
+  out[]
+}
+utils::globalVariables(c("depth_noise", "noisy_depth"))
 
 # ---- top level ----------------------------------------------------------------------------------------
 
@@ -457,10 +561,11 @@ utils::globalVariables(c("st", "k", "region", "wgn_", "k0_", "n_window_gain", "w
 #'   features carry no `null_fit`; they are not the reference pool (the caller finds and cleans the normal clone
 #'   itself). Without flagged null cells, or with "select", the input null is fitted on the cells without a call on
 #'   the null rows that [tumour_null_fit()] selects (on all cells when no stable set of such cells exists, e.g. a
-#'   sample without normal cells). The run warns when no cell is flagged, and also when the selected cells are more
-#'   than two thirds of the cells: a stable selection does not show that they are copy-number neutral (a tumour whose
-#'   cells share clonal events on the null rows passes it too); the run notes say which null was used. Flagged
-#'   copy-number-normal cells give the better null
+#'   sample without normal cells). The run warns when no cell is flagged, and says so when the selected
+#'   cells are more than two thirds of the cells: a stable selection does not show that they are copy-number neutral
+#'   (a tumour whose cells share clonal events on the null rows passes it too). When none is flagged and the selected
+#'   cells' allelic rho is also above `params$null_max_rho` (0.1, more than normal cells have), the run stops;
+#'   `params$allow_null_share = TRUE` goes on, with the warning. The run notes say which null was used. Flagged copy-number-normal cells give the better null
 #' @param multiplets NULL or multiplet flags ([multiplet_table()] forms); normal mode: cells with prob > 0.5
 #'   are never null cells and never pooled; tumour mode: cells with prob > 0.5 are left out of the input null fit
 #'   ([tumour_null_fit()]), and `caller_tumour()` sets aside the cells above its `multiplet_prob` option (default 0.9)
@@ -481,7 +586,8 @@ utils::globalVariables(c("st", "k", "region", "wgn_", "k0_", "n_window_gain", "w
 #' @param verbose log progress (also of `caller_tumour()`)
 #' @param keep_scores keep the per cell x region scores in the result (normal mode; large)
 #' @param null_check normal mode: also run the selection-free check of the per-cell null ([null_selection_check()];
-#'   about doubles the scoring time), stored as `null_check` and written as `null_selection_check.tsv`
+#'   about doubles the scoring time), stored as `null_check` and written as `null_selection_check.tsv` and, by
+#'   state and reportable call, `null_selection_check_states.tsv`
 #' @param caller_args extra arguments for [caller_normal()] / `caller_tumour()` (e.g. `n_draws`, `opts`); they take
 #'   precedence over `params$normal` / `params$tumour` (tumour: `opts` merged key by key). Normal mode: the features
 #'   built here carry the gain window columns of `params$win_f_gain` (default 2/3, 3/4, 0.8) whenever the windowed
@@ -509,7 +615,9 @@ utils::globalVariables(c("st", "k", "region", "wgn_", "k0_", "n_window_gain", "w
 #'   = all) and the regime and orientation before and after the cap, which [cell_tracks()] reads), `scores`
 #'   (normal, `keep_scores`), `thresholds`, `calls`, `events`, `pools`, `null_fit`, `false_calls` (normal:
 #'   [null_false_calls()]), normal mode: `p`, `q`, `null_borrowed` on the per-cell calls and `null_cell`, `p`, `q`,
-#'   `null_borrowed` on the events ([event_fdr()]; `q` is descriptive: not a false discovery rate, not a filter),
+#'   `null_borrowed` on the events ([event_fdr()]; `q` is descriptive: not a false discovery rate, not a filter) and,
+#'   after them, `retained_hap`, `retained_frac`, `retained_votes` (the retained homolog of the per-cell loss and
+#'   CN-LOH events on chromosome-scale phasing, [retained_homolog()]; NA elsewhere),
 #'   `expected_false` (expected false calls / events per class x state, [event_fdr()]), `null_check` ([null_selection_check()], with `null_check = TRUE`), `embedding`, clone
 #'   components (tumour), `params` (the caller parameters plus the
 #'   arguments used: `normal` = every [caller_normal()] argument of the run, `tumour` = the full tumour options) and
@@ -556,6 +664,8 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
     params$haploid_model = FALSE
     hap_note = "haploid_model: ignored in tumour mode (set to FALSE)"
   }
+  if (mode == "tumour") params$haploid_model = FALSE        # "auto" in tumour mode: off, without a note
+  hap_auto = identical(params$haploid_model, "auto")        # resolved below from the sex (normal mode)
   if (mode == "tumour" && isTRUE(null_check)) warning("call_scn: `null_check` is used in normal mode only; ignored", call. = FALSE)
   if (mode == "normal" && !is.null(groups)) {
     warning("call_scn: `groups` (pseudobulk orientation groups) is used in tumour mode only; ignored", call. = FALSE)
@@ -617,6 +727,9 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
                                phasing = phasing, groups = grp, params = pt, verbose = verbose, ...)
     }
     t_feat = mins()
+    # haploid_model "auto": the value the feature step used (on for a male sample in normal mode)
+    if (hap_auto) params$haploid_model = isTRUE(features$params$haploid_model) ||
+      ("ploidy" %in% names(features$long) && any(features$long$ploidy %in% 1))
   } else {
     if (!is.list(features) || is.null(features$long)) stop("call_scn: `features` must be an scn_features object (cell_features()) or its .rds")
     if (phasing != "auto") warning("call_scn: `phasing` is ignored with precomputed `features`", call. = FALSE)
@@ -628,16 +741,28 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
                       gm_f, gm_p), call. = FALSE)
     # the one-copy model (normal mode) is partly a feature option (chrY bins, `ploidy`): features built with it scored
     # without it put two-copy states on one-copy rows, features built without it have no one-copy rows to score
+    # haploid_model "auto" follows the features: on when they carry one-copy rows (built with the model, the default of
+    # cell_features() for a male sample); an explicit TRUE / FALSE that disagrees with them warns
     if (mode == "normal") {
       f_hap = "ploidy" %in% names(features$long) && any(features$long$ploidy %in% 1)
       f_male = "allelic_ok" %in% names(features$regions) && any(features$regions$allelic_ok %in% FALSE)
-      if (f_hap && !isTRUE(params$haploid_model))
-        warning(paste("call_scn: the features were built with haploid_model (one-copy rows, `ploidy` 1); without it their male",
-                      "chrX / chrY rows are scored with the two-copy states: set params$haploid_model or recompute the features"),
+      if (f_hap && isFALSE(params$haploid_model))
+        warning(paste("call_scn: the features were built with haploid_model (one-copy rows, `ploidy` 1); with",
+                      "params$haploid_model FALSE their male chrX / chrY rows are scored with the two-copy states: leave",
+                      "haploid_model at \"auto\" or recompute the features with haploid_model FALSE"),
                 call. = FALSE)
       if (!f_hap && f_male && isTRUE(params$haploid_model))
         warning(paste("call_scn: the features were built without haploid_model (no `ploidy` column, no chrY bins); the one-copy",
                       "model needs features recomputed by cell_features() with it"), call. = FALSE)
+      if (!f_hap && f_male && hap_auto) {
+        hap_note = paste("haploid_model \"auto\": the precomputed features of this male sample have no one-copy rows (built",
+                         "by lasco 0.2.2 or earlier, or with haploid_model FALSE): chrX is scored with the two-copy model")
+        warning(paste("call_scn: the precomputed features of this male sample were built without the one-copy model (lasco",
+                      "0.2.2 or earlier, or haploid_model FALSE), so chrX is scored with the two-copy model, not with the",
+                      "default one-copy model: recompute the features (cell_features()) to use it, or set haploid_model FALSE"),
+                call. = FALSE)
+      }
+      if (hap_auto) params$haploid_model = f_hap
     }
     cap = resolve_phase_span(span_req, mode, features)   # before the check below: a cap re-orients with `groups`
     # arguments of the feature step that precomputed features make unused
@@ -691,6 +816,9 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
                         span_info$orient, if (is.null(features$win_allelic)) "" else ", with the windowed allele term")
     say(span_note)
   }
+  if (hap_auto && is.null(hap_note))
+    hap_note = sprintf("haploid_model \"auto\": %s", if (isTRUE(params$haploid_model))
+      "TRUE (male sample, normal mode: one-copy model of chrX / chrY)" else "FALSE (not a male sample)")
   long = features$long
   if (!is.null(nc_cells)) { long = copy(long); long[, null_cell := cell %in% nc_cells] }
   say(sprintf("features: %d cells x %d regions (%.1f min)", nrow(features$cells), nrow(features$regions), mins()))
@@ -818,7 +946,8 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
       res$null_check = withCallingHandlers(
         null_selection_check(long, params = params, multiplets = mcells, regions = features$regions,
                              depth_model = na_run$depth_model[1], select_args = na_run$select_args %||% list(),
-                             null_chroms = na_run$null_chroms, false_calls = res$false_calls, phasing = features$phasing),
+                             null_chroms = na_run$null_chroms, false_calls = res$false_calls, phasing = features$phasing,
+                             call_args = na_run[intersect(names(na_run), NULL_CHECK_CALL_ARGS)]),
         warning = once)
       nca = res$null_check[stratum == "all"]
       res$notes = c(res$notes, sprintf(paste("null selection check: %s per 1,000 on rows not used for selection (in-sample %s);",
@@ -833,6 +962,14 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
     res$events = fdr$events
     res$expected_false = fdr$expected_false
     res$fdr_info = c(fdr$info, list(groups = fdr$groups))
+    # the retained homolog of the per-cell loss / CN-LOH events (haplotype A / B of the phasing input)
+    if (!is.null(res$events)) {
+      res$events = retained_homolog(res$events, long, features$votes, features$atoms, features$cells$cell,
+                                    rho = res$null_fit$rho, p = params$retained_p %||% caller_defaults()$retained_p,
+                                    orientation = if (phasing_ok(features$phasing)) features$phasing[["orientation"]] else NA_character_)
+      res$notes = c(res$notes, attr(res$events, "note"))
+      setattr(res$events, "note", NULL)
+    }
     if (!keep_scores) res["scores"] = list(NULL)
     res$embedding = emb
   } else {
@@ -910,6 +1047,12 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
   }
   lead = intersect(c("cell", "qc", "stratum", "fold", "null_cell", "n_calls", "n_events", "clone", "posterior", "doublet_like", "ref_pool"), names(ct))
   setcolorder(ct, lead)
+  # normal mode: the cell's arm-level depth noise and its flag relative to its depth stratum (last columns; no call changes)
+  if (mode == "normal") {
+    dn = cell_depth_noise(long, ct$cell, if ("stratum" %in% names(ct)) ct$stratum else NULL, params)
+    ct[, `:=`(depth_noise = dn$depth_noise, noisy_depth = dn$noisy_depth)]
+    res$notes = c(res$notes, depth_noise_note(ct, params))
+  }
   res$cells = ct
 
   res$features = long
@@ -1039,14 +1182,14 @@ utils::globalVariables("part")
 #' Write a caller result to a directory
 #'
 #' Flat tables: `cells.tsv` (cell, qc, stratum, fold, null_cell, n_calls, n_events, clone / posterior /
-#' doublet_like / ref_pool when present), `calls.tsv` (cell- and clone-level calls: called rows in normal mode,
+#' doublet_like / ref_pool when present; normal mode also depth_noise and noisy_depth, [cell_depth_noise()]), `calls.tsv` (cell- and clone-level calls: called rows in normal mode,
 #' all inherited / confirmed rows in tumour mode), `pooled_calls.tsv` (called pool rows), `events.tsv`,
 #' `thresholds.tsv`, `null_fit.tsv` (depth t rows + rho; normal mode with the windowed allele term also
 #' `allelic_rho_window`; tumour mode also `reference_thr`, the threshold of [clean_reference()], and the confirmation
 #' null: `depth_t_confirm` rows, always the input depth t, and `allelic_rho_confirm`, refitted on the reference pool
 #' with `ref_null = "rho"` and at least `min_ref` pool cells, else the input rho), `false_calls.tsv` +
 #' `false_events.tsv` + `expected_false.tsv`
-#' (normal mode; [event_fdr()]), `null_selection_check.tsv` (normal mode with `call_scn(null_check = TRUE)`),
+#' (normal mode; [event_fdr()]), `null_selection_check.tsv` and `null_selection_check_states.tsv` (normal mode with `call_scn(null_check = TRUE)`),
 #' tumour mode: `clones.tsv`, `assignments.tsv`, `clone_segments.tsv`, `clone_profiles.tsv.gz`,
 #' `reference_pool.txt`; `regions.tsv`; `result.rds` (the object without scores and features), `params.yaml` (normal
 #' mode with `gain_rule: "auto"`: a comment on that line names the rule it resolved to, `null_fit$resolved_gain_rule`),
@@ -1099,7 +1242,11 @@ write_lasco = function(obj, out, write_scores = FALSE, write_features = FALSE, s
     w(obj$false_calls, "false_calls.tsv")
     w(obj$false_events, "false_events.tsv")
     w(obj$expected_false, "expected_false.tsv")
-    if (!is.null(obj$null_check)) w(obj$null_check, "null_selection_check.tsv")
+    if (!is.null(obj$null_check)) {
+      w(obj$null_check, "null_selection_check.tsv")
+      # (a result of an earlier version has no table by state)
+      if (!is.null(attr(obj$null_check, "states"))) w(attr(obj$null_check, "states"), "null_selection_check_states.tsv")
+    }
   }
   if (obj$mode == "tumour" || !is.null(obj$clones)) {
     w(obj$clones, "clones.tsv")
@@ -1187,7 +1334,8 @@ session_info_lines = function() {
 # it belongs to the segments it was computed on, so a rewrite of the result clears it)
 lasco_output_files = function() {
   c("cells.tsv", "calls.tsv", "pooled_calls.tsv", "events.tsv", "thresholds.tsv", "null_fit.tsv", "regions.tsv",
-    "false_calls.tsv", "false_events.tsv", "expected_false.tsv", "null_selection_check.tsv", "clones.tsv", "assignments.tsv",
+    "false_calls.tsv", "false_events.tsv", "expected_false.tsv", "null_selection_check.tsv",
+    "null_selection_check_states.tsv", "clones.tsv", "assignments.tsv",
     "clone_segments.tsv", "clone_profiles.tsv.gz", "reference_pool.txt", "scores.tsv.gz", "features.tsv.gz", "summary.tsv",
     "params.yaml", "session_info.txt", "result.rds", "NOTES.md", "cdna_support.tsv")
 }

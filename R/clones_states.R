@@ -271,10 +271,28 @@ clone_noise = function(p) {
 #' compressed scale). With `baseline = "fit"` every clone is fitted at each of `baselines` on the grid
 #' `baseline_grid(B)` (all states up to max(M, 2 B + 1) copies, M the most copies of `grid`, without the near-balanced imbalanced ones, prior centred on
 #' B and normalised, so the baselines compare on one likelihood scale; a coarse (c, a) grid, no refinement). A clone
-#' whose best attenuation `a` is above the floor of `atten` has allelic information on the scale and takes its best
-#' baseline, or half of it when that is within `ploidy_tol` x windows (a whole-genome doubling of the same profile
-#' fits as well); the sample baseline is the cell-weighted median of these clones; the other clones take the better
-#' of 2 and the sample baseline. Each clone is then fitted at its baseline (B = 2: `grid`).
+#' whose best attenuation `a` is above the floor of `atten` has allelic information on the scale and takes its
+#' baseline by `baseline_rule` (below), or half of it when that is within `ploidy_tol` x windows of the best scan
+#' likelihood (a whole-genome doubling of the same profile fits as well); the sample baseline is the cell-weighted
+#' median of these clones; the other clones take 2 or the sample baseline, whichever has the better scan likelihood
+#' (with either rule: without allelic information the fitted contrast does not tell the two apart). Each clone is then
+#' fitted at its baseline (B = 2: `grid`).
+#'
+#' `baseline_rule = "refined"` (default): the candidates within `ploidy_tol` x windows of the best scan likelihood are
+#' a tie that the scan cannot resolve: its contrast `c` sits at the floor of `contrast` for almost every candidate, and
+#' a baseline a quarter step away with another contrast fits the same depths. The tied candidates within half a copy of
+#' the best one are fitted in full (the fit of the clone, with the refinement), in the order whole numbers, halves,
+#' quarter steps (each by scan likelihood), and the clone takes the first whose fitted contrast is above the floor of
+#' `contrast` and not below the fitted contrast of the best scan candidate. When none is, the best candidate and its
+#' neighbours are all at the floor, and the first in this order is taken. A tied candidate further away (3 for a best of
+#' 2 or 2.25) is another scale, not a neighbouring step, and never replaces the best one. The profile is centred on its
+#' median window, so the baseline is the copy number of that window, a whole number, or a half when the median falls
+#' between two copy numbers that each cover about half the genome; a quarter step only absorbs an offset of the median.
+#' A contrast at the floor of its grid is set by the floor, not by the data (the run note of [caller_tumour()] says
+#' so), and a tied candidate with a lower contrast than the best one would buy its place in the order with a
+#' compressed scale. Half the baseline is not taken when its contrast is at the floor and that of the baseline is not.
+#' The fit of the chosen candidate is the clone's fit, so the rule adds fits only for the other candidates it compares.
+#' `baseline_rule = "scan"`: the best scan likelihood (the rule up to 0.2.2).
 #'
 #' The parameters (c, a, rho, and the baseline scan) are fitted at B = 2 on the ten states of [cn_grid()] when `grid` is
 #' a `cn_grid(max_cn)` grid (else on the states of `grid` up to 5 copies), at other baselines on the states up to
@@ -299,11 +317,15 @@ clone_noise = function(p) {
 #' @param baselines candidate baselines of `baseline = "fit"`
 #' @param lam prior fall-off per copy away from the baseline ([cn_grid()]) of the baseline grids
 #' @param min_df imbalanced states of the baseline grids need |f - 0.5| >= this
-#' @param ploidy_tol log-likelihood tolerance per window within which half the best baseline is preferred
+#' @param ploidy_tol log-likelihood tolerance per window within which half the best baseline is preferred, and within
+#'   which `baseline_rule = "refined"` compares the candidates on their full fits
+#' @param baseline_rule with `baseline = "fit"`: `"refined"` (default) or `"scan"` (the rule up to 0.2.2), see above
 #' @return list(ll = data.table clone, window, chrom, start, end, ploidy, state, label, ll (emission
 #'   log-likelihood at the chosen parameters), windows = the profile with `se_eff` and `base`, par = data.table clone,
 #'   c, a, rho, s_sys, loglik, n_win, base (the baseline B), grid (the B = 2 grid), grids (per clone), baseline_scan
-#'   (with "fit": clone, B, ll, c, a per candidate), baseline_sample, baseline_informative (with "fit": TRUE when at
+#'   (with "fit": clone, B, ll, c, a, n_cells, n_win per candidate, and c_fit, the contrast of the clone's full fit at
+#'   the candidate: the chosen baseline and the candidates the rule compared, NA for the others), baseline_sample,
+#'   baseline_informative (with "fit": TRUE when at
 #'   least one clone had allelic information on the scale, i.e. the sample baseline was fitted, not the default 2),
 #'   contrast_floor (the lower bound of `contrast`: a
 #'   clone whose `c` sits there has a poorly determined scale, and its states can be off by one copy))
@@ -311,7 +333,8 @@ clone_noise = function(p) {
 fit_clone_states = function(profile, grid = cn_grid(), contrast = seq(0.6, 1, 0.05), atten = seq(0.6, 1, 0.05),
                             rho = c(0.001, 0.003, 0.01, 0.03), df = 5, eps = 0.02, refine = TRUE, p_switch = 1e-3, min_win = 3,
                             baseline = 2, baselines = c(1.5, 2, 2.5, 3, 3.25, 3.5, 4, 4.5, 5), lam = 1, min_df = 0.1,
-                            ploidy_tol = 0.01) {
+                            ploidy_tol = 0.01, baseline_rule = c("refined", "scan")) {
+  baseline_rule = match.arg(baseline_rule)
   prof = as.data.table(profile)
   if (!"ploidy" %in% names(prof)) prof[, ploidy := 2L]
   if (!"base" %in% names(prof)) prof[, base := 2L]
@@ -331,22 +354,37 @@ fit_clone_states = function(profile, grid = cn_grid(), contrast = seq(0.6, 1, 0.
     p[, se_eff := sqrt(log2_se^2 + ns$s_sys^2) * ns$infl]
     P[[k]] = list(p = p, ns = ns)
   }
+  # the fit of clone k at baseline B, kept: the "refined" rule fits the candidates it compares, and the chosen one is
+  # the clone's fit
+  fits = new.env(parent = emptyenv())
+  fit_at = function(k, B) {
+    key = paste(k, format(B, digits = 15))
+    if (is.null(fits[[key]])) {
+      p = copy(P[[k]]$p)
+      g = if (abs(B - 2) < 1e-9) grid else baseline_grid(B, lam, min_df, max(grid$cn))
+      p[, base := base0_ * B / 2]
+      # (c, a, rho) on the parameter grid (the states up to max(5, 2 B + 1) copies), the state emissions on the whole
+      # grid at those parameters: the amplified states above it would trade against the depth contrast (a lower c
+      # scaled up by more copies), which the states they are there for do not need
+      gp = param_grid(g, B, normalise = abs(B - 2) >= 1e-9)
+      assign(key, list(p = p, g = g, gp = gp, best = fit_clone_core(p, gp, contrast, atten, rho, df, eps, refine, p_switch, min_win)),
+             envir = fits)
+    }
+    fits[[key]]
+  }
   B_of = stats::setNames(rep(if (fit_b) 2 else baseline, length(K)), K)
   if (fit_b) {
     sc = baseline_scan(P, baselines, contrast, atten, rho, df, eps, lam, min_df)
-    B_of = choose_baselines(sc, P, min(atten), ploidy_tol)
+    B_of = choose_baselines(sc, P, min(atten), ploidy_tol,
+                            contrast_at = if (baseline_rule == "refined") function(k, B) fit_at(k, B)$best$c,
+                            c_floor = min(contrast))
     scans = sc
   }
   for (k in K) {
-    p = copy(P[[k]]$p); ns = P[[k]]$ns
+    ns = P[[k]]$ns
     B = B_of[[k]]
-    g = if (abs(B - 2) < 1e-9) grid else baseline_grid(B, lam, min_df, max(grid$cn))
-    p[, base := base0_ * B / 2]
-    # (c, a, rho) on the parameter grid (the states up to max(5, 2 B + 1) copies), the state emissions on the whole
-    # grid at those parameters: the amplified states above it would trade against the depth contrast (a lower c
-    # scaled up by more copies), which the states they are there for do not need
-    gp = param_grid(g, B, normalise = abs(B - 2) >= 1e-9)
-    best = fit_clone_core(p, gp, contrast, atten, rho, df, eps, refine, p_switch, min_win)
+    f = fit_at(k, B)
+    p = copy(f$p); g = f$g; gp = f$gp; best = f$best
     E = if (nrow(gp) == nrow(g)) best$E else depth_emission(p, g, best$c, df) + allele_emission(p, g, best$a, best$rho, eps)
     lls[[k]] = data.table(clone = k, window = rep(p$window, nrow(g)), chrom = rep(p$chrom, nrow(g)),
                           start = rep(p$start, nrow(g)), end = rep(p$end, nrow(g)), ploidy = rep(p$ploidy, nrow(g)),
@@ -358,6 +396,12 @@ fit_clone_states = function(profile, grid = cn_grid(), contrast = seq(0.6, 1, 0.
     wins[[k]] = p
     grids[[k]] = g
   }
+  # the depth contrast of the clone's full fit at each candidate that was fitted (the chosen baseline, and with the
+  # "refined" rule the candidates it compared; NA: not fitted)
+  if (length(scans)) scans[, c_fit := vapply(seq_len(.N), function(i) {
+    f = fits[[paste(clone[i], format(B[i], digits = 15))]]
+    if (is.null(f)) NA_real_ else f$best$c
+  }, numeric(1))]
   ll = rbindlist(lls)
   ll[, label := state_label(as.integer(sub(":.*", "", state)), as.integer(sub(".*:", "", state)), ploidy)]
   structure(list(ll = ll, windows = rbindlist(wins), par = rbindlist(pars), grid = grid, grids = grids,
@@ -366,7 +410,7 @@ fit_clone_states = function(profile, grid = cn_grid(), contrast = seq(0.6, 1, 0.
                  baseline_informative = if (fit_b) attr(B_of, "informative") else NULL, contrast_floor = min(contrast)),
             class = "clone_states")
 }
-utils::globalVariables(c("base0_", "B"))
+utils::globalVariables(c("base0_", "B", "c_fit"))
 
 # the states of a clone grid at baseline B that set the clone parameters (c, a, rho) and the baseline scan, the grids
 # of earlier versions. A normalised (baseline) grid, `normalise` TRUE: its states up to max(5, 2 B + 1) copies with
@@ -414,29 +458,62 @@ baseline_scan = function(P, baselines, contrast, atten, rho, df, eps, lam, min_d
 }
 
 # baselines from a baseline_scan(): a clone whose allele attenuation at its best baseline is above the grid floor
-# carries allelic information on the scale and takes the smallest baseline within ploidy_tol x windows of its best
-# (WGD-type ties go to the smaller genome); the sample baseline is the cell-weighted median of those clones (2 when
-# there are none); every other clone takes the better of 2 and the sample baseline
-choose_baselines = function(sc, P, a_floor, ploidy_tol) {
+# carries allelic information on the scale and takes its baseline by the rule below, or half of it when that is within
+# ploidy_tol x windows of the best scan likelihood (WGD-type ties go to the smaller genome); the sample baseline is the
+# cell-weighted median of those clones (2 when there are none); every other clone takes 2 or the sample baseline by the
+# scan likelihood, under both rules: without allelic information its fitted contrast says nothing about the scale (a
+# higher baseline simply tends to fit a higher one).
+# The rule. `contrast_at` NULL (baseline_rule "scan", up to 0.2.2): the best scan likelihood. Else (baseline_rule
+# "refined"): the candidates within ploidy_tol x windows of the best scan likelihood are a tie the coarse scan cannot
+# resolve (a baseline a quarter step away with another depth contrast fits the same depths, and the scan's contrast sits
+# at the floor of its grid). Of those within half a copy of the best one (the rule resolves neighbouring steps, not
+# 2 against 3), in the order whole numbers, halves, quarter steps (each by scan likelihood), the first whose fitted depth
+# contrast `contrast_at(clone, B)` is above `c_floor` and not below that of the best scan candidate. The best candidate
+# is one of them, so none qualifies only when it and its neighbours are all at the floor: the contrast then decides
+# nothing, and the first in the order is taken. The profile is centred on its median window, so its baseline is a whole
+# copy number (a half when the median falls between two copy numbers of about half the genome each); a contrast at the
+# floor is set by the floor, not by the data, and a candidate with a lower contrast than the best one would only buy the
+# order with a compressed scale
+choose_baselines = function(sc, P, a_floor, ploidy_tol, contrast_at = NULL, c_floor = -Inf) {
   K = names(P)
-  # the best baseline, or half of it (a whole-genome doubling of the same profile) when that is within the tolerance
-  pick = function(s) {
+  step = function(B) ifelse(abs(B - round(B)) < 1e-9, 0L, ifelse(abs(2 * B - round(2 * B)) < 1e-9, 1L, 2L))
+  # of the rows r of clone k, the first in the rule's order whose fitted contrast is above the floor and >= c0 (the
+  # contrast of the reference candidate); else the first in the order
+  first_free = function(r, k, c0) {
+    r = r[order(step(B), -ll)]
+    for (i in seq_len(nrow(r))) {
+      ci = contrast_at(k, r$B[i])
+      if (ci > c_floor + 1e-9 && ci >= c0 - 1e-9) return(r[i])
+    }
+    r[1]
+  }
+  # the baseline by the rule (`refined` FALSE: the best scan likelihood), or half of it (a whole-genome doubling of the
+  # same profile). The tolerance of both steps counts from the best scan likelihood
+  pick = function(s, k, refined = !is.null(contrast_at)) {
     b = s[which.max(ll)]
-    h = s[abs(B - b$B / 2) <= 0.25 + 1e-9 & ll >= b$ll - ploidy_tol * b$n_win]
-    if (nrow(h)) h[which.max(ll)] else b
+    tied = s[ll >= b$ll - ploidy_tol * b$n_win]
+    if (refined) b = first_free(tied[abs(B - b$B) <= 0.5 + 1e-9], k, contrast_at(k, b$B))
+    h = tied[abs(B - b$B / 2) <= 0.25 + 1e-9]
+    if (!nrow(h)) return(b)
+    if (!refined) return(h[which.max(ll)])
+    # never from a contrast above the floor to one at the floor
+    cb = contrast_at(k, b$B)
+    if (cb > c_floor + 1e-9) h = h[vapply(B, function(x) contrast_at(k, x), numeric(1)) > c_floor + 1e-9]
+    if (nrow(h)) first_free(h, k, cb) else b
   }
   bestk = rbindlist(lapply(K, function(k) sc[clone == k][which.max(ll)]))
-  pk = rbindlist(lapply(K, function(k) pick(sc[clone == k])))
   inf = bestk$a > a_floor + 1e-9
+  # the rule (and its fits) only for the informative clones; the others take 2 or the sample baseline by the scan, below
+  pk = rbindlist(lapply(K[inf], function(k) pick(sc[clone == k], k)))
   Bs = if (any(inf)) {
-    w = pk$n_cells[inf]; w[!is.finite(w)] = 1
-    b = pk$B[inf]; o = order(b); cw = cumsum(w[o]) / sum(w)
+    w = pk$n_cells; w[!is.finite(w)] = 1
+    b = pk$B; o = order(b); cw = cumsum(w[o]) / sum(w)
     b[o][which(cw >= 0.5)[1]]
   } else 2
   out = stats::setNames(numeric(length(K)), K)
   for (i in seq_along(K)) {
     s = sc[clone == K[i]]
-    out[i] = if (inf[i]) pk$B[i] else { s2 = s[B %in% c(2, Bs)]; if (nrow(s2)) pick(s2)$B else 2 }
+    out[i] = if (inf[i]) pk$B[match(K[i], pk$clone)] else { s2 = s[B %in% c(2, Bs)]; if (nrow(s2)) pick(s2, K[i], refined = FALSE)$B else 2 }
   }
   attr(out, "sample") = Bs
   attr(out, "informative") = any(inf)

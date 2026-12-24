@@ -181,7 +181,11 @@ test_that("plot_cn_heatmap: total fill relative to the baseline, the strip, the 
   expect_identical(length(pp$patches$plots) + 1L, 2L)
   pm = pp[[2]]
   expect_identical(fill_at(pm, layer_of(pm, "GeomRect"), 120e6, 3), "#111111")
-  expect_identical(nrow(ggplot2::layer_data(pm, layer_of(pm, "GeomRect"))), 1L + 2L)   # the background and two LOH segments
+  # the background (one minor copy), chrX left white (haploid: no minor allele) and two LOH segments
+  dpm = ggplot2::layer_data(pm, layer_of(pm, "GeomRect"))
+  expect_identical(nrow(dpm), 1L + 1L + 2L)
+  expect_identical(toupper(dpm$fill[1]), toupper(hm_minor_colours()[["1"]]))
+  expect_identical(fill_at(pm, layer_of(pm, "GeomRect"), 200e6, 3), "WHITE")
   expect_s3_class(patchwork::patchworkGrob(pp), "gtable")
   # chroms: subset and order of the axis
   pc = plot_cn_heatmap(hd, loh = "none", chroms = c("chr2", "chr1"))
@@ -203,7 +207,8 @@ test_that("plot_cn_heatmap: cell level with faded, full or hidden inherited call
   ph = p[[3]]
   tl = layer_of(ph, "GeomRect")
   expect_identical(fill_at(ph, tl, 25e6, y_of("a1")), "#FBCDB4")
-  expect_identical(fill_at(ph, tl, 25e6, y_of("a2")), toupper(hm_blend("#fbcdb4")))   # inherited: 60 % toward white
+  expect_identical(fill_at(ph, tl, 25e6, y_of("a2")), toupper(hm_fade_colour("#fbcdb4")))   # inherited: 30 % toward white
+  expect_identical(toupper(hm_fade_colour("#fbcdb4")), toupper(hm_blend("#fbcdb4", 0.3)))
   expect_identical(hm_blend("#000000"), "#999999")
   expect_identical(fill_at(ph, tl, 25e6, y_of("n1")), toupper(HM_NEUTRAL))            # no call: the background
   # group boundaries
@@ -318,14 +323,15 @@ test_that("plot_cn_heatmap: a faded call at the baseline of a layer stays the ne
   p = plot_cn_heatmap(tb, loh = "none", raster = FALSE)
   tl = layer_of(p, "GeomRect")
   expect_identical(fill_at(p, tl, 5e6, 2), toupper(HM_NEUTRAL))             # r1, 2:0: total at the baseline
-  expect_identical(fill_at(p, tl, 5e6, 1), toupper(hm_blend("#fbcdb4")))    # r2, 2:1: a faded gain
+  expect_identical(fill_at(p, tl, 5e6, 1), toupper(hm_fade_colour("#fbcdb4")))    # r2, 2:1: a faded gain
 })
 
 test_that("plot_cn_heatmap: the defaults draw the 0.2.2 figure", {
   skip_if_not_installed("ggplot2")
   skip_if_not_installed("patchwork")
   hd = cn_heatmap_data(hm_result())
-  expect_identical(utils::tail(names(formals(plot_cn_heatmap)), 5), c("base_size", "raster", "row_gap", "strip_line", "..."))
+  expect_identical(utils::tail(names(formals(plot_cn_heatmap)), 7),
+                   c("base_size", "raster", "row_gap", "strip_line", "group_line_colour", "group_line_casing", "..."))
   expect_identical(formals(plot_cn_heatmap)$row_gap, 0)
   expect_identical(formals(plot_cn_heatmap)$strip_line, NA)
   # the rectangles of 0.2.2: one background, the totals over the full row in drawing order (longest first), the strip
@@ -431,12 +437,14 @@ test_that("plot_cn_heatmap: the full strip band, the line above it, and the gap 
   p = plot_cn_heatmap(tb, loh = "strip", row_gap = 0.15, strip_line = "white")
   tl = layer_of(p, "GeomRect")
   ds = strip_of(p, tl, gap = 0.15)
-  # per row the neutral band over chr1, then one strip rectangle per diploid segment: neutral under the gain (minor 1),
-  # black under the LOH; none on chrX
+  # per row the band over chr1 (the grey of one minor copy, not the total's neutral), then one strip rectangle per
+  # diploid segment: that grey under the gain (minor 1), black under the LOH; none on chrX
+  mn = toupper(hm_minor_colours()[["1"]])
+  expect_false(mn == toupper(HM_NEUTRAL))
   expect_identical(nrow(ds), 2L + 2L)
   expect_true(all(ds$xmax <= 10e6))
-  expect_identical(toupper(ds$fill[ds$ymin > 1.5]), rep(toupper(HM_NEUTRAL), 2))
-  expect_identical(toupper(ds$fill[ds$ymin < 1.5]), c(toupper(HM_NEUTRAL), "#111111"))   # band first, LOH on top
+  expect_identical(toupper(ds$fill[ds$ymin > 1.5]), rep(mn, 2))
+  expect_identical(toupper(ds$fill[ds$ymin < 1.5]), c(mn, "#111111"))   # band first, LOH on top
   expect_equal(sort(unique(ds$ymin)), c(1, 2) - 0.425)
   expect_equal(sort(unique(ds$ymax)), c(1, 2) - 0.425 + 0.255)
   expect_identical(fill_at(p, tl, 5e6, 2), toupper(hm_total_colours(8)[["2"]]))          # r1 chr1 3:1: the gain above it
@@ -506,7 +514,8 @@ test_that("plot_cn_heatmap: the strip band and its line span all diploid chromos
   ds = strip_of(p, tl, gap = 0.15)
   band = ds[ds$xmin == 0 & ds$xmax == 180e6, ]
   expect_identical(nrow(band), n)
-  expect_identical(unique(toupper(band$fill)), toupper(HM_NEUTRAL))
+  mn = toupper(hm_minor_colours()[["1"]])
+  expect_identical(unique(toupper(band$fill)), mn)
   expect_false(any(ds$xmax > 180e6))
   ln = line_of(p)
   expect_identical(nrow(ln), n)
@@ -516,7 +525,7 @@ test_that("plot_cn_heatmap: the strip band and its line span all diploid chromos
   # b1: chr2 loss 1:0 in the upper part, LOH in the band; uncalled chr1 neutral in both; chrX 2:0 fills the row
   expect_identical(fill_at(p, tl, 110e6, y_of("b1") + 0.2), tcol[["-1"]])
   expect_identical(fill_at(p, tl, 110e6, y_of("b1") - 0.3), "#111111")
-  expect_identical(fill_at(p, tl, 50e6, y_of("b1") - 0.3), toupper(HM_NEUTRAL))
+  expect_identical(fill_at(p, tl, 50e6, y_of("b1") - 0.3), mn)
   expect_identical(fill_at(p, tl, 200e6, y_of("b1") - 0.4), tcol[["1"]])
   # totals: on diploid chromosomes above the band, on haploid ones the whole drawn row
   d = ggplot2::layer_data(p, tl)
@@ -538,11 +547,11 @@ test_that("plot_cn_heatmap: the strip band and its line span all diploid chromos
   expect_equal(lt$x, c(0, 42e6, 0, 0))                                                     # chr1 to chr3, not chrY;
   expect_equal(lt$xend, c(40e6, 45e6, 45e6, 45e6))                                         # r1 without 40e6 to 42e6
   tl = layer_of(pt, "GeomRect")
-  expect_identical(fill_at(pt, tl, 15e6, 3 - 0.3), toupper(HM_NEUTRAL))                    # r1 in the gap: the band
+  expect_identical(fill_at(pt, tl, 15e6, 3 - 0.3), mn)                                     # r1 in the gap: the band
   expect_identical(fill_at(pt, tl, 25e6, 3 - 0.3), "#111111")
   expect_identical(fill_at(pt, tl, 41e6, 3 - 0.3), tcol[["1"]])                            # r1 chr3 ploidy 1: on top
-  expect_identical(fill_at(pt, tl, 43e6, 3 - 0.3), toupper(HM_NEUTRAL))                    # r1 chr3 beyond: the band
-  expect_identical(fill_at(pt, tl, 42e6, 2 - 0.3), toupper(HM_NEUTRAL))                    # r2 chr3 1:1
+  expect_identical(fill_at(pt, tl, 43e6, 3 - 0.3), mn)                                     # r1 chr3 beyond: the band
+  expect_identical(fill_at(pt, tl, 42e6, 2 - 0.3), mn)                                     # r2 chr3 1:1
   expect_identical(fill_at(pt, tl, 46e6, 3 - 0.3), toupper(HM_NEUTRAL))                    # r1 chrY 1:0, full row
   dt = ggplot2::layer_data(pt, tl)
   expect_equal(dt$ymin[toupper(dt$fill) == tcol[["2"]]], 3 - 0.425 + 0.255)               # r1 chr1 3:1 above the band
@@ -588,4 +597,82 @@ test_that("hm_ward_order clusters the distinct call profiles and keeps cells wit
   expect_identical(hm_ward_order(cells[c(1, 2, 4)], calls[cell %in% cells[c(1, 2, 4)]]), c("c1", "c4", "c2"))
   # no calls: the order given
   expect_identical(hm_ward_order(cells, calls[0]), cells)
+})
+
+test_that("plot_cn_heatmap: two neutrals, haploid chromosomes blank in the minor-allele panel, cased group lines, a key row of faded tones", {
+  skip_if_not_installed("ggplot2")
+  skip_if_not_installed("patchwork")
+  # the neutral of the total (2 copies) and of the minor allele (1 copy) differ, also in lightness
+  mn = hm_minor_colours()[["1"]]
+  expect_false(toupper(mn) == toupper(HM_NEUTRAL))
+  lum = function(h) sum(c(0.2126, 0.7152, 0.0722) * grDevices::col2rgb(h)[, 1])
+  expect_gt(lum(HM_NEUTRAL) - lum(mn), 30)
+  expect_gt(lum(mn) - lum(hm_minor_colours()[["2"]]), 30)
+  # faded tones: lighter than the full colour and visible on white (contrast above 1.25 for the palest, 3 copies)
+  cr = function(h) { m = grDevices::col2rgb(h)[, 1] / 255; m = ifelse(m <= 0.03928, m / 12.92, ((m + 0.055) / 1.055)^2.4)
+    1.05 / (sum(c(0.2126, 0.7152, 0.0722) * m) + 0.05) }
+  tc = hm_total_colours(8)
+  expect_gt(cr(hm_fade_colour(tc[["1"]])), 1.25)
+  expect_true(all(vapply(tc, function(x) lum(hm_fade_colour(x)) > lum(x), logical(1))))
+  expect_identical(names(hm_fade_colour(tc)), names(tc))
+  res = hm_result()
+  hd = cn_heatmap_data(res, level = "cell")
+  n = nrow(hd$rows)
+  y_of = function(cell) n - match(cell, hd$rows$row) + 1
+  # the minor-allele panel: chrX (haploid) white in every row, also where a cell has a chrX call; a ploidy-1 segment on
+  # a chromosome that is not haploid is white too
+  pp = plot_cn_heatmap(hd, loh = "panel", raster = FALSE)
+  pm = pp[[3]]
+  ml = layer_of(pm, "GeomRect")
+  for (cc in c("b1", "n1", "a1")) expect_identical(fill_at(pm, ml, 200e6, y_of(cc)), "WHITE", info = cc)
+  expect_identical(fill_at(pm, ml, 50e6, y_of("n1")), toupper(mn))                       # diploid, no call: one minor copy
+  expect_identical(fill_at(pm, ml, 110e6, y_of("b1")), "#111111")                         # b1 chr2 loss: LOH
+  tb = data.table(row = c("r1", "r2"), chrom = "chr1", start = 0, end = 10e6, major = c(2, 1), minor = c(0, 1),
+                  ploidy = c(1L, 2L))
+  pt = plot_cn_heatmap(tb, loh = "panel")[[2]]
+  expect_identical(fill_at(pt, layer_of(pt, "GeomRect"), 5e6, 2), "WHITE")              # r1, ploidy 1
+  expect_identical(fill_at(pt, layer_of(pt, "GeomRect"), 5e6, 1), toupper(mn))
+  # the key title says that haploid chromosomes have one copy fewer than the key
+  expect_match(pp[[2]]$scales$get_scales("fill")$name, "haploid chromosomes: one copy fewer than the key", fixed = TRUE)
+  expect_identical(plot_cn_heatmap(tb[2], loh = "none")$scales$get_scales("fill")$name, "Total copy number")
+  # group lines: a white casing under the black line by default; colour and casing are arguments
+  hl = function(p) lapply(which(vapply(p$layers, function(l) inherits(l$geom, "GeomHline"), logical(1))),
+                          function(i) ggplot2::layer_data(p, i))
+  bnd = sort(n - cumsum(rle(hd$rows$group)$lengths)[-5] + 0.5)
+  h = hl(pp[[2]])
+  expect_length(h, 2L)
+  expect_identical(unique(h[[1]]$colour), "white")
+  expect_identical(unique(h[[2]]$colour), "black")
+  expect_gt(unique(h[[1]]$linewidth), unique(h[[2]]$linewidth))
+  expect_equal(sort(h[[1]]$yintercept), bnd)
+  expect_equal(sort(h[[2]]$yintercept), bnd)
+  expect_identical(length(hl(pm)), 2L)                                                     # in the panel too
+  h0 = hl(plot_cn_heatmap(hd, loh = "none", raster = FALSE, group_line_casing = NA)[[2]])
+  expect_length(h0, 1L)
+  expect_identical(unique(h0[[1]]$colour), "black")
+  hr = hl(plot_cn_heatmap(hd, loh = "none", raster = FALSE, group_line_colour = "red", group_line_casing = "grey90")[[2]])
+  expect_identical(c(unique(hr[[1]]$colour), unique(hr[[2]]$colour)), c("grey90", "red"))
+  expect_error(plot_cn_heatmap(hd, group_line_colour = NA), "`group_line_colour` must be one colour")
+  expect_error(plot_cn_heatmap(hd, group_line_casing = "nocolour"), "`group_line_casing` must be one colour")
+  # the key: a second row of faded tones when faded calls are drawn, none otherwise
+  brk = function(p) p$scales$get_scales("fill")$breaks
+  ph = pp[[2]]
+  expect_identical(brk(ph), c(paste0("t", names(tc)), paste0("t", names(tc), "f")))
+  expect_identical(ph$scales$get_scales("fill")$labels, rep(hm_total_labels(8), 2))
+  expect_match(ph$scales$get_scales("fill")$name, "lower row: inherited from the clone", fixed = TRUE)
+  expect_identical(brk(pm), c(paste0("m", 0:2), paste0("m", 0:2, "f")))
+  vals = ph$scales$get_scales("fill")$palette(0)
+  expect_identical(toupper(vals[["t1f"]]), toupper(hm_fade_colour(tc[["1"]])))
+  expect_identical(vals[["t0f"]], tc[["0"]])                                               # never faded: full
+  expect_identical(brk(plot_cn_heatmap(hd, loh = "none", inherited = "full", raster = FALSE)[[2]]), paste0("t", names(tc)))
+  expect_identical(brk(plot_cn_heatmap(cn_heatmap_data(res), loh = "none")), paste0("t", names(tc)))   # clone level
+  # which replaces the caption of earlier versions: none, on one panel or several
+  expect_true(any(hd$segments$faded))
+  for (l in c("none", "strip", "panel")) expect_null(plot_cn_heatmap(hd, loh = l, raster = FALSE)$patches$annotation$caption, info = l)
+  p1 = plot_cn_heatmap(data.table(tb[2], faded = TRUE), loh = "none")
+  expect_match(p1$scales$get_scales("fill")$name, "lower row: inherited from the clone", fixed = TRUE)
+  expect_null(p1$labels$caption)
+  # the strip's key gets the faded row too
+  ps = plot_cn_heatmap(hd, loh = "strip", raster = FALSE)[[2]]
+  expect_identical(ps$scales$get_scales("colour")$breaks, c(as.character(0:2), paste0(0:2, "f")))
 })

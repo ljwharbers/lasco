@@ -922,7 +922,7 @@ plot_track_unit = function(u, g, cn_max, raster, base_size = 11, labels = TRUE, 
   title_th = if (lane && nrow(lab))
     ggplot2::theme(plot.title = ggplot2::element_text(face = "bold", size = base_size, margin = ggplot2::margin(b = 1.1 * base_size)))
   dp = if (mark_clamped) d[over == FALSE] else d
-  clamp_layer = if (mark_clamped && any(d$over))
+  clamp_layer = if (mark_clamped && any(d$over, na.rm = TRUE))
     ggplot2::geom_point(data = d[over == TRUE], aes(gx, y, fill = col), shape = 24, size = s * 0.9, colour = "grey15",
                         stroke = 0.25)
 

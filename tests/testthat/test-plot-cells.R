@@ -1112,6 +1112,14 @@ test_that("the cn style: haplotype-fraction axis, mirror line, state labels off 
   # no clamped window, no triangle layer
   expect_length(which(vapply(plot_cell_tracks(tr, cb, raster = FALSE, bin = 5e6)[[1]]$layers,
                              function(l) inherits(l$geom, "GeomPoint"), logical(1))), 1L)
+  # a window without a depth value (NA log2) on a page without clamped windows: drawn without it, no triangle layer
+  tn = copy(tr)
+  tn$depth = copy(tr$depth)[cell == cb & size == 5e6 & chrom == "chr2" & start == 5e6, log2 := NA]
+  expect_identical(sum(is.na(tn$depth$log2)), 1L)
+  pn = plot_cell_tracks(tn, cb, raster = FALSE, bin = 5e6)[[1]]
+  expect_length(which(vapply(pn$layers, function(l) inherits(l$geom, "GeomPoint"), logical(1))), 1L)
+  expect_identical(nrow(ggplot2::layer_data(pn, pts)),
+                   nrow(ggplot2::layer_data(plot_cell_tracks(tr, cb, raster = FALSE, bin = 5e6)[[1]], pts)) - 1L)
   expect_error(plot_cell_tracks(tr, ca, mark_clamped = NA), "`mark_clamped` must be TRUE or FALSE")
   # male chrX: labelled by its copies, "2 (X)", never "2:0"; normal mode loss "0 (X)"
   expect_identical(lasco:::track_state_text(c("2:0", "2:1", "0:0", "1:0"), c(2L, 3L, 0L, 1L), c(1L, 2L, 1L, 1L),

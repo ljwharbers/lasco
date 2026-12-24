@@ -28,7 +28,7 @@
   - Calls not confirmed in a cell are drawn 30 % toward white (was 60 % in the heatmap, 50 % in the tracks; the
     faded 3 copies are 1.29 to 1 against white, were 1.16 to 1 and 1.20 to 1), in the heatmap and the tracks alike, and
     the keys get a second row with these tones whenever fading is drawn (the heatmap's total and minor-allele keys, the
-    legend of `plot_cells_pdf()` in tumour mode).
+    legend of `plot_cells_pdf()` in tumour mode); the heatmap's caption "Lighter colours: ..." is gone with it.
   - The lines between the cell groups of the heatmap are drawn over a white casing (`group_line_casing = "white"`), so
     that they show on black LOH; `group_line_casing = NA` gives the black lines of 0.2.2.
   - The total key's title on data with haploid chromosomes reads "haploid chromosomes: one copy fewer than the key"

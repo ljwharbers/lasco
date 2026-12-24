@@ -623,10 +623,9 @@ plot_cn_heatmap = function(x, loh = c("auto", "strip", "panel", "none"), inherit
     plots = c(bp, plots)
     widths = c(rep(0.015 * sum(widths), length(bp)), widths)
   }
-  cap = if (fade && any(s$f)) "Lighter colours: calls not confirmed (inherited from the clone)"
-  if (length(plots) == 1L) return(plots[[1]] + ggplot2::labs(caption = cap))
-  p = patchwork::wrap_plots(plots, nrow = 1, widths = widths, guides = "collect") +
-    patchwork::plot_annotation(caption = cap) & ggplot2::theme(legend.position = "bottom", legend.justification = "left")
+  # (no caption for the faded calls: the key's row of faded tones, drawn whenever there is one, says what they are)
+  if (length(plots) == 1L) return(plots[[1]])
+  p = patchwork::wrap_plots(plots, nrow = 1, widths = widths, guides = "collect") & ggplot2::theme(legend.position = "bottom", legend.justification = "left")
   p
 }
 utils::globalVariables(c("tkey", "mkey", "tfill", "mfill", "f", "y0", "y1", "k", "value"))

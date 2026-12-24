@@ -666,6 +666,12 @@ test_that("plot_cn_heatmap: two neutrals, haploid chromosomes blank in the minor
   expect_identical(vals[["t0f"]], tc[["0"]])                                               # never faded: full
   expect_identical(brk(plot_cn_heatmap(hd, loh = "none", inherited = "full", raster = FALSE)[[2]]), paste0("t", names(tc)))
   expect_identical(brk(plot_cn_heatmap(cn_heatmap_data(res), loh = "none")), paste0("t", names(tc)))   # clone level
+  # which replaces the caption of earlier versions: none, on one panel or several
+  expect_true(any(hd$segments$faded))
+  for (l in c("none", "strip", "panel")) expect_null(plot_cn_heatmap(hd, loh = l, raster = FALSE)$patches$annotation$caption, info = l)
+  p1 = plot_cn_heatmap(data.table(tb[2], faded = TRUE), loh = "none")
+  expect_match(p1$scales$get_scales("fill")$name, "lower row: inherited from the clone", fixed = TRUE)
+  expect_null(p1$labels$caption)
   # the strip's key gets the faded row too
   ps = plot_cn_heatmap(hd, loh = "strip", raster = FALSE)[[2]]
   expect_identical(ps$scales$get_scales("colour")$breaks, c(as.character(0:2), paste0(0:2, "f")))

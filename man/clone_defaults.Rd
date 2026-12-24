@@ -131,6 +131,12 @@ test needs, else NA (\code{Inf}: no test); \code{mirror_min_share} (0.1) = small
 \code{mirror_share} is 0). The depth tolerance allows for a clone whose baseline or contrast is off. On a cell line
 with bulk profiles, haplotype labels shuffled within cells gave gains below 2, but a few cells per clone (up to 5 \%,
 misassigned ones among them) gave gains in the hundreds, so it is \code{mirror_min_share} that decides in large clones.
+The normal clone is the control: \code{N0} is 1:1 everywhere, so opposite groups there can only be cells with too variable
+haplotype fractions (seen in tissue samples with uneven depth, probably damaged nuclei). When \code{N0} shows such groups
+(the same test without the depth condition) on more than half of its testable autosomal segments, \code{mirror} is NA for
+all clones and a run note gives the counts; \code{mirror_share} and \code{mirror_cn} are kept. Without a normal clone, or with
+fewer than 5 testable \code{N0} segments, this control is not available and the flag is given unchecked: \code{TRUE} can then be
+such noise. The tests of all segments, before this control, are in \code{null_fit$clones$mirror}.
 
 \code{checkpoint} (resume cache, "" = off): an .rds path. When the file does not exist the global discovery
 (leaves, merged clones) and the first EM round (with the candidate baselines of \code{ploidy = "fit"} as that round left

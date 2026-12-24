@@ -6,7 +6,8 @@
 #      the segment can only be called balanced (2:2 or 1:1 at a baseline of 3).
 # Inputs: the caller's input view (clone_input(): votes, atoms, windows, cells), the clone segments, the clones'
 #         parameters (depth contrast, allelic attenuation, baseline) and their members.
-# Outputs: the segments with the columns `mirror_share`, `mirror_cn`, `mirror` appended.
+# Outputs: the segments with the columns `mirror_share`, `mirror_cn`, `mirror` appended. The normal clone is the control:
+#          when it shows such groups on most of its segments, they are noise of the cells and `mirror` is NA throughout.
 
 # leading +-1 split of the cells of D (cells x blocks, votes A - B): the sign of the leading eigenvector of D D' without
 # its diagonal (a cell's similarity with itself says nothing about the split), rows scaled by 1 / sqrt(votes `nv`), by
@@ -112,6 +113,15 @@ mirror_fits = function(delta, cn, a = 1, tol = 0.5, agree = 0.25, max_cn = 20) {
   any(ok & delta >= 0.5 * a * dev, na.rm = TRUE)
 }
 
+# the normal clone as the control of the flag. `tests` = the test table of mirror_flags(). The normal clone (`N0`) is 1:1
+# everywhere, so opposite groups there (column `groups`: every condition of the flag but the depth) are cells with too
+# variable haplotype fractions (e.g. uneven DNA loss of damaged nuclei). `failed`: groups on more than half of its
+# testable segments, given at least `min_tested` of them (with fewer, or without a normal clone, there is no control)
+mirror_control = function(tests, min_tested = 5) {
+  x = if (nrow(tests)) tests[clone == "N0" & !is.na(mirror)] else tests
+  list(groups = sum(x$groups), tested = nrow(x), failed = nrow(x) >= min_tested && sum(x$groups) > nrow(x) / 2)
+}
+
 # The segments with three columns appended (tumour mode, last step; nothing else reads them):
 #   mirror_share  balanced segments: the share of the clone's cells in the smaller of two groups with opposite haplotype
 #                 fractions (mirror_test(); a balanced group next to them is allowed), 0 when the log-likelihood gain of
@@ -126,8 +136,11 @@ mirror_fits = function(delta, cn, a = 1, tol = 0.5, agree = 0.25, max_cn = 20) {
 #                 testable: fewer than opts$mirror_min_cells members with opts$mirror_min_votes votes on the segment, a
 #                 median effective number of phase blocks per cell below opts$mirror_min_blocks, or chrX of a female.
 #                 Why the blocks: they are not oriented against each other, so a cell with votes in B blocks and the same
-#                 imbalance in all of them is only sqrt(B) SEs away from a balanced one, however many votes it has
-# The whole test table is the attribute "tests".
+#                 imbalance in all of them is only sqrt(B) SEs away from a balanced one, however many votes it has.
+#                 NA on every segment of every clone when the normal clone fails as the control (mirror_control()); the
+#                 two numeric columns keep their values
+# The whole test table is the attribute "tests" (its `mirror` is the result before the control), the control's result the
+# attribute "control".
 mirror_flags = function(inp, segments, members, par, opts, seed = 1) {
   sg = copy(as.data.table(segments))
   if (!nrow(sg)) return(sg[, `:=`(mirror_share = numeric(), mirror_cn = numeric(), mirror = logical())])
@@ -176,12 +189,23 @@ mirror_flags = function(inp, segments, members, par, opts, seed = 1) {
         state = sg$state[i], n_cells = length(n_c), as.data.table(t_), groups = groups, mirror = if (testable) hit else NA)
     }
   }
-  setattr(sg, "tests", rbindlist(tests))
+  tests = rbindlist(tests)
+  control = mirror_control(tests)
+  if (control$failed) sg[, mirror := NA]
+  setattr(sg, "tests", tests)
+  setattr(sg, "control", control)
   sg[]
 }
 
-# run note: the flagged segments
+# run note: the failed control, else the flagged segments
 mirror_note = function(segments) {
+  ct = attr(segments, "control")
+  if (isTRUE(ct$failed))
+    return(sprintf(paste("the column `mirror` of clone_segments.tsv is NA for all clones: the normal clone N0, which is 1:1",
+                         "everywhere, shows two cell groups with opposite haplotype fractions on %d of its %d testable",
+                         "autosomal segments (limit: half), so the cells' haplotype fractions are too variable in this sample",
+                         "to tell such groups in a tumour clone from noise. NA means not assessed, not that no segment hides",
+                         "two groups; `mirror_share` and `mirror_cn` are kept, but the noise is in them too"), ct$groups, ct$tested))
   x = segments[mirror %in% TRUE]
   if (!nrow(x)) return(character())
   sprintf(paste("balanced segments that hide two cell groups with opposite haplotype fractions (column `mirror` of",

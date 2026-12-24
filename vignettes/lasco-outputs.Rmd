@@ -278,7 +278,7 @@ measured rows:
 | `depth_ok` | with `gain_support` > 0: the depth of an imbalanced gain shows the extra copy |
 | `mirror_share` | balanced segments (`nA` = `nB` copies): the share of the clone's cells in the smaller of two groups with opposite haplotype fractions, 0 when the cells do not support two groups; NA where it was not tested |
 | `mirror_cn` | the median copies that the depth of the cells in these two groups fits, `baseline * 2^(log2 / c)` with the clone's `baseline` and `c` of `clones.tsv`; NA without such groups |
-| `mirror` | TRUE: the balanced call hides two such groups whose fraction and depth can be an unbalanced state, e.g. a 2:1 gain of either haplotype pooled into 2:2 (see [Balanced calls that hide two cell groups](lasco-calling-details.html#balanced-calls-that-hide-two-cell-groups-tumour-mode)); NA: a balanced segment that cannot be tested (too few cells or phase blocks, chrX of a female); a flag only, the state is not changed |
+| `mirror` | TRUE: the balanced call hides two such groups whose fraction and depth can be an unbalanced state, e.g. a 2:1 gain of either haplotype pooled into 2:2 (see [Balanced calls that hide two cell groups](lasco-calling-details.html#balanced-calls-that-hide-two-cell-groups-tumour-mode)); NA: a balanced segment that cannot be tested (too few cells or phase blocks, chrX of a female), or every segment when the normal clone shows such groups on most of its own segments (a run note says so); a flag only, the state is not changed |
 
 `clone_profiles.tsv.gz`, the clone pseudobulks per clone and window (`clone_profiles()`):
 

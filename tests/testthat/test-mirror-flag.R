@@ -148,6 +148,71 @@ test_that("mirror_flags: haploid chromosomes and empty segment tables", {
   expect_identical(nrow(e), 0L); expect_true(all(c("mirror_share", "mirror_cn", "mirror") %in% names(e)))
 })
 
+# segments of the normal clone: 1:1 on six pieces of the three chromosomes
+n0_segments = function() {
+  x = data.table(clone = "N0", chrom = c("chr1", "chr1", "chr1", "chr2", "chr2", "chr8"), start = c(0, 20e6, 40e6, 0, 20e6, 0),
+                 end = c(20e6, 40e6, 60e6, 20e6, 40e6, 30e6))
+  x[, `:=`(n_win = 20L, cn = 2L, state = "1:1", log2 = 0, label = "neutral", ploidy = 2L)][]
+}
+with_n0 = function(types = c("A", "B")) rbind(mir_members(types), mir_members("normal")[, clone := "N0"])
+par_n0 = function() rbind(mir_par(), data.table(clone = "N0", c = 0.9, a = 1, base = 2))
+# the same votes with extra variance: in each cell x 20 Mb piece the haplotype fraction is shifted by N(0, sd)
+overdispersed = function(inp, sd, cells = inp$cells$cell) {
+  set.seed(11)
+  x = inp; v = copy(x$votes); at = x$atoms[match(v$atom, x$atoms$atom)]
+  piece = as.integer(factor(paste(v$cell, at$chrom, at$start %/% 20e6)))
+  ps = as.integer(factor(paste(at$chrom, v$ps)))
+  d = rnorm(max(piece), 0, sd)[piece] * sample(c(-1, 1), max(ps), replace = TRUE)[ps]   # haplotype A is hap 1 or 2 of a block
+  n = v$nA + v$nB
+  p = pmin(0.98, pmax(0.02, v$nA / n + d))
+  hit = v$cell %in% match(cells, inp$cells$cell) & n > 0
+  a = as.integer(rbinom(sum(hit), n[hit], p[hit]))
+  v[hit, `:=`(nA = a, nB = as.integer(n[hit]) - a)]
+  x$votes = v
+  x
+}
+
+test_that("mirror_flags: a clean normal clone leaves the flag as it is", {
+  inp = mir_input()
+  s = lasco:::mirror_flags(inp, rbind(mir_segments(), n0_segments()), with_n0(), par_n0(), clone_defaults())
+  expect_identical(attr(s, "control"), list(groups = 0L, tested = 6L, failed = FALSE))
+  expect_identical(s[clone == "C1", mirror], c(FALSE, TRUE, FALSE))
+  expect_identical(s[clone == "N0", mirror], rep(FALSE, 6))
+  expect_match(lasco:::mirror_note(s), "C1 chr2:0-40 Mb 2:2 (smaller group", fixed = TRUE)
+})
+
+test_that("mirror_flags: opposite groups on most segments of the normal clone make the flag NA for all clones", {
+  inp = overdispersed(mir_input(), 0.2)
+  sg = rbind(mir_segments(), n0_segments(), mir_segments(clone = "C2", chr2_state = "2:1")[2])
+  s = lasco:::mirror_flags(inp, sg, with_n0(), par_n0(), clone_defaults())
+  ct = attr(s, "control"); tt = attr(s, "tests")
+  expect_true(ct$failed); expect_identical(ct$tested, 6L); expect_gt(ct$groups, 3L)
+  expect_identical(s$mirror, rep(NA, nrow(sg)))
+  expect_false(anyNA(s[state != "2:1", mirror_share]))                                # the numeric columns stay
+  expect_true(any(tt$mirror))                                                         # it would have been flagged
+  note = lasco:::mirror_note(s)
+  expect_length(note, 1)
+  expect_match(note, sprintf("on %d of its 6 testable", ct$groups), fixed = TRUE)
+  expect_match(note, "NA means not assessed", fixed = TRUE)
+  # without a normal clone, or with too few testable segments of it, there is no control
+  no = lasco:::mirror_flags(inp, mir_segments(), mir_members(c("A", "B")), mir_par(), clone_defaults())
+  expect_identical(attr(no, "control"), list(groups = 0L, tested = 0L, failed = FALSE))
+  expect_false(anyNA(no$mirror))
+  few = lasco:::mirror_flags(inp, rbind(mir_segments(), n0_segments()[1:4]), with_n0(), par_n0(), clone_defaults())
+  expect_identical(attr(few, "control")$tested, 4L); expect_false(attr(few, "control")$failed)
+  expect_false(anyNA(few$mirror))
+})
+
+test_that("mirror_control: more than half of at least five testable segments of N0", {
+  tab = function(groups, clone = "N0", testable = TRUE) data.table(clone = clone, groups = groups, mirror = if (testable) FALSE else NA)
+  f = function(...) lasco:::mirror_control(rbind(...))$failed
+  expect_true(f(tab(rep(c(TRUE, FALSE), c(3, 2)))))
+  expect_false(f(tab(rep(c(TRUE, FALSE), c(3, 3)))))                                  # half is not more than half
+  expect_false(f(tab(rep(TRUE, 4))))
+  expect_false(f(tab(rep(TRUE, 4)), tab(rep(FALSE, 5), testable = FALSE), tab(rep(TRUE, 9), "C1")))
+  expect_false(lasco:::mirror_control(data.table())$failed)
+})
+
 test_that("the flag's options are checked", {
   for (x in list(list(mirror_min_cells = 3), list(mirror_min_votes = 0), list(mirror_min_share = 0.6), list(mirror_min_llr = -1), list(mirror_depth_tol = -1),
                  list(mirror_group_tol = -1), list(mirror_min_blocks = -1)))

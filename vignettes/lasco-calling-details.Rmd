@@ -493,6 +493,14 @@ FALSE, where a balanced segment cannot be tested:
   many votes it has. Short segments and phase blocks of several megabases therefore cannot be tested;
 - chrX of a female.
 
+The normal clone `N0` is the control. It is `1:1` everywhere, so two opposite groups there can only be noise: cells whose
+haplotype fractions vary more than their votes explain, as in tissue samples with uneven depth (probably damaged nuclei).
+When `N0` shows such groups, by the same test without the depth condition, on more than half of its testable autosomal
+segments, `mirror` is NA for all clones and a run note gives the counts. NA then means "not assessed", not "no hidden
+groups"; `mirror_share` and `mirror_cn` keep their values, noise included. Without a normal clone, or with fewer than 5
+testable `N0` segments (few normal cells, long phase blocks), this control is not available and the flag is given
+unchecked, so read a TRUE in such a run with care, above all when many segments are flagged.
+
 The state is not changed: read a flagged segment as "an imbalance whose haplotype differs between cells".
 
 ## Clone baseline and ploidy (tumour mode)

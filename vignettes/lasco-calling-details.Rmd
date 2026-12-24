@@ -411,6 +411,17 @@ baseline: `2:1` is a gain, `1:1` neutral, `2:2` amp. A clone with a baseline abo
 segments, and per-cell calls, over most of its genome. With `ploidy = 2` every clone has the diploid baseline (the
 behaviour up to 0.1.x: a near-triploid clone is then fitted on a compressed scale, 2:2 as 1:1).
 
+The baseline is chosen in two steps. A coarse scan fits every candidate baseline; it cannot separate candidates a
+quarter step apart, because a nearby baseline with another depth contrast `c` fits the same depths, and its `c` sits
+at the lower bound of its grid for almost every candidate. The candidates within `ploidy_tol` per window of the best
+scan likelihood are therefore fitted in full, contrast refined, and the clone takes the first of them in the order
+whole numbers, halves, quarter steps whose fitted `c` is above the lower bound and not below that of the scan's best
+candidate (`baseline_rule = "refined"`, the default after 0.2.2). The profile is centred on its median window, so
+its baseline is a whole copy number, or a half when the median falls between two copy numbers that each cover about
+half the genome; a quarter step is kept only when no whole or half baseline fits without compressing the depth scale.
+`baseline_rule = "scan"` takes the best scan candidate, as up to 0.2.2: a clone could then sit a quarter step next to
+its true baseline (2.25 for 2, 2.75 for 3) with its `c` at the lower bound and states off by one copy.
+
 With `gain_support` > 0 a column `depth_ok` is added: an imbalanced gain whose depth, measured against the region's
 offset in the other clones, does not show the extra copy keeps its allelic state with `label` `imbalance` and
 `depth_ok` FALSE. This is usually a clone that mixes cells with LOH and heterozygous cells. MEDICC2 input

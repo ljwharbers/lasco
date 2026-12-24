@@ -1,5 +1,28 @@
 # lasco (development version)
 
+* **Tumour mode: the clone baseline is chosen on the refined fit (new option `baseline_rule`, default `"refined"`;
+  new argument `baseline_rule` of `fit_clone_states()`).** This changes the default output of tumour mode with
+  `ploidy = "fit"` (issue #34). The coarse baseline scan cannot separate candidate baselines a quarter step apart: a
+  nearby baseline with another depth contrast `c` fits the same depths, and the scan's `c` sits at the floor of its
+  grid (0.6) for almost every candidate. A clone could then take a quarter step next to its true baseline (2.25 for
+  2, 2.75 for 3) with its `c` at the floor and states off by one copy. Now the candidates within `ploidy_tol` per
+  window of the best scan likelihood are fitted in full (contrast refined), and the clone takes the first of them in
+  the order whole numbers, halves, quarter steps whose fitted `c` is above the floor and not below that of the scan's
+  best candidate (when none is, the first in that order). The profile is centred on its median window, so its
+  baseline is a whole copy number, or a half when the median falls between two copy numbers of about half the genome
+  each; a quarter step is kept when no whole or half baseline fits as well without compressing the depth scale. The
+  rule adds fits only when the first candidate it tries is not taken. `baseline_rule: "scan"` in the `tumour:`
+  section of the config (or `clone_defaults()`, or `fit_clone_states(baseline_rule = "scan")`) gives the choice of
+  0.2.2 (the best scan candidate). The `baseline_scan` table of `fit_clone_states()` has a new column `c_fit`, the
+  contrast of the clone's full fit at the candidate (NA where none was made). Measured: in 12 simulated tumour runs
+  (three fixtures at four seeds) 3 runs had a clone on a quarter step with the old rule, none with the new one; on
+  the stored clone profiles of five seeds of a real near-triploid cell line (refit, not rerun), 6 clones at 2.75 with
+  their contrast at the floor (or at 0.75) moved to 3 and one clone at 3 with its contrast at the floor moved to 2.75
+  (contrast 0.9), raising the share of bulk-consensus bins matched by these clones from 0.73 to 0.83 to 0.94 to 0.99
+  (one clone 0.954 to 0.951); two clones of a whole-genome-doubled tumour at 3 with their contrast at the floor moved
+  to 3.25 like the other clones of the sample; two near-diploid tumours did not change. Refitting the clone states
+  took 0 % to 36 % longer.
+
 * **Track plots: depth on the copy-number scale by default (new arguments `style`, `bin` and `cn_max` of
   `plot_cell_tracks()`; new `clone_tracks()`, `plot_clone_tracks()` and `plot_clones_pdf()`).** This changes the
   default figure of `plot_cell_tracks()`, `plot_cells_pdf()` and `plot_cells.R`. The new figure (`style = "cn"`) has

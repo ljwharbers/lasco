@@ -95,7 +95,11 @@ utils::globalVariables(c(
 #' states are absolute copy numbers; a number in \[1, 8\] fixes B for every clone; `2` is the diploid baseline of 0.1.x (a
 #' near-triploid or whole-genome-doubled clone is then fitted on a compressed scale: 2:2 as 1:1, 2:0 as 1:0).
 #' `ploidy_tol` (log-likelihood per window, finite, >= 0) is the tolerance within which a baseline of half the best one
-#' (a whole-genome doubling of the same profile) is preferred. `max_cn` (whole number in \[5, 20\], default 8) is the most
+#' (a whole-genome doubling of the same profile) is preferred, and within which the candidate baselines are compared on
+#' their full fits. `baseline_rule`: `"refined"` (default) chooses among those candidates the first whole, then half,
+#' then quarter-step baseline whose fitted depth contrast is above the floor of its grid and not below that of the best
+#' candidate of the coarse scan; `"scan"` takes the best of the coarse scan, the rule up to 0.2.2 (see
+#' [fit_clone_states()] `baseline_rule`). `max_cn` (whole number in \[5, 20\], default 8) is the most
 #' copies in total of a clone state at baseline 2 ([cn_grid()]; a baseline B grid reaches max(`max_cn`, 2 B + 1)); 5 gives
 #' the state grids up to 0.2.1. Labels stay relative to the diploid normal (2:1 is a gain
 #' at any baseline, 1:1 neutral), so a clone with a baseline above 2 has non-neutral segments, and per-cell calls, over
@@ -160,7 +164,7 @@ clone_defaults = function() {
        ref_post = 0.9, min_ref = 30, doublet_delta = 10, multiplet_prob = 0.9, control_min_len = 2e7,
        repass = TRUE, allelic_exclude = c("chrX", "chrY"), checkpoint = "", normal_hypothesis = TRUE,
        normal_min_event = 1e7, ref_null = "none", confirm_null = "matched", confirm_sided = "two",
-       ploidy = "fit", ploidy_tol = 0.01, max_cn = 8)
+       ploidy = "fit", ploidy_tol = 0.01, max_cn = 8, baseline_rule = "refined")
 }
 
 # tumour options: clone_defaults() updated from `opts`; unknown keys stop with an error, option values are checked
@@ -185,6 +189,11 @@ check_clone_opts = function(opts) {
   opts$test_allele = match.arg(as.character(opts$test_allele)[1], c("z", "fraction", "centred"))
   opts$same_post = match.arg(as.character(opts$same_post)[1], c("clone", "group"))
   opts$drift_test = match.arg(as.character(opts$drift_test)[1], c("none", "modes", "modes_event"))
+  br = as.character(opts$baseline_rule)
+  if (length(br) != 1 || !br %in% c("refined", "scan"))
+    stop("caller_tumour: opts$baseline_rule must be \"refined\" or \"scan\" (the rule up to 0.2.2), not ",
+         paste(format(opts$baseline_rule), collapse = ", "), call. = FALSE)
+  opts$baseline_rule = br
   # ploidy: "fit" or one number in [1, 8] (the baseline grid holds every state up to max(max_cn, 2 B + 1) copies); a number given as
   # a string (a config file's `ploidy: 2` is coerced to the type of the "fit" default) is taken as that number
   pl = opts$ploidy
@@ -589,7 +598,7 @@ next_baselines = function(cand, fit, provisional = FALSE) {
 # segment_clone() rules. `baselines` = the candidate baselines of ploidy "fit" (default: fit_clone_states()'s)
 fit_states_opts = function(profile, grid, opts, baselines = eval(formals(fit_clone_states)$baselines)) {
   fit_clone_states(profile, grid, p_switch = opts$p_switch, min_win = opts$min_win, baseline = opts$ploidy,
-                   ploidy_tol = opts$ploidy_tol, baselines = baselines)
+                   ploidy_tol = opts$ploidy_tol, baselines = baselines, baseline_rule = opts$baseline_rule %||% "refined")
 }
 segment_states_opts = function(fit, grid, opts) {
   segment_clone(fit, opts$p_switch, opts$min_win, grid, opts$min_llr, opts$min_excess, opts$bal_frac, opts$min_bal_len,

@@ -505,6 +505,97 @@ test_that("baseline candidates are narrowed only after a fit with an informative
   expect_equal(nxt(full, fd), c(1.75, 2, 2.25))
 })
 
+test_that("baseline rule \"refined\": a scan tie goes to a whole, then a half baseline, never to a contrast at the floor or below the scan best's", {
+  ch = lasco:::choose_baselines
+  P = list(K1 = NULL)
+  # scan rows of one informative clone: B, per-window log-likelihood relative to the best (1,000 windows)
+  scan = function(B, rel) data.table(clone = "K1", B = B, ll = 1000 * rel, c = 0.6, a = 1, n_cells = 100L, n_win = 1000L)
+  # fitted contrast per candidate, recording which candidates were fitted
+  fitted = NULL
+  cfun = function(cs) function(k, B) { fitted <<- c(fitted, B); cs[[as.character(B)]] }
+  run = function(sc, cs, rule = "refined") {
+    fitted <<- NULL
+    as.numeric(ch(sc, P, 0.6, 0.01, contrast_at = if (rule == "refined") cfun(cs), c_floor = 0.6))
+  }
+  # the coarse scan prefers a quarter step, tied with the whole baseline (within 0.01 per window): the whole one
+  sc = scan(c(2, 2.75, 3, 3.25), c(-0.05, 0, -0.002, -0.02))
+  expect_equal(run(sc, list("2.75" = 0.6, "3" = 0.9)), 3)
+  expect_equal(run(sc, list("2.75" = 0.9, "3" = 0.9)), 3)
+  expect_equal(run(sc, NULL, "scan"), 2.75)                          # the rule up to 0.2.2
+  # ... but not when the whole baseline's contrast is at the floor or below that of the scan's best
+  expect_equal(run(sc, list("2.75" = 0.9, "3" = 0.6)), 2.75)
+  expect_equal(run(sc, list("2.75" = 0.8, "3" = 0.65)), 2.75)
+  # the scan's best is whole but its contrast sits at the floor (bound-pinned) and a tied quarter step's does not
+  sc2 = scan(c(2, 2.75, 3, 3.25), c(-0.05, -0.004, 0, -0.02))
+  expect_equal(run(sc2, list("3" = 0.6, "2.75" = 0.9)), 2.75)
+  expect_equal(run(sc2, NULL, "scan"), 3)
+  # every tied candidate at the floor: the first in the order (the whole baseline)
+  expect_equal(run(sc, list("2.75" = 0.6, "3" = 0.6)), 3)
+  # a candidate outside the tolerance is not considered, whatever its contrast
+  sc3 = scan(c(2, 2.75, 3, 3.25), c(-0.05, 0, -0.02, -0.03))
+  expect_equal(run(sc3, list("2.75" = 0.6, "3" = 0.9)), 2.75)
+  expect_equal(unique(fitted), 2.75)
+  # halves before quarter steps
+  sc4 = scan(c(2, 2.25, 2.5, 3), c(-0.02, 0, -0.004, -0.03))
+  expect_equal(run(sc4, list("2.25" = 0.8, "2.5" = 0.85)), 2.5)
+  # the scan's best is whole with its contrast above the floor: only it is fitted (its fit is the clone's fit)
+  sc5 = scan(c(2, 2.75, 3, 3.25), c(-0.05, -0.002, 0, -0.005))
+  expect_equal(run(sc5, list("3" = 0.9, "2.75" = 0.9, "3.25" = 0.9)), 3)
+  expect_equal(unique(fitted), 3)
+  # a whole-genome doubling still resolves to the smaller genome
+  sc6 = scan(c(2, 3, 4), c(-0.003, -0.2, 0))
+  expect_equal(run(sc6, list("4" = 0.9, "2" = 0.9)), 2)
+  expect_equal(run(sc6, NULL, "scan"), 2)
+})
+
+test_that("fit_clone_states(baseline_rule): the scan's quarter step (and its bound-pinned best) give way to the true baseline on simulated clones", {
+  skip_on_cran()
+  # clone profiles of sim_tum3 re-simulated at seed 2 (two diploid tumour clones at half depth with an attenuated allele
+  # signal), from the true cell types (singlets; reference = the normal cells)
+  sim = simulate_scn(n_cells = 200, sex = "male", cell_types = c(normal = 0.3, cloneA = 0.35, cloneB = 0.35),
+                     depth = c(meanlog = log(4000), sdlog = 0.35), events = sim_tum2_events(), multiplet_rate = 0.05,
+                     phase_block_mean = 2e5, block_flip_prob = 0.5, switch_rate = 3.5e-3, seed = 2)
+  inp = clone_sim_input(sim)
+  tr = sim_truth(sim)[mult == FALSE]
+  prof = clone_profiles(inp$win, inp$votes, inp$atoms, tr[, .(cell, clone = type)], ref_cells = tr[type == "normal", cell],
+                        cells = inp$cells$cell, rho = inp$null_fit$rho, haploid = c("chrX", "chrY"))
+  prof = prof[clone != "normal"]
+  fit = function(rule, cand) fit_clone_states(prof, cn_grid(8), baseline = "fit", baselines = cand, baseline_rule = rule)
+  # the narrowed candidates of a run around 2: the scan puts both clones at 2.25, cloneA with its contrast at the floor
+  narrow = c(1.75, 2, 2.25)
+  fs = fit("scan", narrow); fr = fit("refined", narrow)
+  expect_equal(fs$par$base, c(2.25, 2.25))
+  expect_equal(fs$par[clone == "cloneA", c], 0.6)
+  expect_equal(fr$par$base, c(2, 2))
+  expect_true(all(fr$par$c > 0.6))
+  sc = fr$baseline_scan
+  expect_true(all(sc[, B[which.max(ll)], by = clone]$V1 == 2.25))    # the scan's best: the quarter step
+  expect_true("c_fit" %in% names(sc))
+  expect_true(all(is.finite(sc[B == 2, c_fit])))
+  expect_true(all(is.na(sc[B == 1.75, c_fit])))                       # not tied: not fitted
+  # with the true baseline the 2:1 of cloneA on chr21 is 2:1 (3:1 at 2.25 in the multi-seed runs)
+  st = segment_clone(fr)
+  expect_equal(st[clone == "cloneA" & chrom == "chr21" & start <= 10e6 & end > 10e6, state], "2:1")
+  # all candidates: the scan's best for cloneB is 2.5 with its contrast at the floor (bound-pinned), 2 is tied
+  full = eval(formals(fit_clone_states)$baselines)
+  fs = fit("scan", full); fr = fit("refined", full)
+  expect_equal(fs$par[clone == "cloneB", c(base, c)], c(2.5, 0.6))
+  expect_equal(fr$par[clone == "cloneB", base], 2)
+  expect_gt(fr$par[clone == "cloneB", c], 0.6)
+  expect_equal(fr$baseline_sample, 2)
+})
+
+test_that("check_clone_opts: baseline_rule is \"refined\" (default) or \"scan\"; caller_tumour passes it to the fits", {
+  expect_identical(check_clone_opts(list())$baseline_rule, "refined")
+  expect_identical(check_clone_opts(list(baseline_rule = "scan"))$baseline_rule, "scan")
+  for (bad in list("fit", "", NA, c("scan", "refined"), 1, TRUE))
+    expect_error(check_clone_opts(list(baseline_rule = bad)), "baseline_rule", info = paste(format(bad), collapse = " "))
+  seen = NULL
+  local_mocked_bindings(fit_clone_states = function(...) { seen <<- list(...)$baseline_rule; stop("enough") })
+  expect_error(lasco:::fit_states_opts(NULL, cn_grid(), check_clone_opts(list(baseline_rule = "scan"))), "enough")
+  expect_identical(seen, "scan")
+})
+
 # ---- the matched null on sim_tri -------------------------------------------------------------------------------------
 
 test_that("matched_null_confirm (one hypothesis at a time) equals the whole-table matched null", {

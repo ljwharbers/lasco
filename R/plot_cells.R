@@ -542,13 +542,25 @@ raster_ok = function() {
 #'   least 100,000 fragments, 5 Mb from 20,000, else 10 Mb (5 Mb when the fragment count is unknown; the nearest
 #'   size the tracks have when they lack it: tracks of `cell_tracks()` with its default `bins` have 1 Mb and `agg`
 #'   windows only, `cell_tracks(bins = c(1e6, 5e6, 1e7))` adds the 10 Mb windows for shallow cells). Points are
-#'   larger the fewer windows there are. The fitted copy number
-#'   is a thin dark line; segments off the baseline or with LOH longer than 8 Mb carry their nA:nB state above it.
-#' - Oriented B-allele fraction in windows of the same size, but not below the tracks' `agg` windows (BAF of single
-#'   cells is too sparse at 1 Mb), with thin dark lines at the expected major and minor fractions (none on haploid
-#'   chromosomes) and a guide at 0.5.
+#'   larger the fewer windows there are. Windows above the axis are drawn as triangles on its top edge
+#'   (`mark_clamped = TRUE`, the default; `FALSE`: as points on the top edge, as before). The fitted copy number
+#'   is a thin dark line. Segments off the baseline or with LOH carry their nA:nB state in a lane above the panel,
+#'   off the data (`labels`: TRUE, the default, for segments of at least 15 Mb; a number sets that minimal length in bp;
+#'   FALSE: no labels); of labels that would overlap, the one of the longer segment is drawn. On a haploid chromosome
+#'   (a male chrX or chrY) the label gives the copies and the chromosome, e.g. "2 (X)": two copies of the single X,
+#'   not the LOH that "2:0" would suggest.
+#' - The haplotype fraction (y title "haplotype fraction"; earlier versions named it BAF): in each window the fraction
+#'   of the cell's molecule votes for haplotype A, nA / (nA + nB), in windows of the same size, but not below the
+#'   tracks' `agg` windows (single cells are too sparse at 1 Mb). Which haplotype is A depends on the orientation of
+#'   the tracks ([cell_tracks()] `orient`): with `"none"` haplotype A of the phasing input; with `"clone"` each phase
+#'   block is turned to the haplotype that the other cells of the cell's clone favour (so A is the clone's major
+#'   haplotype); with `"pseudobulk"` the one that all other cells favour. Thin dark lines at the expected major fraction
+#'   and, with `mirror`, at the minor fraction (none on haploid chromosomes, which have no votes), and a guide at 0.5.
+#'   `mirror = "auto"` (the default) leaves the minor fraction's line out for a cell oriented to its clone (its points
+#'   follow the major fraction) and draws it otherwise, as earlier versions did for every cell.
 #' - A strip of the copies of the minor allele (black none, i.e. LOH; grey one; green two or more; nothing on haploid
-#'   chromosomes), with the chromosome labels under it.
+#'   chromosomes), with the chromosome labels under it. Where a call and the cell's neutral row overlap, the strip shows
+#'   the call.
 #'
 #' Points are coloured by the total copy number of their segment relative to the chromosome's baseline (2 copies, 1
 #' on haploid chromosomes), with the colours of [plot_cn_heatmap()] (a mid grey at the baseline). Segments not
@@ -557,9 +569,11 @@ raster_ok = function() {
 #'
 #' `style = "classic"` draws the figure of lasco 0.2.2 and earlier: the depth log2 ratio (grey: 1 Mb windows; black:
 #' `agg` windows) with the expected log2 of the fitted segments; the oriented B-allele fraction (`agg` windows, point
-#' size by the number of molecule votes) with the expected major / minor fractions; a ribbon of the fitted nA:nB states
-#' (labelled when longer than 20 Mb), with segments confirmed in the cell outlined. Segments are coloured by state
-#' label; inherited segments are dashed. `bin` and `cn_max` do not apply to it, `ylim_log2` only to it.
+#' size by the number of molecule votes; y title "BAF" as in 0.2.2) with the expected major / minor fractions; a ribbon
+#' of the fitted nA:nB states (labelled when longer than 20 Mb), with segments confirmed in the cell outlined. Segments
+#' are coloured by state label; inherited segments are dashed. `bin`, `cn_max`, `labels` and `mark_clamped` do not
+#' apply to it, `ylim_log2` only to it; `mirror = FALSE` leaves out the minor fraction's line (`"auto"` draws it, as
+#' 0.2.2 did).
 #'
 #' Tracks of earlier versions (1 Mb and `agg` windows only, no `contrast`) plot in both styles; the cn style recovers
 #' each clone's contrast from the expected log2 of its segments off the baseline. Needs ggplot2 and
@@ -576,22 +590,50 @@ raster_ok = function() {
 #' @param bin window size of the depth points (bp; one of the tracks' sizes), or "auto" (by the cell's fragment count)
 #' @param cn_max upper end of the copy-number axis (NULL: the tracks' `cn_max` attribute, else the highest copy number
 #'   of their segments, between 4 and 8)
+#' @param mirror draw the line at the expected minor fraction too: TRUE, FALSE, or "auto" (not for a cell whose tracks
+#'   are oriented to its clone in the cn style; always in the classic style)
+#' @param labels state labels of the cn style: TRUE (segments of at least 15 Mb), FALSE (none) or a minimal segment
+#'   length (bp)
+#' @param mark_clamped cn style: draw windows above the copy-number axis as triangles on its top edge
 #' @return a patchwork object
 #' @export
 plot_cell_tracks = function(tracks, cell, ylim_log2 = c(-2, 2), min_hap = 3, raster = TRUE, base_size = 11,
-                            style = c("cn", "classic"), bin = "auto", cn_max = NULL) {
+                            style = c("cn", "classic"), bin = "auto", cn_max = NULL, mirror = "auto", labels = TRUE,
+                            mark_clamped = TRUE) {
   style = match.arg(style)
   need_plot_pkgs()
   if (style == "cn" && !missing(ylim_log2)) message(YLIM_CN_MSG)
   if (length(cell) != 1) stop("plot_cell_tracks: `cell` must be one cell barcode")
   if (!cell %in% tracks$meta$cell) stop("plot_cell_tracks: cell not in the tracks: ", cell)
-  if (style == "classic") return(plot_cell_tracks_classic(classic_tracks(tracks), cell, ylim_log2, min_hap, raster, base_size))
+  check_track_args(labels, mark_clamped, "plot_cell_tracks")
+  if (!(identical(mirror, "auto") || isTRUE(mirror) || isFALSE(mirror)))
+    stop("plot_cell_tracks: `mirror` must be \"auto\", TRUE or FALSE", call. = FALSE)
+  if (identical(mirror, "auto")) mirror = style == "classic" || !cell_oriented_to_clone(tracks, cell)
+  if (style == "classic")
+    return(plot_cell_tracks_classic(classic_tracks(tracks), cell, ylim_log2, min_hap, raster, base_size, mirror = mirror))
   raster = isTRUE(raster) && raster_ok()
-  u = cell_unit(tracks, cell, bin = bin, min_hap = min_hap)
-  plot_track_unit(u, tracks$genome, track_cn_max(tracks, cn_max, "plot_cell_tracks"), raster, base_size)
+  u = cell_unit(tracks, cell, bin = bin, min_hap = min_hap, mirror = mirror)
+  plot_track_unit(u, tracks$genome, track_cn_max(tracks, cn_max, "plot_cell_tracks"), raster, base_size,
+                  labels = labels, mark_clamped = mark_clamped)
 }
 
 YLIM_CN_MSG = "ylim_log2 applies to style = \"classic\" only; the cn style's axis is set by cn_max"
+
+# is the haplotype fraction of `cell` oriented to its clone? Tracks with the "clone" orientation (cell_tracks(orient =
+# "clone"), tumour mode) and a cell with a clone: each phase block is turned to the haplotype the clone's other cells
+# favour, so the cell's points follow the expected major fraction and the minor fraction's line has no data near it
+cell_oriented_to_clone = function(tracks, cell) {
+  cc = cell
+  identical(attr(tracks, "orient"), "clone") && !is.na(tracks$meta[cell == cc, clone][1])
+}
+
+# the checks of `labels` and `mark_clamped`
+check_track_args = function(labels, mark_clamped, where) {
+  if (!(isTRUE(labels) || isFALSE(labels) || (is.numeric(labels) && length(labels) == 1 && !is.na(labels) && labels >= 0)))
+    stop(sprintf("%s: `labels` must be TRUE, FALSE or a minimal segment length (bp)", where), call. = FALSE)
+  if (!(isTRUE(mark_clamped) || isFALSE(mark_clamped))) stop(sprintf("%s: `mark_clamped` must be TRUE or FALSE", where), call. = FALSE)
+  invisible()
+}
 
 # the rows of the classic figure: 1 Mb and `agg` depth windows, `agg` BAF windows (tracks of earlier versions have no
 # other sizes: their `agg` is the depth size that is not 1 Mb)
@@ -609,7 +651,8 @@ tracks_agg = function(tracks) {
 }
 
 # the classic figure (lasco <= 0.2.2)
-plot_cell_tracks_classic = function(tracks, cell, ylim_log2 = c(-2, 2), min_hap = 3, raster = TRUE, base_size = 11) {
+plot_cell_tracks_classic = function(tracks, cell, ylim_log2 = c(-2, 2), min_hap = 3, raster = TRUE, base_size = 11,
+                                    mirror = TRUE) {
   raster = isTRUE(raster) && raster_ok()
   cc = cell
   g = tracks$genome
@@ -646,7 +689,8 @@ plot_cell_tracks_classic = function(tracks, cell, ylim_log2 = c(-2, 2), min_hap 
     col_scale + lt_scale + chrom_axis(g, FALSE) + ggplot2::labs(x = NULL, title = title) + theme_tracks(base_size)
 
   # BAF
-  fb = rbind(f[!is.na(f_exp), .(gx0, gx1, y = f_exp, label, lt)], f[!is.na(f_exp) & f_exp != 0.5, .(gx0, gx1, y = 1 - f_exp, label, lt)])
+  fb = rbind(f[!is.na(f_exp), .(gx0, gx1, y = f_exp, label, lt)],
+             if (mirror) f[!is.na(f_exp) & f_exp != 0.5, .(gx0, gx1, y = 1 - f_exp, label, lt)])
   pb = ggplot2::ggplot() + chrom_shading(g) +
     ggplot2::geom_hline(yintercept = 0.5, colour = "grey70", linewidth = 0.3) +
     ggplot2::geom_point(data = b, aes(gx, baf, size = n_hap), colour = "black", alpha = 0.6, stroke = 0) +
@@ -674,18 +718,31 @@ utils::globalVariables("y")
 
 # colours of the copy-number style: the heatmap's total keys (8 copies at the top of the scale whatever the axis) with
 # a mid grey at the baseline (the heatmap's light grey vanishes as points on white), the minor-allele keys of the
-# heatmap; each also blended toward white (key + "f"), for the segments not confirmed in a cell
+# heatmap; each also in the heatmap's faded tone (key + "f", hm_fade_colour()), for the segments not confirmed in a
+# cell. The baseline keys are never faded (hm_fade_key()): their "f" entries keep the full colour
 TRACK_MAX_CN = 8L
 TRACK_NEUTRAL = "#9E9E9E"
 track_total_colours = function() {
   tc = hm_total_colours(TRACK_MAX_CN)
   tc["0"] = TRACK_NEUTRAL
-  c(tc, stats::setNames(hm_blend(tc, 0.5), paste0(names(tc), "f")))
+  tf = hm_fade_colour(tc); tf["0"] = tc["0"]
+  c(tc, stats::setNames(tf, paste0(names(tc), "f")))
 }
 track_minor_colours = function() {
   mc = hm_minor_colours()
-  c(mc, stats::setNames(hm_blend(mc), paste0(names(mc), "f")))
+  mf = hm_fade_colour(mc); mf["1"] = mc["1"]
+  c(mc, stats::setNames(mf, paste0(names(mc), "f")))
 }
+
+# the text of a fitted segment's label: its nA:nB state, or on a haploid chromosome (ploidy 1: male chrX, chrY) its
+# copies and the chromosome, e.g. "2 (X)" (a state "2:0" there would read as LOH, but one X has no second allele)
+track_state_text = function(state, cn, ploidy, chrom) {
+  fifelse(ploidy == 1L, sprintf("%s (%s)", cn, sub("^chr", "", chrom)), as.character(state))
+}
+# the nA:nB labels of the copy-number style: drawn in a lane above the depth panel, off the data ("lane"), or above
+# their line ("line"); labels of segments shorter than TRACK_LABEL_MIN (bp) are left out by default
+TRACK_LABEL_PLACE = "lane"
+TRACK_LABEL_MIN = 15e6
 
 # a window size in words: 1e6 -> "1 Mb"
 fmt_bin = function(x) sprintf("%s Mb", format(x / 1e6, trim = TRUE, drop0trailing = TRUE))
@@ -746,7 +803,7 @@ seg_under = function(p, f) {
   p
 }
 utils::globalVariables(c("id_", "m_", "k_", "s0", "s1", "len_", "d_", "call_", "x.call_", "i.id_", "x.k_", "x.len_", "x.s0", "x.s1", "i.m_",
-                         "i.k_", "cnv", "col", "tkey", "mkey", "tcol", "mcol", "faded", "yl", "yt", "vj", "minor"))
+                         "i.k_", "cnv", "col", "tkey", "mkey", "tcol", "mcol", "faded", "yl", "yt", "vj", "minor", "over", "text"))
 
 # the depth contrast of tracks of earlier versions (a fit without `contrast`), per clone from the expected log2 of its
 # segments off the baseline, log2_exp = c * log2(max(cn, 0.2) / base): the median of their ratios; 1 for a clone
@@ -807,8 +864,8 @@ cut_overlaps = function(f) {
   if (!nrow(out)) f[0] else out
 }
 
-# the figure of a cell
-cell_unit = function(tracks, cc, bin = "auto", min_hap = 3) {
+# the figure of a cell; `mirror`: also the line at the minor fraction
+cell_unit = function(tracks, cc, bin = "auto", min_hap = 3, mirror = TRUE) {
   m = tracks$meta[cell == cc]
   bd = pick_bin(bin, m$n_frag, unique(tracks$depth$size))
   agg = tracks_agg(tracks)
@@ -825,15 +882,17 @@ cell_unit = function(tracks, cc, bin = "auto", min_hap = 3) {
                   ifelse(is.na(m$clone), "-", m$clone),
                   ifelse(is.na(m$posterior), "", sprintf(" (p %.2f%s)", m$posterior, ifelse(m$assigned %in% FALSE, ", unassigned", ""))),
                   ifelse(is.na(m$n_frag), "?", format(round(m$n_frag), big.mark = ",")), m$n_confirmed, m$n_inherited,
-                  fmt_bin(bd), if (bb != bd) sprintf(" (BAF %s)", fmt_bin(bb)) else "")
-  track_unit(d, b[, .(chrom, start, end, baf)], f, tracks$genome, mirror = TRUE, title)
+                  fmt_bin(bd), if (bb != bd) sprintf(" (haplotype fraction %s)", fmt_bin(bb)) else "")
+  track_unit(d, b[, .(chrom, start, end, baf)], f, tracks$genome, mirror = mirror, title)
 }
 
 # point size by the number of depth points of a figure
 track_point_size = function(n) if (n > 1500) 1.1 else if (n > 400) 1.9 else 2.5
 
-# the three panels of a figure (`u`: track_unit()) on genome `g`, the copy-number axis up to `cn_max`
-plot_track_unit = function(u, g, cn_max, raster, base_size = 11) {
+# the three panels of a figure (`u`: track_unit()) on genome `g`, the copy-number axis up to `cn_max`. `labels`: the
+# state labels (TRUE: of segments of at least TRACK_LABEL_MIN bp, FALSE: none, a number: the minimal segment length,
+# bp); `mark_clamped`: windows above the axis as triangles on its top edge
+plot_track_unit = function(u, g, cn_max, raster, base_size = 11, labels = TRUE, mark_clamped = TRUE) {
   aes = ggplot2::aes
   top = cn_max + 0.6
   s = track_point_size(nrow(u$depth))
@@ -843,20 +902,40 @@ plot_track_unit = function(u, g, cn_max, raster, base_size = 11) {
   f = u$fit
   ln = u$lines
   ln[, yl := pmin(cn, top)]
-  d = u$depth[, .(gx, y = pmin(cnv, top), col)]
-  lab = ln[(tkey != "0" | (ploidy == 2L & minor == 0L)) & (gx1 - gx0) > 8e6]
-  # above the line, or under it near the top of the axis (where the squished points are)
-  lab[, `:=`(yt = fifelse(yl > top - 1.2, yl - 0.15, yl + 0.15), vj = fifelse(yl > top - 1.2, 1, 0))]
+  d = u$depth[, .(gx, y = pmin(cnv, top), col, over = cnv > top)]
+  min_w = if (isTRUE(labels)) TRACK_LABEL_MIN else if (is.numeric(labels)) labels else Inf
+  lab = ln[(tkey != "0" | (ploidy == 2L & minor == 0L)) & (gx1 - gx0) >= min_w]
+  lab[, text := track_state_text(state, cn, ploidy, chrom)]
+  # longest segments first: check_overlap keeps the label drawn first
+  lab = lab[order(-(gx1 - gx0))]
+  lane = TRACK_LABEL_PLACE == "lane"
+  lab_size = base_size / 4.2
+  text_layer = if (!nrow(lab)) NULL else if (lane) {
+    # a lane above the panel (y = Inf, clipping off), off the data; the title moves up to make room
+    ggplot2::geom_text(data = lab, aes(gx, Inf, label = text), vjust = -0.45, size = lab_size, colour = "grey10",
+                       check_overlap = TRUE)
+  } else {
+    # above the line, or under it near the top of the axis (where the clamped points are)
+    lab[, `:=`(yt = fifelse(yl > top - 1.2, yl - 0.15, yl + 0.15), vj = fifelse(yl > top - 1.2, 1, 0))]
+    ggplot2::geom_text(data = lab, aes(gx, yt, label = text, vjust = vj), size = lab_size, colour = "grey10", check_overlap = TRUE)
+  }
+  title_th = if (lane && nrow(lab))
+    ggplot2::theme(plot.title = ggplot2::element_text(face = "bold", size = base_size, margin = ggplot2::margin(b = 1.1 * base_size)))
+  dp = if (mark_clamped) d[over == FALSE] else d
+  clamp_layer = if (mark_clamped && any(d$over))
+    ggplot2::geom_point(data = d[over == TRUE], aes(gx, y, fill = col), shape = 24, size = s * 0.9, colour = "grey15",
+                        stroke = 0.25)
 
   p1 = ggplot2::ggplot() + ggplot2::geom_hline(yintercept = 0:floor(top), colour = "grey92", linewidth = 0.25) + vl +
-    points_layer(data = d, aes(gx, y, colour = col), size = s, stroke = 0, alpha = 0.8, raster = raster) +
+    points_layer(data = dp, aes(gx, y, colour = col), size = s, stroke = 0, alpha = 0.8, raster = raster) +
     ggplot2::geom_segment(data = ln, aes(x = gx0, xend = gx1, y = yl, yend = yl), colour = "grey10", linewidth = 0.5) +
-    ggplot2::geom_text(data = lab, aes(gx, yt, label = state, vjust = vj), size = base_size / 4.2, colour = "grey10",
-                       check_overlap = TRUE) +
-    ggplot2::scale_colour_manual(values = pal, guide = "none") + chrom_axis(g, FALSE) +
+    clamp_layer + text_layer +
+    ggplot2::scale_colour_manual(values = pal, guide = "none") + ggplot2::scale_fill_manual(values = pal, guide = "none") +
+    chrom_axis(g, FALSE) +
     ggplot2::scale_y_continuous(limits = c(0, top), breaks = seq(0, cn_max, by = if (cn_max > 5) 2 else 1),
                                 expand = ggplot2::expansion(add = 0.15), name = "copy number") +
-    ggplot2::labs(x = NULL, title = u$title) + th
+    ggplot2::coord_cartesian(clip = "off") +
+    ggplot2::labs(x = NULL, title = u$title) + th + title_th
 
   fe = ln[!is.na(f_exp)]
   fl = if (u$mirror) rbind(fe[, .(gx0, gx1, y = f_exp)], fe[f_exp != 0.5, .(gx0, gx1, y = 1 - f_exp)]) else fe[, .(gx0, gx1, y = f_exp)]
@@ -864,9 +943,12 @@ plot_track_unit = function(u, g, cn_max, raster, base_size = 11) {
     points_layer(data = u$baf, aes(gx, baf, colour = col), size = s, stroke = 0, alpha = 0.8, raster = raster) +
     ggplot2::geom_segment(data = fl, aes(x = gx0, xend = gx1, y = y, yend = y), colour = "grey10", linewidth = 0.5) +
     ggplot2::scale_colour_manual(values = pal, guide = "none") + chrom_axis(g, FALSE) +
-    ggplot2::scale_y_continuous(limits = c(0, 1), breaks = c(0, 0.5, 1), name = "BAF") + ggplot2::labs(x = NULL) + th
+    ggplot2::scale_y_continuous(limits = c(0, 1), breaks = c(0, 0.5, 1), name = "haplotype\nfraction") +
+    ggplot2::labs(x = NULL) + th
 
-  st = f[ploidy == 2L][order(-(gx1 - gx0))]
+  # the strip from the fitted lines (one segment at each position: a call over the neutral row it covers, also where
+  # the call is longer than that row)
+  st = ln[ploidy == 2L]
   p3 = ggplot2::ggplot(st) +
     ggplot2::geom_rect(aes(xmin = gx0, xmax = gx1, ymin = 0, ymax = 1, fill = mcol), colour = NA) +
     ggplot2::scale_fill_manual(values = track_minor_colours(), guide = "none") +
@@ -881,22 +963,29 @@ plot_track_unit = function(u, g, cn_max, raster, base_size = 11) {
 # the legend of a page of the copy-number style: total copy number, minor-allele copies, and what lighter colours mean
 track_legend = function(haploid = TRUE, faded = TRUE, base_size = 11) {
   aes = ggplot2::aes
-  tc = hm_total_colours(TRACK_MAX_CN)
-  tc["0"] = TRACK_NEUTRAL
-  mc = hm_minor_colours()
-  dt = data.table(x = 0, y = 0, k = factor(names(tc), levels = names(tc)))
-  dm = data.table(x = 0, y = 0, m = factor(names(mc), levels = names(mc)))
+  tp = track_total_colours()
+  mp = track_minor_colours()
+  tk = names(hm_total_colours(TRACK_MAX_CN))
+  mk = names(hm_minor_colours())
+  # with faded segments, each key has a second row: the faded tones under the full ones
+  tb = if (faded) c(tk, paste0(tk, "f")) else tk
+  mb = if (faded) c(mk, paste0(mk, "f")) else mk
+  dt = data.table(x = 0, y = 0, k = factor(tb, levels = tb))
+  dm = data.table(x = 0, y = 0, m = factor(mb, levels = mb))
+  tl = hm_total_labels(TRACK_MAX_CN)
+  ml = hm_minor_labels()
   ggplot2::ggplot() +
     ggplot2::geom_point(data = dt, aes(x, y, colour = k), alpha = 0, size = 0) +
     ggplot2::geom_point(data = dm, aes(x, y, fill = m), alpha = 0, size = 0, shape = 22, colour = "transparent") +
-    ggplot2::scale_colour_manual(values = tc, labels = hm_total_labels(TRACK_MAX_CN), drop = FALSE,
-                                 name = if (haploid) "Total copy number (one copy less on haploid chromosomes)" else "Total copy number",
-                                 guide = ggplot2::guide_legend(nrow = 1, title.position = "top", order = 1,
+    ggplot2::scale_colour_manual(values = tp[tb], breaks = tb, labels = if (faded) c(tl, tl) else tl, drop = FALSE,
+                                 name = hm_total_title(haploid),
+                                 guide = ggplot2::guide_legend(ncol = length(tk), byrow = TRUE, title.position = "top", order = 1,
                                                                override.aes = list(alpha = 1, size = 3))) +
-    ggplot2::scale_fill_manual(values = mc, labels = hm_minor_labels(), drop = FALSE, name = "Minor-allele copies (strip)",
-                               guide = ggplot2::guide_legend(nrow = 1, title.position = "top", order = 2,
+    ggplot2::scale_fill_manual(values = mp[mb], breaks = mb, labels = if (faded) c(ml, ml) else ml, drop = FALSE,
+                               name = "Minor-allele copies (strip)",
+                               guide = ggplot2::guide_legend(ncol = length(mk), byrow = TRUE, title.position = "top", order = 2,
                                                              override.aes = list(alpha = 1, size = 4))) +
-    ggplot2::labs(caption = if (faded) "Lighter colours: segments not confirmed in the cell (inherited from the clone)") +
+    ggplot2::labs(caption = if (faded) "Lower row of each key: lighter colours of segments not confirmed in the cell (inherited from the clone)") +
     ggplot2::theme_void(base_size = base_size) +
     ggplot2::theme(legend.position = "top", legend.justification = "left", legend.box = "horizontal",
                    plot.caption = ggplot2::element_text(hjust = 0, size = base_size * 0.85))
@@ -922,19 +1011,26 @@ track_page = function(ps, per_page, legend) {
 #' the copy-number scale (`base * 2^(log2 / c)` with the clone's contrast `c`; the windows of the profiles, 1 Mb by
 #' default), the split-half oriented B-allele fraction of the windows with at least `min_hap` molecule votes, a single
 #' line at the expected major fraction of each segment (the pseudobulk BAF is oriented to the major allele, so it is not
-#' mirrored), the called copy number as a thin dark line and the minor-allele strip. The title names the clone, the
-#' cells of its pseudobulk, its baseline, contrast and window size.
+#' mirrored), the called copy number as a thin dark line with its state label in the lane above the panel (on a
+#' haploid chromosome its copies, e.g. "2 (X)") and the minor-allele strip. The title names the clone, the
+#' cells of its pseudobulk, its baseline, contrast and window size. The haplotype fraction of a clone is the fraction
+#' of the votes of each window for the haplotype that the other half of the clone's cells favour (split-half
+#' orientation, [clone_profiles()]), i.e. the major haplotype.
 #' @param tracks [clone_tracks()] output
 #' @param clone clone id
 #' @param min_hap minimal number of molecule votes of a BAF point
 #' @param cn_max upper end of the copy-number axis (NULL: the tracks' `cn_max` attribute)
 #' @param raster rasterise the points (ggrastr)
 #' @param base_size base font size
+#' @param labels state labels as in [plot_cell_tracks()] (TRUE, FALSE or a minimal segment length in bp)
+#' @param mark_clamped windows above the axis as triangles on its top edge, as in [plot_cell_tracks()]
 #' @return a patchwork object
 #' @seealso [clone_tracks()], [plot_clones_pdf()]
 #' @export
-plot_clone_tracks = function(tracks, clone, min_hap = 50, cn_max = NULL, raster = TRUE, base_size = 11) {
+plot_clone_tracks = function(tracks, clone, min_hap = 50, cn_max = NULL, raster = TRUE, base_size = 11, labels = TRUE,
+                             mark_clamped = TRUE) {
   need_plot_pkgs("plot_clone_tracks")
+  check_track_args(labels, mark_clamped, "plot_clone_tracks")
   if (!inherits(tracks, "clone_tracks")) stop("plot_clone_tracks: `tracks` must be clone_tracks() output", call. = FALSE)
   if (length(clone) != 1) stop("plot_clone_tracks: `clone` must be one clone id", call. = FALSE)
   k = as.character(clone)
@@ -947,7 +1043,8 @@ plot_clone_tracks = function(tracks, clone, min_hap = 50, cn_max = NULL, raster 
   title = sprintf("Clone %s pseudobulk  |  %s cells  |  baseline %g  |  contrast %g  |  %s bins", k,
                   ifelse(is.na(m$n_cells), "?", format(m$n_cells, big.mark = ",")), m$baseline, m$contrast, fmt_bin(m$size))
   u = track_unit(d, b, f, tracks$genome, mirror = FALSE, title)
-  plot_track_unit(u, tracks$genome, track_cn_max(tracks, cn_max, "plot_clone_tracks"), raster, base_size)
+  plot_track_unit(u, tracks$genome, track_cn_max(tracks, cn_max, "plot_clone_tracks"), raster, base_size,
+                  labels = labels, mark_clamped = mark_clamped)
 }
 
 #' Write the tracks of every clone to a PDF

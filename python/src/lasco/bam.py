@@ -26,6 +26,43 @@ import pysam
 
 from .names import parse_name
 
+
+def is_cram(path) -> bool:
+    """True when `path` is a CRAM file (by its magic bytes `CRAM`; by the .cram suffix when it cannot be read)."""
+    try:
+        with open(path, "rb") as fh:
+            return fh.read(4) == b"CRAM"
+    except OSError:
+        return str(path).endswith(".cram")
+
+
+def check_cram_reference(path, reference) -> None:
+    """Fail (SystemExit) when `path` is a CRAM and no reference FASTA is given and htslib has no REF_PATH / REF_CACHE
+    to find one: decoding the read sequences of a CRAM needs the FASTA it was compressed against."""
+    import os
+    if reference or not is_cram(path) or os.environ.get("REF_PATH") or os.environ.get("REF_CACHE"):
+        return
+    raise SystemExit(f"{path} is a CRAM: give the reference FASTA it was written against (--reference, or --fasta), "
+                     f"or set REF_PATH / REF_CACHE for htslib")
+
+
+def cram_read_error(path, reference, err: OSError) -> SystemExit:
+    """The error to raise when reading the records of `path` fails with `err`. For a CRAM the usual cause is a
+    reference other than the one it was written against: htslib then stops on an MD5 mismatch (printed above) and
+    pysam reports only a `truncated file`."""
+    return SystemExit(f"reading the CRAM {path} failed ({err}): is {reference or 'the reference found via REF_PATH'} "
+                      f"the FASTA it was written against? (htslib reports an MD5 mismatch when it is not)")
+
+
+def open_alignments(path, index_filename: str | None = None, reference: str | None = None,
+                    check_sq: bool = True) -> pysam.AlignmentFile:
+    """Open a BAM or CRAM for reading (format detected by htslib). `reference`: the FASTA a CRAM was written against
+    (ignored for a BAM)."""
+    kw = {"index_filename": index_filename, "check_sq": check_sq}
+    if reference and is_cram(path):
+        kw["reference_filename"] = str(reference)
+    return pysam.AlignmentFile(str(path), "r", **kw)
+
 # fragment flag bits
 F_HAS_SA = 1
 F_MAPQ60 = 2
@@ -104,12 +141,12 @@ def _count(d: dict, flag: int, mq: int, min_mapq: int):
 
 def scan_chrom(bam_path: str, chrom: str, cells: list[str], min_mapq: int = 30, index_filename: str | None = None,
                region: tuple[int, int] | None = None, alleles=None,
-               cb_tag: str = "CB") -> tuple[ChromFragments, LoopCounters]:
+               cb_tag: str = "CB", reference: str | None = None) -> tuple[ChromFragments, LoopCounters]:
     """Scan one chromosome (or a region: records with start in [rstart, rend); the counters count those only) and
     return fragment arrays + counters.
 
     `alleles` is an AlleleAccumulator (alleles.py) or None; it is called for every passing fragment and returns
-    (hap, nsnp, ps).
+    (hap, nsnp, ps). `reference`: the FASTA of a CRAM input (open_alignments()).
     """
     t0 = time.time()
     n_cells = len(cells)
@@ -123,78 +160,83 @@ def scan_chrom(bam_path: str, chrom: str, cells: list[str], min_mapq: int = 30, 
     a_mapq, a_flags, a_piece, a_np = array("B"), array("H"), array("i"), array("i")
     a_rid, a_hap, a_nsnp, a_ps = array("Q"), array("b"), array("h"), array("q")
 
-    with pysam.AlignmentFile(bam_path, "rb", index_filename=index_filename) as bam:
-        if chrom not in bam.references:
-            raise SystemExit(f"{chrom} is not a reference of the BAM {bam_path}")
-        length = bam.get_reference_length(chrom)
-        rstart, rend = (region if region else (None, None))
-        it = bam.fetch(chrom, rstart, rend) if region else bam.fetch(chrom)
-        for r in it:
-            flag = r.flag
-            if flag & 0x4:   # unmapped (placed next to its mate): not a fragment
-                continue
-            if region is not None and not (rstart <= r.reference_start < rend):
-                continue
-            try:
-                cb = r.get_tag(cb_tag)
-            except KeyError:
-                ctr.n_no_cb += 1
-                continue
-            if not (flag & 0xF00) and r.reference_end is None:   # primary without CIGAR: no reference span
-                ctr.n_no_cigar += 1
-                continue
-            mq = r.mapping_quality
-            if cb == "-":
-                _count(ctr.dash, flag, mq, min_mapq)
-                continue
-            ci = cidx.get(cb)
-            if ci is None and cb.endswith("-1"):
-                ci = cidx.get(cb[:-2])
-            if ci is None:
-                _count(ctr.unlisted, flag, mq, min_mapq)
-                if len(ctr.unlisted_examples) < 3 and cb not in ctr.unlisted_examples:
-                    ctr.unlisted_examples.append(cb)
-                continue
-            row = cnt[ci]
-            row[I_REC] += 1
-            if flag & 0x100:
-                row[I_SEC] += 1
-                continue
-            if flag & 0x800:
-                row[I_SUP] += 1
-                continue
-            if flag & 0x400:
-                row[I_DUP] += 1
-                continue
-            if flag & 0x200:
-                row[I_QCF] += 1
-                continue
-            row[I_PRI] += 1
-            mqh[ci, mapq_bucket(mq)] += 1
-            if mq < min_mapq:
-                row[I_MQF] += 1
-                continue
-            start = r.reference_start
-            end = r.reference_end
-            row[I_PASS] += 1
-            _, rid, piece, npieces, _sign = parse_name(r.query_name)
-            fl = 0
-            if r.has_tag("SA"):
-                fl |= F_HAS_SA
-            if mq >= 60:
-                fl |= F_MAPQ60
-            if npieces > 1:
-                fl |= F_PIECE_MULTI
-            if r.query_length == 0:   # SEQ `*`: depth and fragment only, no bases to observe SNPs in
-                ctr.n_no_seq += 1
-                hap, nsnp, ps = 0, 0, -1
-            elif alleles is not None:
-                hap, nsnp, ps = alleles.process(r, ci, start, end)
-            else:
-                hap, nsnp, ps = 0, 0, -1
-            a_cell.append(ci); a_start.append(start); a_end.append(end); a_strand.append(1 if flag & 0x10 else 0)
-            a_mapq.append(mq if mq < 256 else 255); a_flags.append(fl); a_piece.append(piece); a_np.append(npieces)
-            a_rid.append(rid); a_hap.append(hap); a_nsnp.append(nsnp); a_ps.append(ps)
+    try:
+        with open_alignments(bam_path, index_filename=index_filename, reference=reference) as bam:
+            if chrom not in bam.references:
+                raise SystemExit(f"{chrom} is not a reference of the BAM {bam_path}")
+            length = bam.get_reference_length(chrom)
+            rstart, rend = (region if region else (None, None))
+            it = bam.fetch(chrom, rstart, rend) if region else bam.fetch(chrom)
+            for r in it:
+                flag = r.flag
+                if flag & 0x4:   # unmapped (placed next to its mate): not a fragment
+                    continue
+                if region is not None and not (rstart <= r.reference_start < rend):
+                    continue
+                try:
+                    cb = r.get_tag(cb_tag)
+                except KeyError:
+                    ctr.n_no_cb += 1
+                    continue
+                if not (flag & 0xF00) and r.reference_end is None:   # primary without CIGAR: no reference span
+                    ctr.n_no_cigar += 1
+                    continue
+                mq = r.mapping_quality
+                if cb == "-":
+                    _count(ctr.dash, flag, mq, min_mapq)
+                    continue
+                ci = cidx.get(cb)
+                if ci is None and cb.endswith("-1"):
+                    ci = cidx.get(cb[:-2])
+                if ci is None:
+                    _count(ctr.unlisted, flag, mq, min_mapq)
+                    if len(ctr.unlisted_examples) < 3 and cb not in ctr.unlisted_examples:
+                        ctr.unlisted_examples.append(cb)
+                    continue
+                row = cnt[ci]
+                row[I_REC] += 1
+                if flag & 0x100:
+                    row[I_SEC] += 1
+                    continue
+                if flag & 0x800:
+                    row[I_SUP] += 1
+                    continue
+                if flag & 0x400:
+                    row[I_DUP] += 1
+                    continue
+                if flag & 0x200:
+                    row[I_QCF] += 1
+                    continue
+                row[I_PRI] += 1
+                mqh[ci, mapq_bucket(mq)] += 1
+                if mq < min_mapq:
+                    row[I_MQF] += 1
+                    continue
+                start = r.reference_start
+                end = r.reference_end
+                row[I_PASS] += 1
+                _, rid, piece, npieces, _sign = parse_name(r.query_name)
+                fl = 0
+                if r.has_tag("SA"):
+                    fl |= F_HAS_SA
+                if mq >= 60:
+                    fl |= F_MAPQ60
+                if npieces > 1:
+                    fl |= F_PIECE_MULTI
+                if r.query_length == 0:   # SEQ `*`: depth and fragment only, no bases to observe SNPs in
+                    ctr.n_no_seq += 1
+                    hap, nsnp, ps = 0, 0, -1
+                elif alleles is not None:
+                    hap, nsnp, ps = alleles.process(r, ci, start, end)
+                else:
+                    hap, nsnp, ps = 0, 0, -1
+                a_cell.append(ci); a_start.append(start); a_end.append(end); a_strand.append(1 if flag & 0x10 else 0)
+                a_mapq.append(mq if mq < 256 else 255); a_flags.append(fl); a_piece.append(piece); a_np.append(npieces)
+                a_rid.append(rid); a_hap.append(hap); a_nsnp.append(nsnp); a_ps.append(ps)
+    except OSError as e:   # a CRAM read with another reference stops on an MD5 mismatch
+        if is_cram(bam_path):
+            raise cram_read_error(bam_path, reference, e) from None
+        raise
 
     ctr.seconds = time.time() - t0
     fr = ChromFragments(
@@ -254,18 +296,22 @@ def flag_fragments(fr: ChromFragments, blacklist, trf, centromere, peaks) -> Non
 
 def index_candidates(bam_path: str) -> list[str]:
     """Index files htslib looks for next to a BAM, in its order (.csi before .bai; tests/test_round4.py checks it with
-    pysam): <bam>.csi, <base>.csi, <bam>.bai, <base>.bai (base: the BAM path without .bam)."""
+    pysam): <bam>.csi, <base>.csi, <bam>.bai, <base>.bai (base: the BAM path without .bam). For a CRAM: <cram>.crai,
+    <base>.crai (base: the path without .cram)."""
+    if is_cram(bam_path):
+        base = bam_path[:-5] if bam_path.endswith(".cram") else None
+        return [p for p in (bam_path + ".crai", base + ".crai" if base else None) if p]
     base = bam_path[:-4] if bam_path.endswith(".bam") else None
     return [p for ext in (".csi", ".bai") for p in (bam_path + ext, base + ext if base else None) if p]
 
 
 def check_index(bam_path: str, index_filename: str | None = None) -> dict:
     """Report index presence and staleness (index older than the BAM, by modification time). The index is
-    `index_filename` when given, else the first of index_candidates() that exists (.bai or .csi); key `bai` holds its
-    path (<bam>.bai when there is none)."""
+    `index_filename` when given, else the first of index_candidates() that exists (.bai or .csi; .crai for a CRAM);
+    key `bai` holds its path (<bam>.bai, or <cram>.crai, when there is none)."""
     import os
     found = [p for p in index_candidates(bam_path) if os.path.exists(p)]
-    bai = index_filename or (found[0] if found else bam_path + ".bai")
+    bai = index_filename or (found[0] if found else bam_path + (".crai" if is_cram(bam_path) else ".bai"))
     info = {"bam": bam_path, "bai": bai, "exists": os.path.exists(bai)}
     if info["exists"]:
         info["stale"] = os.path.getmtime(bai) < os.path.getmtime(bam_path)
@@ -275,6 +321,7 @@ def check_index(bam_path: str, index_filename: str | None = None) -> dict:
 
 
 def build_index(bam_path: str, out_bai: str, threads: int = 8) -> str:
-    """Build a .bai with samtools index -o (htslib >= 1.16) into out_bai (a separate path, never next to the input BAM)."""
+    """Build an index with samtools index -o (htslib >= 1.16) into out_bai (a separate path, never next to the input
+    BAM): a .bai for a BAM, a .crai for a CRAM."""
     pysam.samtools.index("-@", str(threads), "-o", out_bai, bam_path)
     return out_bai

@@ -224,7 +224,8 @@ test_that("partial params are completed with the defaults in cell_features() and
   r1 = rn_call(s, params = list(null_q = 0.995))
   r2 = rn_call(s, params = p)
   for (k in c("calls", "events", "thresholds")) expect_identical(r1[[k]], r2[[k]], info = k)
-  expect_identical(r1$params[names(p)], p)
+  # haploid_model "auto" is recorded as the value used (FALSE: a female sample)
+  expect_identical(r1$params[names(p)], modifyList(p, list(haploid_model = FALSE)))
   # the normal: block of a parameter list still reaches caller_normal
   r3 = rn_call(s, params = list(null_q = 0.995, normal = list(pool_loo = FALSE)))
   expect_false(r3$params$normal$pool_loo)

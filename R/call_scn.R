@@ -457,10 +457,11 @@ utils::globalVariables(c("st", "k", "region", "wgn_", "k0_", "n_window_gain", "w
 #'   features carry no `null_fit`; they are not the reference pool (the caller finds and cleans the normal clone
 #'   itself). Without flagged null cells, or with "select", the input null is fitted on the cells without a call on
 #'   the null rows that [tumour_null_fit()] selects (on all cells when no stable set of such cells exists, e.g. a
-#'   sample without normal cells). The run warns when no cell is flagged, and also when the selected cells are more
-#'   than two thirds of the cells: a stable selection does not show that they are copy-number neutral (a tumour whose
-#'   cells share clonal events on the null rows passes it too); the run notes say which null was used. Flagged
-#'   copy-number-normal cells give the better null
+#'   sample without normal cells). The run warns when no cell is flagged, and stops when none is flagged and the
+#'   selected cells are more than two thirds of the cells: a stable selection does not show that they are copy-number
+#'   neutral (a tumour whose cells share clonal events on the null rows passes it too). `params$allow_null_share = TRUE`
+#'   goes on in that case, with a warning; so does "select" when some cells are flagged. The run notes say which null
+#'   was used. Flagged copy-number-normal cells give the better null
 #' @param multiplets NULL or multiplet flags ([multiplet_table()] forms); normal mode: cells with prob > 0.5
 #'   are never null cells and never pooled; tumour mode: cells with prob > 0.5 are left out of the input null fit
 #'   ([tumour_null_fit()]), and `caller_tumour()` sets aside the cells above its `multiplet_prob` option (default 0.9)

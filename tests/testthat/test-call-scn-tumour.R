@@ -117,7 +117,7 @@ test_that("call_scn tumour: flagged null cells give the old result; without them
   expect_true(any(grepl("the features' own null fit", r1$notes)))
 })
 
-test_that("tumour_null_fit / call_scn: a selection that keeps most of the cells carries a caution and warns", {
+test_that("tumour_null_fit / call_scn: a selection that keeps most of the cells stops; the opt-in carries a caution and warns", {
   feat = tum2_features()
   nn = tum2_normal_cells()
   nf = tumour_null_fit(feat$long)                                         # the normal cells, about a third: no caution
@@ -128,7 +128,19 @@ test_that("tumour_null_fit / call_scn: a selection that keeps most of the cells 
   # the normal cells and 15 tumour cells: the selection keeps most of the cells
   tc = head(setdiff(sim_tum2$scn$cells$cell[sim_tum2$scn$cells$cell_type == "cloneA" & !sim_tum2$truth$cells$multiplet], nn), 15)
   ls = feat$long[cell %in% c(nn, tc)]
-  ns = tumour_null_fit(ls)
+  # no flagged cell: a stop that says what happened and how to go on, from every entry point
+  err = "keeps [0-9]+ of 58 cells \\([0-9]+ %, more than 67 %\\).*`flat` in `cell_meta`.*allow_null_share = TRUE.*--allow-null-share"
+  expect_error(tumour_null_fit(ls), err)
+  fs = subset_features(feat, c(nn, tc))
+  expect_error(suppressWarnings(call_scn(sim_dir("sim_tum2"), "tumour", features = fs, verbose = FALSE)), err)
+  f0 = fs; f0$null_fit = NULL
+  expect_error(caller_tumour(f0, verbose = FALSE), err)
+  # flagged normal cells: never this stop, also not with a selection asked for (the caution stays)
+  lf = copy(ls)[, null_cell := cell %in% nn]
+  expect_identical(tumour_null_fit(lf)$source, "flagged")
+  expect_match(tumour_null_fit(lf, select = TRUE)$caution, "a stable selection does not show that they are copy-number neutral")
+  p = modifyList(caller_defaults(), list(allow_null_share = TRUE))
+  ns = tumour_null_fit(ls, params = p)
   expect_identical(ns$source, "selected")
   expect_gt(ns$share, 2 / 3)
   expect_match(ns$caution, "a stable selection does not show that they are copy-number neutral")
@@ -138,7 +150,7 @@ test_that("tumour_null_fit / call_scn: a selection that keeps most of the cells 
   expect_null(n1$caution)
   expect_identical(n1[c("tpar", "rho", "null_cells", "share")], ns[c("tpar", "rho", "null_cells", "share")])
   # call_scn: one warning, which carries the caution; the note too
-  x = call_w(sim_dir("sim_tum2"), "tumour", features = subset_features(feat, c(nn, tc)), verbose = FALSE)
+  x = call_w(sim_dir("sim_tum2"), "tumour", features = fs, params = p, verbose = FALSE)
   wn = grep("without flagged null cells", x$w, fixed = TRUE, value = TRUE)
   expect_length(wn, 1L)
   expect_match(wn, "does not show that they are copy-number neutral", fixed = TRUE)
@@ -149,9 +161,10 @@ test_that("tumour mode on chromosome-scale phasing warns once and notes it", {
   s = sim_tum2
   d = rephased_dir("sim_tum2", unique(s$scn$bins$chrom))
   cm = data.table(cell = s$scn$cells$cell, group = s$scn$cells$cell_type)
+  # allow_null_share: on the uncut phase the selection of null cells keeps 199 of the 200 cells, which stops by default
   # phase_span "off" pinned: the default "auto" caps these chromosome-scale phase sets (then block: no warning)
   x = call_w(d, "tumour", cell_meta = cm, cells = cm$cell, sex = "male", groups = "group", verbose = FALSE,
-             centromeres = cs_centromeres(s$scn$bins), params = utils::modifyList(caller_defaults(), list(phase_span = "off")))
+             centromeres = cs_centromeres(s$scn$bins), params = utils::modifyList(caller_defaults(), list(phase_span = "off", allow_null_share = TRUE)))
   expect_equal(x$r$feature_info$phasing[["detected"]], "chromosome")
   msg = "tumour mode on chromosome-scale phasing"
   hit = grepl(msg, x$w, fixed = TRUE)

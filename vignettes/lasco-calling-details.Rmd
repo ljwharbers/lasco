@@ -398,9 +398,40 @@ When a run flags no normal cells (like the example run in [Tumour mode](lasco.ht
 fitted on the cells that `tumour_null_fit()` finds without a call on the null rows, the run warns that flagged cells
 give a better null, and its run notes say which null was used. Those cells are the normal cells only when the sample has
 some and the null rows separate them from the tumour: in a tumour whose cells share clonal events on the null rows, the
-selection can settle on tumour cells, and the run also warns when it keeps more than two thirds of the cells. When no
+selection can settle on tumour cells. When it keeps more than two thirds of the cells the run stops, because a null
+fitted on the tumour takes its events for noise: flag normal cells, call the sample jointly with a normal one, or go on
+anyway with `allow_null_share: true` in the caller parameters (`--allow-null-share`; a warning and a caution in the run
+notes then remain). When no
 stable set exists the null is fitted on all cells, tumour cells included, so it absorbs the tumour's events (a note says
 so). When you know the normal cells (e.g. from a matched RNA annotation), flag them as `flat`.
+
+## The depth re-pass and its guard (tumour mode)
+
+After the assignment rounds the normal cells are cleaned into a reference pool, and one more round fits the clone states
+and assigns the cells with the depth relative to that pool (`repass`). When the new clone states do not fit the clone's
+own cells, a mixture of the clone with the normal clone can fit every cell better, and the whole clone becomes
+doublet-like. This happened on chromosome-scale phase sets that were not cut (`phase_span: "off"`): phase switches
+inside LOH regions lowered the cells' major-haplotype fraction there to about 0.8, the re-pass called the regions LOH
+(expected fraction 0.975), and a mixture of two thirds of the clone with one third of normal, which expects 0.82, then
+fitted every tumour cell better than the clone itself. When more than `repass_max_doublet` (0.5) of a
+clone's confident cells turn doublet-like, or a clone that stays fitted keeps no confident cell, the run warns and keeps
+the round before the re-pass. Its assignment is usable but its states were fitted on a weaker depth reference, so check
+them; the cause usually lies in the phasing input.
+
+## Balanced calls that hide two cell groups (tumour mode)
+
+If some cells of a clone gained one haplotype of a region and others the other one, their pseudobulk looks balanced and
+the segment is called `2:2` (or `1:1`). Such a clone often holds truly balanced cells as well, so the pooled depth does
+not give it away. The column `mirror` of `clone_segments.tsv` marks these segments from the cells' haplotype fraction
+and depth together: the fractions form two groups on opposite sides of 1/2, next to an optional balanced group, and the
+depth of the cells in these two groups (`mirror_cn`, in copies) fits an unbalanced state with such a fraction. Groups
+near 1/3 and 2/3 fit `2:1` at three copies; at two copies they fit nothing and are not flagged. The copy number may be
+off by `mirror_depth_tol` (0.5 on the log2 scale), because a clone's baseline can be off. The
+phase blocks are oriented by one half of the clone's cells and the fractions taken from the other half, so a cell does
+not make its own imbalance. `mirror_share` is the share of the smaller group and must reach `mirror_min_share` (0.1); a
+few percent of such cells are found on many segments of large clones and are not flagged. A clone needs
+`mirror_min_cells` (20) cells with `mirror_min_votes` (20) votes on the segment, else the flag is NA. The state is not
+changed: read a flagged segment as "an imbalance whose haplotype differs between cells".
 
 ## Clone baseline and ploidy (tumour mode)
 

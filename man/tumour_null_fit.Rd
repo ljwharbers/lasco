@@ -19,7 +19,8 @@ tumour_null_fit(
 \item{long}{features long table (\code{\link[=cell_features]{cell_features()}} \code{long}: cell, region, class, sd_class, chrom, stratum, z,
 sd_null, nA, n_hap, null_region, eligible, null_cell)}
 
-\item{params}{\code{\link[=caller_defaults]{caller_defaults()}}}
+\item{params}{\code{\link[=caller_defaults]{caller_defaults()}}; \code{allow_null_share} = TRUE goes on where a selected set of a sample without flagged
+null cells holds more than \code{max_share} of the candidates (default FALSE: an error)}
 
 \item{exclude}{cells never selected (e.g. multiplets)}
 
@@ -31,8 +32,8 @@ sd_null, nA, n_hap, null_region, eligible, null_cell)}
 
 \item{min_jaccard}{minimal Jaccard index of the selection's last iteration}
 
-\item{max_share}{share of the candidate cells above which a selected set gets a \code{caution} (2 / 3); the fit is
-not changed}
+\item{max_share}{share of the candidate cells above which a selected set stops the run or, with
+\code{params$allow_null_share} or flagged cells, gets a \code{caution} (2 / 3); the fit is not changed}
 }
 \value{
 NULL without null rows (of the flagged cells); else list(tpar, rho, source = "flagged" / "selected" /
@@ -65,7 +66,10 @@ events, which weakens assignment and per-cell confirmation. Flagged copy-number-
 assay) remain the better null: a stable selection does not show that the selected cells are copy-number neutral.
 In a tumour in which almost every cell carries the same clonal events on the null rows, the selection fits its null
 to those events and then keeps most of the cells. When it keeps more than \code{max_share} of the candidate cells
-(all cells minus \code{exclude}, guarded cells included), the result carries a \code{caution} and the note says so;
-\code{\link[=call_scn]{call_scn()}} then warns. The note also gives the rho of all cells next to the fitted one: a selected null whose rho
-is close to the all-cell rho is a set of tumour cells that carry the same events.
+(all cells minus \code{exclude}, guarded cells included) of a sample without a flagged null cell, the selection has most
+likely kept the tumour, rho and the depth tails hold its events, and everything built on them (doublet hypotheses,
+memberships, confirmation thresholds) is off: the function stops, unless \code{params$allow_null_share} is TRUE. With that
+opt-in, and when some cells are flagged but \code{select = TRUE} asks for the selection, the result carries a \code{caution}
+and the note says so; \code{\link[=call_scn]{call_scn()}} then warns. The note also gives the rho of all cells next to the fitted one: a
+selected null whose rho is close to the all-cell rho is a set of tumour cells that carry the same events.
 }

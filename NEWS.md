@@ -1,5 +1,39 @@
 # lasco (development version)
 
+* **Behaviour change, tumour mode without flagged normal cells: the run now stops when the selected null keeps most of
+  the sample (new parameter `allow_null_share`, default `FALSE`).** Without flagged null cells the input null (depth t,
+  allelic rho) is fitted on the cells that `tumour_null_fit()` selects. When these are more than two thirds of the
+  cells, the selection has most likely kept the tumour, whose cells share clonal events on the null rows; the null then
+  takes these events for noise, most cells become doublet-like and few are assigned. Until now the run went on with a
+  caution. It now stops with an error that says so and how to proceed: flag copy-number-normal cells (`flat` in
+  `cell_meta`, or `null_cells`), call the sample jointly with a normal sample, or opt in with
+  `params$allow_null_share = TRUE` (caller yaml `allow_null_share: true`, `call_scn.R --allow-null-share`), which goes on
+  as before, with the warning and the caution in the run notes. The stop applies to `call_scn()`, `caller_tumour()` and
+  `tumour_null_fit()`. Runs with flagged null cells never reach it, also not with `null_cells = "select"` (caution as
+  before), nor do runs whose selection is not stable (null fitted on all cells, as before).
+
+* **Tumour mode: a depth re-pass that fails is rejected (new option `repass_max_doublet`, default 0.5).** The last
+  assignment round repeats the clone fit and the assignment with the depth relative to the clean reference pool. It
+  could turn every cell of a clone doublet-like (a mixture of the clone with the normal clone fits better than the
+  clone's own new states), which left the clone without members, every confirmation threshold infinite and no cell call,
+  while its clone-level events were still written and nothing said so. When the re-pass turns more than half of a
+  clone's confidently assigned cells doublet-like, takes every confident cell of a clone that stays fitted, or leaves no
+  clone with events, the run now warns (console, R warning and run notes, with clones and counts) and keeps the round
+  before the re-pass, as with `repass = FALSE`. `repass_max_doublet: 1` (or `Inf`) in the `tumour:` block restores the
+  old behaviour. The counts per clone are in `null_fit$clones$repass` of the result. Two related states now have a
+  warning and a run note as well: clones with events but without members (no null rows, infinite thresholds), and a
+  trunk whose cells all became doublet-like in the global round, so that the later rounds do not search it for clones.
+
+* **Tumour mode: flag for balanced segments that hide two cell groups (new columns `mirror_share`, `mirror_cn` and
+  `mirror` at the end of `clone_segments.tsv`).** When some cells of a clone gained one haplotype of a region and others
+  the other, the pooled haplotype fraction is balanced and the segment is called e.g. 2:2. `mirror` is TRUE for a
+  balanced segment whose cells hold two groups with opposite haplotype fractions, with or without truly balanced cells
+  next to them, when the depth of these groups' cells (`mirror_cn`, in copies) and their fraction fit one unbalanced
+  state together (e.g. 1/3 and 2/3 at three copies); the depth of the whole clone need not fit it. `mirror_share` is the
+  share of the smaller group (0 without support for two groups); the flag is NA where a clone has too few cells to test. The run notes list the flagged
+  segments. The states, calls and assignments do not change. Options `mirror_min_cells` (20), `mirror_min_votes` (20),
+  `mirror_min_share` (0.1), `mirror_min_llr` (10) and `mirror_depth_tol` (0.5) of `clone_defaults()`.
+
 * **Track plots: depth on the copy-number scale by default (new arguments `style`, `bin` and `cn_max` of
   `plot_cell_tracks()`; new `clone_tracks()`, `plot_clone_tracks()` and `plot_clones_pdf()`).** This changes the
   default figure of `plot_cell_tracks()`, `plot_cells_pdf()` and `plot_cells.R`. The new figure (`style = "cn"`) has

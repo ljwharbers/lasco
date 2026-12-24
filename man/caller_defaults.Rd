@@ -146,7 +146,11 @@ phase sets hold 90 \% of them counts as chromosome-scale and is capped too. One 
 chromosome at that span (bp). \code{"off"}, \code{NULL} or \code{Inf}: no cap (the behaviour before the parameter; \code{"off"} is
 the yaml and command-line form, since a yaml \code{null} keeps the default, and a list without the key, e.g. after
 \code{params$phase_span = NULL}, is filled with the default \code{"auto"}). Normal mode ignores it (an explicit number
-gives a run note).
+gives a run note);
+\item \code{allow_null_share} tumour mode without flagged null cells: go on when the selection of null cells keeps more than
+two thirds of the cells (\code{\link[=tumour_null_fit]{tumour_null_fit()}}). FALSE (the default): the run stops, because such a selection has
+most likely kept the tumour; TRUE: it goes on with a warning and a caution in the run notes. Normal mode ignores
+it.
 }
 
 The guard bound (about 9.2) is below \code{win_min} (15), so the windowed term never raises a selected null cell's

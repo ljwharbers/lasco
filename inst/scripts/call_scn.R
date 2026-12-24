@@ -7,7 +7,7 @@
 #        or, with a sample yaml (see system.file("extdata", "sample_template.yaml", package = "lasco")):
 #        Rscript call_scn.R --config <sample yaml> --sample <key> [--tag <tag>] [options]
 #        Caller parameters: --caller-config (default the package's caller.yaml, incl. its normal: / tumour: blocks);
-#        --seed, --n-draws, --confirm-null, --split-pass and --phase-span override single values of it.
+#        --seed, --n-draws, --confirm-null, --split-pass, --phase-span and --allow-null-share override single values of it.
 #        Lists (--cells, --null-cells, --multiplets given inline, --events) use ';' as separator (so that values
 #        survive tools that split at commas, e.g. sbatch --export). RLIB (env) puts a package library first on the library path.
 #        The script's path: system.file("scripts", "call_scn.R", package = "lasco").
@@ -25,7 +25,7 @@ defaults = list(sample = "", mode = "", dir = "", sex = "", events = "", config 
                 cells = "", null_cells = "auto", multiplets = "", groups = "", control_regions = "", features = "",
                 centromeres = "", out = "", tag = "default", cores = 8, write_scores = FALSE, write_features = FALSE,
                 no_embedding = FALSE, null_check = FALSE, seed = "", n_draws = "", confirm_null = "", split_pass = "", phasing = "auto",
-                phase_span = "", cdna = "")
+                phase_span = "", allow_null_share = FALSE, cdna = "")
 usage = paste(
   "Single-cell copy-number caller (lasco::call_scn) on one sample.",
   "",
@@ -75,6 +75,9 @@ usage = paste(
   "  --phase-span <bp>|auto|off  tumour mode: cap on the phase-set length (overrides the caller config's phase_span,",
   "                          default auto: 1e5 on the chromosomes with chromosome-scale phasing; a number caps every",
   "                          chromosome; off or Inf = no cap; normal mode ignores it)",
+  "  --allow-null-share      tumour mode without flagged null cells: go on (warning, caution in NOTES.md) when the selection",
+  "                          of null cells keeps more than two thirds of the cells; by default the run stops, because the",
+  "                          selection has then most likely kept the tumour (sets the caller config's allow_null_share)",
   "  --cdna <h5ad>           tumour mode: cDNA allele layer of the same nuclei (alleles_cdna.h5ad of `lasco",
   "                          merge-cdna`, on the SNP VCF of the extraction): also run cdna_support() and write",
   "                          cdna_support.tsv next to clone_segments.tsv",
@@ -140,7 +143,8 @@ cen = if (nzchar(a$centromeres)) a$centromeres else cfg$reference$centromeres
 if (!is.null(cen) && !file.exists(cen)) fail("centromere table not found: ", cen)
 if (nzchar(a$caller_config) && !file.exists(a$caller_config)) fail("caller config not found: ", a$caller_config)
 params = caller_params(if (nzchar(a$caller_config)) a$caller_config else NULL,
-                       overrides = if (nzchar(a$phase_span)) list(phase_span = a$phase_span) else list())
+                       overrides = c(if (nzchar(a$phase_span)) list(phase_span = a$phase_span),
+                                     if (isTRUE(a$allow_null_share)) list(allow_null_share = TRUE)))
 if (nzchar(a$seed)) params$seed = as.numeric(a$seed)
 # caller arguments from the flags (over the caller config's normal: / tumour: blocks, merged in call_scn)
 caller_args = if (mode == "normal") {

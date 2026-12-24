@@ -158,7 +158,11 @@ utils::globalVariables(c("z", "t_m", "t_s", "t_df", "snp1", "rho", "n_rows", "nA
 #'     chromosome at that span (bp). `"off"`, `NULL` or `Inf`: no cap (the behaviour before the parameter; `"off"` is
 #'     the yaml and command-line form, since a yaml `null` keeps the default, and a list without the key, e.g. after
 #'     `params$phase_span = NULL`, is filled with the default `"auto"`). Normal mode ignores it (an explicit number
-#'     gives a run note).
+#'     gives a run note);
+#'   * `allow_null_share` tumour mode without flagged null cells: go on when the selection of null cells keeps more than
+#'     two thirds of the cells ([tumour_null_fit()]). FALSE (the default): the run stops, because such a selection has
+#'     most likely kept the tumour; TRUE: it goes on with a warning and a caution in the run notes. Normal mode ignores
+#'     it.
 #'
 #' The guard bound (about 9.2) is below `win_min` (15), so the windowed term never raises a selected null cell's
 #' chromosome or arm row: the per-row null false-call rates are those of the oriented scores, and the windowed calls are
@@ -218,7 +222,8 @@ caller_defaults = function() {
     win_score = "max",
     win_min = 15,
     null_win_guard = TRUE,
-    phase_span = "auto"
+    phase_span = "auto",
+    allow_null_share = FALSE
   )
 }
 
@@ -315,6 +320,8 @@ check_params = function(params, where = "caller") {
   # the one-copy model of the male sex chromosomes (normal mode, opt-in)
   flag = function(v) is.logical(v) && length(v) == 1L && !is.na(v)
   rule("haploid_model", flag, "TRUE or FALSE: the opt-in one-copy model of male chrX / chrY in normal mode (FALSE)")
+  rule("allow_null_share", flag, paste("TRUE or FALSE: tumour mode goes on when the selection of null cells keeps most cells of a sample",
+                                       "without flagged null cells (FALSE)"))
   rule("haploid_shifts", function(v) is.numeric(v) && all(c("loss", "gain") %in% names(v)) && all(is.finite(v[c("loss", "gain")])) &&
          v[["loss"]] < 0 && v[["gain"]] > 0,
        "a numeric vector named loss and gain with loss < 0 < gain: the log2 depth shifts of a one-copy region (loss -6.16, gain 0.98)")

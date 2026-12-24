@@ -42,7 +42,14 @@ ps_build = function(capped = FALSE, span = ps_span, ...) {
 }
 ps_features = function() ps_cached("feat", function() ps_build())
 ps_features_capped = function() ps_cached("feat_capped", function() ps_build(capped = TRUE))
-ps_params = function(span = ps_span) { p = caller_defaults(); p["phase_span"] = list(span); p }
+# without a cap the switch errors hide the events, and the selection of null cells keeps 119 of the 125 cells, 70 % of them
+# tumour (no cell is flagged): these runs need the opt-in to get to the caller
+ps_params = function(span = ps_span) {
+  p = caller_defaults()
+  p["phase_span"] = list(span)
+  if (is.null(span) || identical(span, Inf) || identical(span, "off")) p$allow_null_share = TRUE
+  p
+}
 # call_scn in tumour mode on precomputed features, warnings collected: list(r, w)
 ps_call = function(features, params = caller_defaults(), mode = "tumour", ...) {
   w = character()
@@ -442,7 +449,8 @@ test_that("phase_span auto on block phasing: exactly the run without a cap", {
   expect_true(all(fc$phasing_chrom$regime == "block"))
   expect_null(resolve_phase_span("auto", "tumour", fc))
   a = ps_run_pre()                                            # the default parameters: "auto"
-  b = ps_cached("run_pre_null", function() ps_call(fc, ps_params(NULL)))
+  p = ps_params(NULL); p$allow_null_share = FALSE             # the capped features select normal cells: no opt-in needed
+  b = ps_cached("run_pre_null", function() ps_call(fc, p))
   expect_identical(a$r$params$phase_span, "auto")
   skip_keys = c("run", "notes", "params")
   expect_identical(setdiff(names(a$r), skip_keys), setdiff(names(b$r), skip_keys))

@@ -194,3 +194,97 @@ test_that("caller_tumour: the whole-table matched-null fallback (no hypothesis w
   expect_true(any(grepl("per-cell confirmation: the scorer .*matched null", r$notes)))
   expect_true(any(grepl("^per-cell confirmation: .* hypotheses have fewer than", r$notes)))
 })
+
+# ---- guard of the depth re-pass ---------------------------------------------------------------------------------------
+
+test_that("repass_check: share of a clone's confident cells turned doublet-like, clones without a confident cell, the guard off", {
+  rc = lasco:::repass_check
+  b = data.table(cell = paste0("c", 1:100), clone = rep(c("C1", "C2", "N0"), c(50, 25, 25)), confident = TRUE)
+  after = function(dbl, clone = b$clone) data.table(cell = b$cell, clone = clone, doublet_like = b$cell %in% dbl, confident = !b$cell %in% dbl)
+  all_k = c("C1", "C2", "N0"); ev = c("C1", "C2")
+  t0 = rc(b, after(paste0("c", 1:25)), all_k, ev, ev)                     # exactly half: not more than half
+  expect_identical(t0$clone, all_k)
+  expect_equal(t0$share, c(0.5, 0, 0))
+  expect_false(any(t0$failed))
+  t1 = rc(b, after(paste0("c", 1:26)), all_k, ev, ev)
+  expect_identical(t1[failed == TRUE, clone], "C1")
+  expect_false(any(rc(b, after(paste0("c", 1:50)), all_k, ev, ev, max_doublet = 1)$failed))       # guard off
+  expect_false(any(rc(b, after(paste0("c", 1:50)), all_k, ev, ev, min_size = 60)$failed))         # small clones do not count
+  # a clone dissolved by the re-pass while another one with events stays is no failure; one still fitted without cells is
+  moved = after(character(), clone = ifelse(b$clone == "C2", "C1", b$clone))
+  expect_false(any(rc(b, moved, c("C1", "N0"), "C1", ev)$failed))
+  expect_identical(rc(b, moved, all_k, ev, ev)[failed == TRUE, clone], "C2")
+  # no clone with events left: every one of them failed
+  expect_identical(rc(b, after(character(), clone = rep("N0", 100)), "N0", character(), ev)[failed == TRUE, clone], c("C1", "C2"))
+})
+
+test_that("caller_tumour rejects a re-pass that turns a clone doublet-like: warning, run note, the state of the round before", {
+  inp = robust_input(80)
+  o = list(min_ref = 10)
+  real = assign_cells
+  n_calls = 0L; at = Inf
+  local_mocked_bindings(assign_cells = function(...) {
+    n_calls <<- n_calls + 1L
+    a = real(...)
+    if (n_calls >= at) {
+      k = a[clone != "N0", .N, by = clone][order(-N, clone)]$clone[1]
+      a[clone == k, `:=`(doublet_like = TRUE, pair = paste0(k, "+N0"), assigned = FALSE, confident = FALSE)]
+    }
+    a
+  })
+  off = caller_tumour(inp, opts = c(o, repass = FALSE), verbose = FALSE)
+  at = n_calls + 1L                                                      # the re-pass is the next assignment of the same run
+  n_calls = 0L
+  w = character()
+  run = function(...) withCallingHandlers(caller_tumour(inp, opts = c(o, list(...)), verbose = FALSE),
+                                          warning = function(cnd) { w <<- c(w, conditionMessage(cnd)); invokeRestart("muffleWarning") })
+  r = run()
+  expect_identical(n_calls, at)                                          # the re-pass ran
+  expect_length(grep("REJECTED", w), 1)
+  nt = grep("^depth re-pass relative to the clean pool REJECTED", r$notes, value = TRUE)
+  expect_length(nt, 1)
+  tab = r$null_fit$clones$repass$table
+  bad = tab[failed == TRUE]
+  expect_identical(nrow(bad), 1L)
+  expect_match(nt, sprintf("%d of %d confident cells of %s", bad$n_doublet, bad$n_confident, bad$clone), fixed = TRUE)
+  expect_false(r$null_fit$clones$repass$kept)
+  for (nm in c("clones", "assignments", "segments", "profiles", "calls", "events", "thresholds")) expect_identical(r[[nm]], off[[nm]], info = nm)
+  expect_gt(r$clones[clone == bad$clone, n_members], 0)
+  # guard off: the re-pass stays, the clone has events but no members, and the run says so
+  n_calls = 0L; w = character()
+  r1 = run(repass_max_doublet = 1)
+  expect_true(r1$null_fit$clones$repass$kept)
+  expect_false(any(grepl("REJECTED", r1$notes)))
+  expect_true(is.na(r1$clones[clone == bad$clone, n_members]))
+  expect_true(any(r1$segments[clone == bad$clone, label] != "neutral"))
+  expect_length(grep(paste0("^clone\\(s\\) without members but with events: ", bad$clone), r1$notes), 1)
+  expect_length(grep("without members but with events", w), 1)
+})
+
+test_that("caller_tumour: an ordinary re-pass is kept, with its counts and without a warning", {
+  r = expect_no_warning(caller_tumour(robust_input(80), opts = list(min_ref = 10), verbose = FALSE))
+  rp = r$null_fit$clones$repass
+  expect_true(rp$kept)
+  expect_true(all(rp$table$share <= 0.25))
+  expect_false(any(grepl("REJECTED|without members but with events|^the global round leaves", r$notes)))
+  expect_error(caller_tumour(robust_input(80), opts = list(repass_max_doublet = -1), verbose = FALSE), "repass_max_doublet")
+})
+
+test_that("caller_tumour names a trunk that the global round turned doublet-like", {
+  real = assign_cells
+  n_calls = 0L; lost = NULL
+  local_mocked_bindings(assign_cells = function(...) {
+    n_calls <<- n_calls + 1L
+    a = real(...)
+    if (n_calls == 1L) {
+      lost <<- a[trunk != "TN", .N, by = trunk][order(-N, trunk)]$trunk[1]
+      a[trunk == lost, `:=`(doublet_like = TRUE, assigned = FALSE, confident = FALSE)]
+    }
+    a
+  })
+  w = character()
+  r = withCallingHandlers(caller_tumour(robust_input(80), verbose = FALSE),
+                          warning = function(cnd) { w <<- c(w, conditionMessage(cnd)); invokeRestart("muffleWarning") })
+  expect_length(grep(sprintf("^the global round leaves trunk %s with 0 of", lost), r$notes), 1)
+  expect_length(grep("the global round leaves trunk", w), 1)
+})

@@ -453,7 +453,7 @@ depth_noise_note = function(ct, params) {
 #' divided by. The MAD keeps it robust to a few real events (one arm loss of 39 arms does not move it), so a
 #' high value means depth that varies erratically between arms: a damaged or unevenly sampled nucleus (or a cell with
 #' changes on many arms). In such a cell real losses get small z and are labelled CN-LOH, and whole-chromosome calls
-#' are less reliable. It depends only weakly on the cell's fragment count in the samples checked (Spearman -0.19
+#' are less reliable. It reads the depth only: a cell with many CN-LOH calls and even depth has a low value. It depends only weakly on the cell's fragment count in the samples checked (Spearman -0.19
 #' and -0.04), because the arm sums are large; the flag is still taken within depth strata.
 #'
 #' `noisy_depth`: `log(depth_noise)` above the median plus `params$depth_noise_k` (3) robust SDs (`stats::mad()`) of

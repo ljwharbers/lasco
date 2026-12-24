@@ -12,10 +12,11 @@
   two-copy model, with a warning and a run note; features built with it and `haploid_model: false` still warn. Why:
   with the two-copy states the single male chrX has no allele term, so a per-cell call there needs only a positive
   depth log-likelihood ratio (the thresholds of the autosomal combined score, which a balanced allele channel keeps
-  below 0, do not bind), and the gain alternative (+0.57) passes at half the deviation the loss alternative (-0.98)
+  below 0, do not bind), and the gain alternative (+0.57) passes at little more than half the deviation the loss alternative (-0.98)
   needs (log2 +0.28 against -0.49). On a normal male cell line (727 cells) the two-copy model called chrX on 39 per
   1,000 null cells against a budget of 1, and 52 chrX events (40 whole-chromosome gains, 24 of them in null cells);
-  the one-copy model calls 6 (3 losses). Calls and events outside chrX / chrY do not change.
+  the one-copy model calls 6 (3 losses). Outside chrX / chrY no call, event, score or threshold changes, only the
+  descriptive `q` (computed over all tested rows, and the one-copy rows are not tested).
 
 * **Normal mode: per-cell depth noise and a flag in `cells.tsv` (new columns `depth_noise` and `noisy_depth`; new
   function `cell_depth_noise()`; new caller parameters `depth_noise_k`, default 3, and `depth_noise_min_cells`,
@@ -23,10 +24,11 @@
   its log2 depth ratios over its autosomal null arms, the scale its arm z are divided by; robust to a
   few real events). `noisy_depth` flags a cell whose `log(depth_noise)` is above the median plus `depth_noise_k`
   robust SDs (MAD) of the log over the cells of its depth stratum (a stratum with fewer than `depth_noise_min_cells`
-  cells is compared with the whole run; a run with fewer such cells gets NA). Such cells (damaged or unevenly sampled
-  nuclei) carry many whole-chromosome calls, mostly CN-LOH, since a real loss gets a small z there. A flag only: no
-  cell is dropped and no call changes. On a normal cell line (727 cells) it flags 16 cells, which hold 71 of the 171
-  autosomal events; on a thyroid control 76 of 4,105 cells. The run notes give the count. Tumour mode has no such
+  cells is compared with the whole run; a run with fewer such cells gets NA). It marks damaged or unevenly
+  sampled nuclei, in which a real loss gets a small z and is labelled CN-LOH. A flag only: no cell is dropped and no
+  call changes. On a normal cell line (727 cells) it flags 16 cells, which hold 71 of the 171 autosomal events; on a
+  thyroid control 69 of 4,105 cells. It reads the depth only: a cell with many allelic calls but even depth is not
+  flagged. The run notes give the count. Tumour mode has no such
   columns.
 
 * **Track plots: depth on the copy-number scale by default (new arguments `style`, `bin` and `cn_max` of

@@ -78,12 +78,25 @@ test_that("caller_normal: events merge overlapping calls by params$event_min_ove
   skip_on_cran()
   expect_identical(caller_defaults()$event_min_overlap, 0.5)
   expect_error(check_params(list(event_min_overlap = 2)), "event_min_overlap")
-  rg = fake_regions(tiles = c("20Mb" = 2e7))
-  ff = fake_features(150, rg, events = data.table(cell = 1:6, region = "chr1q", state = "cnloh"), seed = 4)
+  # CN-LOH on 1q (60-150 Mb) and on the 50-100 Mb tile across the centromere, 80 % of it in 1q; the tile is planted too, as
+  # fake_features() changes only the listed rows. 50 Mb: per-cell CN-LOH of 20 Mb tiles is not reportable (call_policy())
+  rg = fake_regions(sim_genome(c(chr1 = 150e6, chr2 = 40e6, chr8 = 30e6, chr21 = 20e6, chr22 = 20e6, chrX = 40e6)),
+                    tiles = c("50Mb" = 5e7))
+  car = sprintf("cell_%04d", 1:6); tile = "50Mb|chr1:50000000"
+  ff = fake_features(150, rg, events = CJ(cell = car, region = c("chr1q", tile))[, state := "cnloh"], seed = 4)
+  ff[truth == "cnloh", `:=`(z = 0, log2ratio = 0, x = e)]      # exactly neutral depth: no planted row is relabelled a gain
   r = suppressWarnings(caller_normal(ff, regions = rg, n_draws = 500, pool_classes = character()))
   expect_identical(r$events, consolidate_calls(r$calls, rg, min_overlap = 0.5))
   r1 = suppressWarnings(caller_normal(ff, regions = rg, n_draws = 500, pool_classes = character(),
                                       params = list(event_min_overlap = 1)))
   expect_identical(r1$events, consolidate_calls(r1$calls, rg))
   expect_identical(r1$calls, r$calls)
+  # the two runs differ: every carrier has both calls, one event with 0.5 (the arm's) and two with 1
+  pl = function(x) x[cell %in% car & chrom == "chr1" & state == "cnloh"]
+  expect_setequal(pl(r$calls)[called & reportable, paste(cell, region)], c(paste(car, "chr1q"), paste(car, tile)))
+  expect_lt(nrow(r$events), nrow(r1$events))
+  expect_identical(pl(r$events)[order(cell), .(cell, start, end, top_region, n_regions)],
+                   data.table(cell = car, start = 60e6, end = 150e6, top_region = "chr1q", n_regions = 2L))
+  expect_identical(pl(r1$events)[order(cell, -(end - start)), .(cell, top_region, n_regions)],
+                   data.table(cell = rep(car, each = 2), top_region = rep(c("chr1q", tile), 6), n_regions = 1L))
 })

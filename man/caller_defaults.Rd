@@ -61,8 +61,7 @@ two-copy model of those versions; TRUE for a female sample or in tumour mode is 
 warning). \code{\link[=call_scn]{call_scn()}} resolves \code{"auto"} from the sex and the mode and records the value it used (TRUE / FALSE)
 in the result's \code{params} and \code{params.yaml}; \code{\link[=cell_features]{cell_features()}} resolves it from the sex and the normalisation (on
 for a male sample with \code{celltype} or \code{loo}), \code{\link[=caller_normal]{caller_normal()}} from the features (on when they carry one-copy
-rows, \code{ploidy} 1). The lower-level scorers (\code{\link[=score_cells]{score_cells()}}, \code{\link[=event_fdr]{event_fdr()}}) use the one-copy model only with
-TRUE. Why it is the default: a male chrX row has no allele term, so with the two-copy states any positive depth
+rows, \code{ploidy} 1), as do the lower-level scorers (\code{\link[=score_cells]{score_cells()}}, \code{\link[=event_fdr]{event_fdr()}}). Why it is the default: a male chrX row has no allele term, so with the two-copy states any positive depth
 LLR is a call (a call needs a score above both its threshold and 0, and the null thresholds, set on autosomal
 rows whose balanced alleles count against every state, are below 0). The gain LLR turns positive at half the
 gain shift and the loss LLR at half the larger loss shift, so depth noise on the single chrX is called mostly as

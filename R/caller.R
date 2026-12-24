@@ -295,7 +295,7 @@ score_cells = function(d, states = caller_states("normal"), tpar = NULL, rho, ep
   # one-copy rows (params$haploid_model, `ploidy` 1: male chrX / chrY): depth term at the one-copy shifts of
   # caller_states(ploidy = 1), per row at the expected count `e` with the features' pseudocount, under the one-sided
   # alternative; states without a one-copy row are excluded there
-  hp = if (isTRUE(params$haploid_model) && "ploidy" %in% names(d)) which(d$ploidy %in% 1) else integer()
+  hp = one_copy_rows(d, params)
   if (length(hp)) {
     hs = caller_states("normal", params, ploidy = 1)[state != "neutral"]
     ee = if ("e" %in% names(d)) as.numeric(d$e[hp]) else rep(NA_real_, length(hp))
@@ -1577,7 +1577,7 @@ depth_null_bounds = function(rows, scores, gate_q, tpar, params, what = "resolve
   mu_l = params$shifts[["loss"]] / sdp
   # one-copy rows of the one-copy model (`ploidy` 1 with params$haploid_model): their gain / loss are the one-copy
   # states, scored by score_cells() on z / z_scale with the per-row one-copy shifts, so the bounds use the same scale
-  h1 = if (isTRUE(params$haploid_model) && "ploidy" %in% names(src)) which(src$ploidy %in% 1) else integer()
+  h1 = one_copy_rows(src, params)
   if (length(h1)) {
     hs = params$haploid_shifts %||% caller_defaults()$haploid_shifts
     ee = if ("e" %in% names(src)) as.numeric(src$e[h1]) else rep(NA_real_, length(h1))
@@ -3004,10 +3004,16 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
   check_params(params, "caller_normal")
   # haploid_model "auto": the one-copy model when the features carry one-copy rows (`ploidy` 1: cell_features() builds
   # them for a male sample by default); the value used is the run's params$haploid_model
-  if (identical(params$haploid_model, "auto"))
+  hap_auto = identical(params$haploid_model, "auto")
+  if (hap_auto)
     params$haploid_model = any(feat[["ploidy"]] %in% 1) || (!is.null(regions) && any(regions[["ploidy"]] %in% 1))
   null_cells = match.arg(null_cells); depth_model = match.arg(depth_model)
   sex = check_sex(sex, "caller_normal")
+  # as in call_scn() (which resolves "auto" before this call): the default model cannot be used on these features
+  if (hap_auto && !params$haploid_model && identical(sex, "male") && any(feat[["chrom"]] %in% "chrX"))
+    warning(paste("caller_normal: the features of this male sample have no one-copy rows (built by lasco 0.2.2 or earlier, or",
+                  "with haploid_model FALSE), so chrX is scored with the two-copy model, not with the default one-copy model:",
+                  "recompute the features (cell_features()) to use it, or set params$haploid_model FALSE"), call. = FALSE)
   if (!identical(length(gain_gate), 1L) || !gain_gate %in% c("dl", "z"))
     stop("caller_normal: gain_gate must be 'dl' or 'z', not '", paste(gain_gate, collapse = ", "), "'", call. = FALSE)
   if (gain_gate == "z" && (!is.numeric(gain_gate_q) || length(gain_gate_q) != 1 || is.na(gain_gate_q) || gain_gate_q <= 0 || gain_gate_q >= 1))

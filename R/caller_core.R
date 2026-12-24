@@ -73,8 +73,7 @@ utils::globalVariables(c("z", "t_m", "t_s", "t_df", "snp1", "rho", "n_rows", "nA
 #'     warning). [call_scn()] resolves `"auto"` from the sex and the mode and records the value it used (TRUE / FALSE)
 #'     in the result's `params` and `params.yaml`; [cell_features()] resolves it from the sex and the normalisation (on
 #'     for a male sample with `celltype` or `loo`), [caller_normal()] from the features (on when they carry one-copy
-#'     rows, `ploidy` 1). The lower-level scorers ([score_cells()], [event_fdr()]) use the one-copy model only with
-#'     TRUE. Why it is the default: a male chrX row has no allele term, so with the two-copy states any positive depth
+#'     rows, `ploidy` 1), as do the lower-level scorers ([score_cells()], [event_fdr()]). Why it is the default: a male chrX row has no allele term, so with the two-copy states any positive depth
 #'     LLR is a call (a call needs a score above both its threshold and 0, and the null thresholds, set on autosomal
 #'     rows whose balanced alleles count against every state, are below 0). The gain LLR turns positive at half the
 #'     gain shift and the loss LLR at half the larger loss shift, so depth noise on the single chrX is called mostly as
@@ -265,6 +264,13 @@ phase_span_auto = function() 1e5
 resolve_haploid_model = function(value, sex, normal = TRUE) {
   if (!identical(value, "auto")) return(value)
   identical(sex, "male") && isTRUE(normal)
+}
+
+# The rows of `d` that the one-copy model scores: those with `ploidy` 1, unless params$haploid_model is FALSE (or absent).
+# "auto" follows the features here as in caller_normal(): cell_features() writes `ploidy` 1 only when the model is on
+one_copy_rows = function(d, params) {
+  h = params$haploid_model
+  if ((isTRUE(h) || identical(h, "auto")) && "ploidy" %in% names(d)) which(d$ploidy %in% 1) else integer()
 }
 
 # A parameter list completed with caller_defaults() for the keys it lacks, so that a hand-built partial list means

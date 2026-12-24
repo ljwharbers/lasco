@@ -1,4 +1,4 @@
-# lasco (development version)
+# lasco 0.3.0
 
 * **Normal mode: overlapping calls of one cell and state are one event (new caller parameter `event_min_overlap`,
   default 0.5; new argument `min_overlap` of `consolidate_calls()`).** The events merged only nested calls, so a

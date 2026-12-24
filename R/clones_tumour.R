@@ -42,7 +42,7 @@ utils::globalVariables(c(
 #' verdict runs every permutation. The run notes give the number of tests and the expected false splits
 #' `n_tests x (1 - q)`.
 #'
-#' Allele scale of discovery and tests (coverage-free by default since the development version): `disc_allele` = the allelic columns of the discovery
+#' Allele scale of discovery and tests (coverage-free by default since 0.2.0): `disc_allele` = the allelic columns of the discovery
 #' feature matrices ([clone_feature_matrix()], [discover_within()]); `test_allele` = the per-cell allele values of the
 #' merge / split contrast. `"z"` (the default up to 0.1.1) = the standardised count `(nA - n / 2) / sd(n)`, whose expectation in an
 #' imbalanced region grows like `(f - 0.5) sqrt(n)`: deep and shallow cells of one clone form separate leaves and test

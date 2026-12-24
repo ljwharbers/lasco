@@ -86,6 +86,40 @@
   flagged. The run notes give the count. Tumour mode has no such
   columns.
 
+* **Plots: haplotype-fraction axis, state labels off the data, marks for clamped windows, haploid chrX by copies,
+  two distinguishable neutrals (new arguments `mirror`, `labels` and `mark_clamped` of `plot_cell_tracks()`, `labels`
+  and `mark_clamped` of `plot_clone_tracks()`, `group_line_colour` and `group_line_casing` of `plot_cn_heatmap()`; new
+  options `--labels` and `--mirror` of `plot_cells.R`).** Changes to the default figures of the copy-number style
+  (`style = "classic"` still draws the figure of 0.2.2 unchanged) and of `plot_cn_heatmap()`:
+  - The vote track is titled "haplotype fraction" (was "BAF"; the figure title says "haplotype fraction 5 Mb" where it
+    said "BAF 5 Mb"): the fraction of a window's molecule votes for haplotype A, which is haplotype A of the phasing
+    input with `orient = "none"`, the haplotype the cell's clone favours with `"clone"`, the one the other cells favour
+    with `"pseudobulk"`, and for a clone pseudobulk the clone's major haplotype. The classic style keeps "BAF".
+  - `mirror` (default `"auto"`): the line at the expected minor fraction is left out for a cell whose tracks are
+    oriented to its clone (`orient = "clone"`, tumour mode), where its points follow the major fraction; drawn as before
+    for other cells (normal mode, unassigned cells) and in the classic style. `TRUE` / `FALSE` force it.
+  - `labels` (default `TRUE`): the nA:nB labels sit in a lane above the depth panel, off the data, only for segments of
+    at least 15 Mb (was 8 Mb, on the data next to the line); of overlapping labels the one of the longer segment is
+    drawn. `FALSE` leaves them out, a number sets the minimal segment length (bp).
+  - `mark_clamped` (default `TRUE`): windows above the copy-number axis are drawn as triangles on its top edge (they
+    were points clipped to half discs there); `FALSE` draws them as points as before.
+  - On a haploid chromosome (male chrX, chrY) a segment is labelled by its copies and the chromosome, "2 (X)", not by an
+    nA:nB state such as "2:0", which reads as LOH. The `state` columns of the tables are unchanged.
+  - The minor-allele strip shows a call over the cell's neutral row also where the call is longer than that row (normal
+    mode: an arm call from position 0 over a row that starts at the first window; it was drawn under the neutral row).
+  - One minor copy has its own grey (#b3b3b8), darker than the total's two copies (#e6e6ea), in the heatmap, its strip
+    band and the tracks' strip; in the minor-allele panel of `plot_cn_heatmap(loh = "panel")` it is the background, and
+    haploid chromosomes (and segments with ploidy 1) are left white there (they showed the neutral grey, which the key
+    reads as one minor copy).
+  - Calls not confirmed in a cell are drawn 30 % toward white (was 60 % in the heatmap, 50 % in the tracks; the
+    faded 3 copies are 1.29 to 1 against white, were 1.16 to 1 and 1.20 to 1), in the heatmap and the tracks alike, and
+    the keys get a second row with these tones whenever fading is drawn (the heatmap's total and minor-allele keys, the
+    legend of `plot_cells_pdf()` in tumour mode); the heatmap's caption "Lighter colours: ..." is gone with it.
+  - The lines between the cell groups of the heatmap are drawn over a white casing (`group_line_casing = "white"`), so
+    that they show on black LOH; `group_line_casing = NA` gives the black lines of 0.2.2.
+  - The total key's title on data with haploid chromosomes reads "haploid chromosomes: one copy fewer than the key"
+    (was "one copy less on haploid chromosomes"): a male chrX with two copies has the fill of three.
+
 * **Track plots: depth on the copy-number scale by default (new arguments `style`, `bin` and `cn_max` of
   `plot_cell_tracks()`; new `clone_tracks()`, `plot_clone_tracks()` and `plot_clones_pdf()`).** This changes the
   default figure of `plot_cell_tracks()`, `plot_cells_pdf()` and `plot_cells.R`. The new figure (`style = "cn"`) has

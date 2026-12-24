@@ -147,6 +147,12 @@ utils::globalVariables(c(
 #' `mirror_share` is 0). The depth tolerance allows for a clone whose baseline or contrast is off. On a cell line
 #' with bulk profiles, haplotype labels shuffled within cells gave gains below 2, but a few cells per clone (up to 5 %,
 #' misassigned ones among them) gave gains in the hundreds, so it is `mirror_min_share` that decides in large clones.
+#' The normal clone is the control: `N0` is 1:1 everywhere, so opposite groups there can only be cells with too variable
+#' haplotype fractions (seen in tissue samples with uneven depth, probably damaged nuclei). When `N0` shows such groups
+#' (the same test without the depth condition) on more than half of its testable autosomal segments, `mirror` is NA for
+#' all clones and a run note gives the counts; `mirror_share` and `mirror_cn` are kept. Without a normal clone, or with
+#' fewer than 5 testable `N0` segments, this control is not available and the flag is given unchecked: `TRUE` can then be
+#' such noise. The tests of all segments, before this control, are in `null_fit$clones$mirror`.
 #'
 #' `checkpoint` (resume cache, "" = off): an .rds path. When the file does not exist the global discovery
 #' (leaves, merged clones) and the first EM round (with the candidate baselines of `ploidy = "fit"` as that round left
@@ -1487,8 +1493,8 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
   if (!is.null(thr_tab) && "hyp" %in% names(thr_tab)) thresholds[, `:=`(pooled_fallback = thr_tab$pooled_fallback, hyp = thr_tab$hyp)]
   # last: the flag on balanced segments that hide two cell groups (columns appended; no state changes)
   sg = mirror_flags(inp, sg, members, st$fit$par, opts, params$seed)
-  mirror_tests = attr(sg, "tests"); setattr(sg, "tests", NULL)
   notes = c(notes, mirror_note(sg))
+  mirror_tests = attr(sg, "tests"); setattr(sg, "tests", NULL); setattr(sg, "control", NULL)
   # events: the called (confirmed) reportable calls consolidated per cell / clone, an empty table otherwise
   events = consolidate_calls(if (is.null(calls)) data.table(cell = character(), region = character(), class = character(),
                                chrom = character(), start = numeric(), end = numeric(), state = character(), score = numeric(),

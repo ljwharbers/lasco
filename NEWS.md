@@ -35,7 +35,10 @@
   of that size (e.g. 1/3 and 2/3 at three copies, not at two); the depth of the whole clone need not fit it.
   `mirror_share` is the share of the smaller group (0 without support for two groups). The flag is NA where a balanced
   segment cannot be tested: too few cells, too few phase blocks per cell (long blocks or short segments), and chrX of a
-  female. The run notes list the flagged segments. The states, calls and assignments do not change. Options
+  female. It is NA for all clones when the normal clone `N0`, which is 1:1 everywhere, shows such groups on more than half
+  of its testable autosomal segments: the cells' haplotype fractions are then too variable for the flag (seen in tissue
+  samples with uneven depth), and a run note gives the counts. Without a normal clone, or with fewer than 5 testable
+  segments of it, this control is not available. The run notes list the flagged segments. The states, calls and assignments do not change. Options
   `mirror_min_cells` (20), `mirror_min_votes` (20), `mirror_min_blocks` (10), `mirror_min_share` (0.1),
   `mirror_min_llr` (10), `mirror_depth_tol` (0.5) and `mirror_group_tol` (0.25) of `clone_defaults()`.
 

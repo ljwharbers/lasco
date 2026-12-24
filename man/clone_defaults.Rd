@@ -112,10 +112,16 @@ segment is called e.g. 2:2. \code{mirror} is TRUE when the haplotype fractions o
 groups on opposite sides of 1/2, with or without balanced cells next to them, and the depth of the cells in these
 groups (\code{mirror_cn}, copies) fits together with their fraction an unbalanced state: some copy number within
 \code{mirror_depth_tol} (0.5, log2) of both groups' copies whose smallest imbalance is at most twice the one seen (two
-groups near 1/3 and 2/3 fit 2:1 at three copies, and nothing at two copies). The depth is that of the groups, not of
+groups near 1/3 and 2/3 fit 2:1 at three copies, and nothing at two copies); the two groups' copies must also agree
+within \code{mirror_group_tol} (0.25, log2). The condition on the state is weak: from about 3.6 copies on it accepts every
+fraction that the test accepts, so the flag says that two opposite groups of the same depth exist, not which state
+they have. The depth is that of the groups, not of
 the clone: with balanced cells of four copies among them, the pooled depth fits no odd copy number. The phase blocks
 are oriented by one half of the clone's cells for the other half, so that no cell is scored under an orientation its own
-votes made. \code{mirror_min_cells} (20) = members with at least \code{mirror_min_votes} (20) votes on the segment that the
+votes made. The blocks are not oriented against each other, so a cell with \code{B} effective blocks on the segment is only
+\code{sqrt(B)} standard errors away from a balanced one, however many votes it has: with a median below \code{mirror_min_blocks}
+(10; short segments, or megabase-long phase blocks) the flag is NA, as on the balanced chrX segments of a female, which
+are not tested. \code{mirror_min_cells} (20) = members with at least \code{mirror_min_votes} (20) votes on the segment that the
 test needs, else NA (\code{Inf}: no test); \code{mirror_min_share} (0.1) = smallest share of the smaller group
 (\code{mirror_share}); \code{mirror_min_llr} (10) = log-likelihood gain of two opposite groups over at most one (below it
 \code{mirror_share} is 0). The depth tolerance allows for a clone whose baseline or contrast is off. On a cell line

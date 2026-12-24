@@ -37,7 +37,8 @@ mirror_split = function(D, nv) {
 # per-cell oriented fractions with held-out orientations. u: data.table ci (1..C), bi (1..K), nA, nB, one row per cell x
 # phase block. The cells are cut at random into two folds; each fold's split orients the blocks for the cells of the
 # other fold, so no cell is scored under an orientation its own votes helped to make (which would push its fraction
-# away from 1/2). Returns ci, f and its SE when the haplotype labels of the cell's blocks are exchangeable (balanced cell)
+# away from 1/2). Returns ci, f, its SE when the haplotype labels of the cell's blocks are exchangeable (balanced cell) and
+# the effective number of blocks (sum n)^2 / sum(n^2)
 mirror_fractions = function(u) {
   C = max(u$ci); K = max(u$bi)
   D = Matrix::sparseMatrix(i = u$ci, j = u$bi, x = as.numeric(u$nA - u$nB), dims = c(C, K))
@@ -51,7 +52,7 @@ mirror_fractions = function(u) {
   if (sum(O[[1]] * O[[2]]) < 0) O[[2]] = -O[[2]]
   o = ifelse(fold[u$ci] == 1, sign(O[[1]])[u$bi], sign(O[[2]])[u$bi])
   x = data.table(ci = u$ci, a = ifelse(o > 0, u$nA, u$nB), n = u$nA + u$nB, d2 = as.numeric(u$nA - u$nB)^2)[o != 0]
-  x[, .(f = sum(a) / sum(n), se = sqrt(max(sum(d2), sum(n))) / (2 * sum(n))), by = ci]
+  x[, .(f = sum(a) / sum(n), se = sqrt(max(sum(d2), sum(n))) / (2 * sum(n)), blocks = sum(n)^2 / sum(n^2)), by = ci]
 }
 
 # log-likelihood of a normal mixture with known SEs at 1/2 - delta, 1/2 and 1/2 + delta (free weights and delta; the
@@ -82,7 +83,8 @@ mirror_mix = function(f, se, use = c(TRUE, TRUE, TRUE), starts = c(0.04, 0.08, 0
 # fits (by ci). A cell is in the lower, the balanced or the upper group with posterior >= 0.9. `share` = the weight of
 # the smaller of the two opposite groups, `llr` = the log-likelihood gain of both groups over the best model with at
 # most one of them, `delta` = their distance from 1/2, `n_small` = the cells in the smaller group, `cn_lo`, `cn_mid`,
-# `cn_hi` = the median copies of the cells of each group (NA without cells)
+# `cn_hi` = the median copies of the cells of each group (NA without cells), `blocks` = the cells' median effective number
+# of phase blocks
 mirror_test = function(u, copies) {
   x = mirror_fractions(u)
   m3 = mirror_mix(x$f, x$se)
@@ -91,15 +93,19 @@ mirror_test = function(u, copies) {
             sum(stats::dnorm(x$f, mu, x$se, log = TRUE)))
   cn = apply(m3$R >= 0.9, 2, function(g) stats::median(copies[x$ci[g]], na.rm = TRUE))
   list(share = min(m3$w[c(1, 3)]), llr = max(0, m3$ll - one), delta = m3$delta,
-       n_small = min(colSums(m3$R[, c(1, 3), drop = FALSE] >= 0.9)), cn_lo = cn[1], cn_mid = cn[2], cn_hi = cn[3])
+       n_small = min(colSums(m3$R[, c(1, 3), drop = FALSE] >= 0.9)), blocks = stats::median(x$blocks), cn_lo = cn[1], cn_mid = cn[2], cn_hi = cn[3])
 }
 
 # do the haplotype fraction and the depth of two opposite groups fit one unbalanced state together? TRUE when some copy
 # number n is within `tol` (log2) of the copies of both groups and the groups' distance from 1/2 is at least half of the
 # smallest one that an unbalanced state of n copies has (1/6 for 3 copies, 1/4 for 4, 1/2 for 1 and 2), attenuated by
-# `a`. The half allows for blocks oriented wrongly by few cells; the tolerance for a clone whose baseline or contrast is
-# off (0.5 still keeps two copies apart from three, 0.585)
-mirror_fits = function(delta, cn, a = 1, tol = 0.5, max_cn = 20) {
+# `a`, and the copies of the two groups agree within `agree` (log2). The half allows for blocks oriented wrongly by few
+# cells; `tol` for a clone whose baseline or contrast is off (0.5 still keeps two copies apart from three, 0.585). That
+# error is the same for both groups, so they can be compared more closely (`agree` 0.25: less than half of the step from
+# two copies to three). From about 3.6 copies on every fraction that the test accepts fits some state (3:2 at five
+# copies), so there only the agreement of the groups counts
+mirror_fits = function(delta, cn, a = 1, tol = 0.5, agree = 0.25, max_cn = 20) {
+  if (!isTRUE(abs(log2(cn[1] / cn[2])) <= agree)) return(FALSE)
   n = seq_len(max_cn)
   dev = (floor(n / 2) + 1) / n - 0.5
   ok = vapply(n, function(k) all(abs(log2(cn / k)) <= tol), NA)
@@ -109,15 +115,18 @@ mirror_fits = function(delta, cn, a = 1, tol = 0.5, max_cn = 20) {
 # The segments with three columns appended (tumour mode, last step; nothing else reads them):
 #   mirror_share  balanced segments: the share of the clone's cells in the smaller of two groups with opposite haplotype
 #                 fractions (mirror_test(); a balanced group next to them is allowed), 0 when the log-likelihood gain of
-#                 the two groups is at most opts$mirror_min_llr. NA: not balanced, or fewer than
-#                 opts$mirror_min_cells members with at least opts$mirror_min_votes votes on the segment
+#                 the two groups is at most opts$mirror_min_llr. NA: not balanced, or not testable (see `mirror`)
 #   mirror_cn     the median copies that the depth of the cells in these two groups fits, base * 2^(log2 / c) with the
 #                 clone's baseline and contrast; NA without such groups
 #   mirror        TRUE: balanced, two opposite groups (share >= opts$mirror_min_share, log-likelihood gain >
 #                 opts$mirror_min_llr, at least 5 cells in each, fractions >= 0.05 off 1/2), and their fraction and depth
-#                 fit one unbalanced state together (mirror_fits(), opts$mirror_depth_tol). The depth is that of the
-#                 groups' own cells: with balanced cells at another copy number in the clone, the pooled depth fits none.
-#                 NA: balanced, but too few cells to test. FALSE otherwise
+#                 fit one unbalanced state together (mirror_fits(), opts$mirror_depth_tol, opts$mirror_group_tol). The
+#                 depth is that of the groups' own cells: with balanced cells at another copy number in the clone, the
+#                 pooled depth fits none. FALSE: tested without that result, or not balanced. NA: balanced, but not
+#                 testable: fewer than opts$mirror_min_cells members with opts$mirror_min_votes votes on the segment, a
+#                 median effective number of phase blocks per cell below opts$mirror_min_blocks, or chrX of a female.
+#                 Why the blocks: they are not oriented against each other, so a cell with votes in B blocks and the same
+#                 imbalance in all of them is only sqrt(B) SEs away from a balanced one, however many votes it has
 # The whole test table is the attribute "tests".
 mirror_flags = function(inp, segments, members, par, opts, seed = 1) {
   sg = copy(as.data.table(segments))
@@ -127,8 +136,9 @@ mirror_flags = function(inp, segments, members, par, opts, seed = 1) {
   k = match(sg$clone, par$clone)
   num = function(v, none) { v = if (is.null(v)) rep(NA_real_, nrow(sg)) else as.numeric(v)[k]; ifelse(is.finite(v), v, none) }
   base = num(par$base, 2); c_ = num(par$c, 1); a_ = num(par$a, 1)
-  bal = sg$ploidy == 2L & !sg$chrom %in% c("chrX", "chrY") & sg$cn > 0 & nA_of(sg$state) == nB_of(sg$state)
+  bal = sg$ploidy == 2L & sg$cn > 0 & nA_of(sg$state) == nB_of(sg$state)
   sg[, `:=`(mirror_share = NA_real_, mirror_cn = NA_real_, mirror = fifelse(bal, NA, FALSE))]
+  bal = bal & !sg$chrom %in% c("chrX", "chrY")               # not tested there: stays NA
   cells = inp$cells$cell
   mem = as.data.table(members)[, .(ci = match(cell, cells), clone)][!is.na(ci)]
   w = inp$win; mid = (w$windows$start + w$windows$end) / 2
@@ -152,13 +162,18 @@ mirror_flags = function(inp, segments, members, par, opts, seed = 1) {
       set.seed(seed + i)
       t_ = mirror_test(u[, .(ci = match(cell, n_c), bi = match(blk, unique(blk)), nA = as.numeric(nA), nB = as.numeric(nB))],
                        base[i] * 2^(l / c_[i]))
-      groups = t_$share >= opts$mirror_min_share && t_$llr > opts$mirror_min_llr && t_$n_small >= 5 && t_$delta >= 0.05
-      hit = groups && mirror_fits(t_$delta, c(t_$cn_lo, t_$cn_hi), a_[i], opts$mirror_depth_tol)
+      testable = t_$blocks >= opts$mirror_min_blocks
+      groups = testable && t_$share >= opts$mirror_min_share && t_$llr > opts$mirror_min_llr && t_$n_small >= 5 && t_$delta >= 0.05
+      hit = groups && mirror_fits(t_$delta, c(t_$cn_lo, t_$cn_hi), a_[i], opts$mirror_depth_tol, opts$mirror_group_tol)
       cn_m = c(t_$cn_lo, t_$cn_hi); cn_m = if (any(is.finite(cn_m))) mean(cn_m, na.rm = TRUE) else NA_real_
       two = t_$llr > opts$mirror_min_llr
-      set(sg, i, "mirror_share", if (two) t_$share else 0); set(sg, i, "mirror_cn", if (two) cn_m else NA_real_); set(sg, i, "mirror", hit)
+      if (testable) {
+        set(sg, i, "mirror_share", if (two) t_$share else 0)
+        set(sg, i, "mirror_cn", if (two) cn_m else NA_real_)
+        set(sg, i, "mirror", hit)
+      }
       tests[[length(tests) + 1]] = data.table(clone = kk, chrom = sg$chrom[i], start = sg$start[i], end = sg$end[i],
-        state = sg$state[i], n_cells = length(n_c), as.data.table(t_), groups = groups, mirror = hit)
+        state = sg$state[i], n_cells = length(n_c), as.data.table(t_), groups = groups, mirror = if (testable) hit else NA)
     }
   }
   setattr(sg, "tests", rbindlist(tests))
@@ -170,8 +185,8 @@ mirror_note = function(segments) {
   x = segments[mirror %in% TRUE]
   if (!nrow(x)) return(character())
   sprintf(paste("balanced segments that hide two cell groups with opposite haplotype fractions (column `mirror` of",
-                "clone_segments.tsv; the groups' fraction and depth fit the same unbalanced state on either haplotype, and the",
-                "state of the segment is not changed): %s"),
+                "clone_segments.tsv; both groups have the same depth, and it does not contradict an imbalance of that size; the",
+                "copies are read on the clone's fitted baseline, and the state of the segment is not changed): %s"),
           paste(sprintf("%s %s:%.0f-%.0f Mb %s (smaller group %.0f %% of the cells, both groups at %.1f copies)", x$clone, x$chrom,
                         x$start / 1e6, x$end / 1e6, x$state, 100 * x$mirror_share, x$mirror_cn), collapse = ", "))
 }

@@ -25,7 +25,7 @@ defaults = list(sample = "", mode = "", dir = "", sex = "", events = "", config 
                 cells = "", null_cells = "auto", multiplets = "", groups = "", control_regions = "", features = "",
                 centromeres = "", out = "", tag = "default", cores = 8, write_scores = FALSE, write_features = FALSE,
                 no_embedding = FALSE, null_check = FALSE, seed = "", n_draws = "", confirm_null = "", split_pass = "", phasing = "auto",
-                phase_span = "", allow_null_share = FALSE, cdna = "")
+                phase_span = "", allow_null_share = NA, cdna = "")
 usage = paste(
   "Single-cell copy-number caller (lasco::call_scn) on one sample.",
   "",
@@ -76,8 +76,9 @@ usage = paste(
   "                          default auto: 1e5 on the chromosomes with chromosome-scale phasing; a number caps every",
   "                          chromosome; off or Inf = no cap; normal mode ignores it)",
   "  --allow-null-share      tumour mode without flagged null cells: go on (warning, caution in NOTES.md) when the selection",
-  "                          of null cells keeps more than two thirds of the cells; by default the run stops, because the",
-  "                          selection has then most likely kept the tumour (sets the caller config's allow_null_share)",
+  "                          of null cells keeps more than two thirds of the cells and their allelic rho is above the caller",
+  "                          config's null_max_rho; by default the run stops, because the selection has then most likely kept",
+  "                          the tumour (overrides the caller config's allow_null_share; also with a value TRUE or FALSE)",
   "  --cdna <h5ad>           tumour mode: cDNA allele layer of the same nuclei (alleles_cdna.h5ad of `lasco",
   "                          merge-cdna`, on the SNP VCF of the extraction): also run cdna_support() and write",
   "                          cdna_support.tsv next to clone_segments.tsv",
@@ -144,7 +145,7 @@ if (!is.null(cen) && !file.exists(cen)) fail("centromere table not found: ", cen
 if (nzchar(a$caller_config) && !file.exists(a$caller_config)) fail("caller config not found: ", a$caller_config)
 params = caller_params(if (nzchar(a$caller_config)) a$caller_config else NULL,
                        overrides = c(if (nzchar(a$phase_span)) list(phase_span = a$phase_span),
-                                     if (isTRUE(a$allow_null_share)) list(allow_null_share = TRUE)))
+                                     if (!is.na(a$allow_null_share)) list(allow_null_share = a$allow_null_share)))
 if (nzchar(a$seed)) params$seed = as.numeric(a$seed)
 # caller arguments from the flags (over the caller config's normal: / tumour: blocks, merged in call_scn)
 caller_args = if (mode == "normal") {

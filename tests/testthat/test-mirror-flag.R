@@ -84,6 +84,9 @@ test_that("mirror_flags: one group alone, an imbalanced state or a depth that fi
   expect_false(fits(0.16, c(2, 2)))         # too small for 2:0
   expect_false(fits(0.06, c(3, 3)))         # less than half of the imbalance of 2:1
   expect_false(fits(0.16, c(1.5, 4.5)))     # the two groups do not share a copy number
+  expect_false(fits(0.1, c(2.2, 4.2)))      # ... nor here, although both are within the tolerance of three copies
+  expect_true(fits(0.16, c(2.5, 2.9))); expect_false(fits(0.16, c(2.5, 3.1)))
+  expect_true(fits(0.1, c(2.2, 4.2), agree = 1))
   expect_false(fits(0.16, c(NA, 3)))
 })
 
@@ -100,6 +103,42 @@ test_that("mirror_flags: a clone too small to test gives NA, not FALSE", {
   expect_identical(at_chr(lasco:::mirror_flags(inp, mir_segments(), few[0], mir_par(), o), "chr2")$mirror, NA)
 })
 
+test_that("mirror_flags: phase blocks too few to see two groups give NA, not FALSE", {
+  inp = mir_input(); o = clone_defaults(); both = mir_members(c("A", "B")); types = mir_cache$type
+  # the same votes on longer phase sets of known orientation: 40 Mb of chr2 in one block, and in blocks of 5 Mb
+  long_blocks = function(size) {
+    x = inp; at = x$atoms[match(x$votes$atom, x$atoms$atom)]
+    x$votes = copy(x$votes)[, ps := as.integer(at$start %/% size)]
+    x
+  }
+  for (size in c(5e6, 1e9)) {
+    s = lasco:::mirror_flags(long_blocks(size), mir_segments(), both, mir_par(), o)
+    x = at_chr(s, "chr2")
+    expect_identical(x$mirror, NA, info = format(size))
+    expect_true(is.na(x$mirror_share) && is.na(x$mirror_cn))
+    tt = attr(s, "tests")[chrom == "chr2"]
+    expect_lt(tt$blocks, 10); expect_identical(tt$mirror, NA)
+  }
+  # the simulated blocks (0.2 Mb) are enough; the limit is an option
+  tt = attr(lasco:::mirror_flags(inp, mir_segments(), both, mir_par(), o), "tests")
+  expect_true(all(tt$blocks > 10))
+  s = lasco:::mirror_flags(inp, mir_segments(), both, mir_par(), modifyList(o, list(mirror_min_blocks = 1e6)))
+  expect_identical(s$mirror, c(NA, NA, NA))
+  # effective blocks: equal votes count fully, one dominating block as about one
+  u = data.table(ci = rep(1:4, each = 12), bi = rep(1:12, 4), nA = 6, nB = 5)
+  u[ci == 4 & bi == 1, `:=`(nA = 5001, nB = 5000)]
+  f = lasco:::mirror_fractions(u)
+  expect_equal(f[ci == 1, blocks], 12, tolerance = 0.05); expect_lt(f[ci == 4, blocks], 1.1)
+})
+
+test_that("mirror_flags: balanced segments of a female chrX are not tested: NA", {
+  sx = rbind(mir_segments(), data.table(clone = "C1", chrom = "chrX", start = 0, end = 40e6, n_win = 40L, cn = c(2L, 3L), state = c("1:1", "2:1"),
+                                        log2 = 0, label = "neutral", ploidy = 2L))
+  s = lasco:::mirror_flags(mir_input(), sx, mir_members(c("A", "B")), mir_par(), clone_defaults())
+  expect_identical(s[chrom == "chrX", mirror], c(NA, FALSE))
+  expect_true(all(is.na(s[chrom == "chrX", mirror_share])))
+})
+
 test_that("mirror_flags: haploid chromosomes and empty segment tables", {
   inp = mir_input()
   sx = rbind(mir_segments(), data.table(clone = "C1", chrom = "chrX", start = 0, end = 40e6, n_win = 40L, cn = 1L, state = "1:0", log2 = 0, label = "neutral", ploidy = 1L))
@@ -110,7 +149,8 @@ test_that("mirror_flags: haploid chromosomes and empty segment tables", {
 })
 
 test_that("the flag's options are checked", {
-  for (x in list(list(mirror_min_cells = 3), list(mirror_min_votes = 0), list(mirror_min_share = 0.6), list(mirror_min_llr = -1), list(mirror_depth_tol = -1)))
+  for (x in list(list(mirror_min_cells = 3), list(mirror_min_votes = 0), list(mirror_min_share = 0.6), list(mirror_min_llr = -1), list(mirror_depth_tol = -1),
+                 list(mirror_group_tol = -1), list(mirror_min_blocks = -1)))
     expect_error(lasco:::check_clone_opts(x), names(x))
   expect_silent(lasco:::check_clone_opts(list(mirror_min_cells = Inf)))
 })

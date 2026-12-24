@@ -286,6 +286,31 @@ test_that("haploid_model: caller_normal() resolves \"auto\" from the features (o
   expect_true(a1$params$haploid_model)
   expect_identical(a1$scores, t1$scores); expect_identical(a1$calls, t1$calls)
   expect_false(isTRUE(all.equal(a1$scores[chrom == "chrX", dl_gain], a0$scores[chrom == "chrX", dl_gain])))
+  # "auto" on a male sample's features without one-copy rows warns; an explicit FALSE, or features with them, does not
+  warns = function(f, hm, sex = "male") {
+    w = character()
+    withCallingHandlers(caller_normal(f, regions = rg, sex = sex, null_cells = "features", n_draws = 1500,
+                                      params = modifyList(caller_defaults(), list(haploid_model = hm))),
+                        warning = function(e) { w <<- c(w, conditionMessage(e)); invokeRestart("muffleWarning") })
+    any(grepl("have no one-copy rows", w))
+  }
+  expect_true(warns(ff, "auto"))
+  expect_false(warns(ff, FALSE)); expect_false(warns(fp, "auto")); expect_false(warns(ff, "auto", sex = NULL))
+})
+
+test_that("haploid_model: score_cells() with the default parameters scores one-copy rows with the one-copy states", {
+  rg = fake_regions(tiles = c("10Mb" = 1e7), sex = "male")
+  ff = fake_features(20, rg, seed = 52)
+  ff[chrom == "chrX", `:=`(nA = 0, nB = 0, n_hap = 0, f = NA_real_)]
+  fp = copy(ff)[, ploidy := fifelse(chrom == "chrX", 1L, 2L)]
+  sc = function(f, ...) score_cells(f, rho = 0.01, depth_model = "gauss", params = modifyList(caller_defaults(), list(...)))
+  d = sc(fp)
+  expect_equal(d, sc(fp, haploid_model = TRUE))
+  f0 = sc(fp, haploid_model = FALSE)
+  expect_false(isTRUE(all.equal(d[chrom == "chrX", dl_gain], f0[chrom == "chrX", dl_gain])))
+  expect_equal(d[chrom != "chrX", dl_gain], f0[chrom != "chrX", dl_gain])
+  # without a ploidy column the default is the two-copy model
+  expect_equal(sc(ff), sc(ff, haploid_model = FALSE))
 })
 
 test_that("haploid_model: precomputed features that disagree with the run's setting warn", {

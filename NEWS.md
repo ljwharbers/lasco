@@ -7,8 +7,8 @@
   `params$haploid_model = FALSE`) gives the two-copy chrX of 0.2.2 exactly. The value a run used is what `params.yaml`
   and `NOTES.md` record (`TRUE` / `FALSE`). `cell_features()` resolves `"auto"` from the sex and the normalisation (on
   for a male sample with `celltype` / `loo`) and records the value in its `params`; `caller_normal()` resolves it from
-  the features (on when they carry one-copy rows, `ploidy` 1); `score_cells()` and `event_fdr()` use the model only
-  with `TRUE`. Precomputed features of a male sample built without the model (0.2.2 or earlier) are scored with the
+  the features (on when they carry one-copy rows, `ploidy` 1; a warning for a male sample's features without them), as
+  do `score_cells()` and `event_fdr()`. Precomputed features of a male sample built without the model (0.2.2 or earlier) are scored with the
   two-copy model, with a warning and a run note; features built with it and `haploid_model: false` still warn. Why:
   with the two-copy states the single male chrX has no allele term, so a per-cell call there needs only a positive
   depth log-likelihood ratio (the thresholds of the autosomal combined score, which a balanced allele channel keeps

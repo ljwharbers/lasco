@@ -322,7 +322,7 @@ event_fdr = function(obj, tail = c("exponential", "none"), tail_n = 50, resolve_
   # one-copy rows of the one-copy model (params$haploid_model, `ploidy` 1: male chrX / chrY) are not tested: their
   # thresholds come from the autosomal null rows scored depth-only as one-copy rows (haploid_thresholds()), not from the
   # null rows of their class, so a p-value against those would not describe them
-  if (isTRUE(params$haploid_model) && "ploidy" %in% names(sc)) tested = tested & !(sc$ploidy[k] %in% 1)
+  tested = tested & !(k %in% one_copy_rows(sc, params))
   # calibration groups on the scored rows of the calls (the thresholds' groups, from all null rows of the run)
   cols = intersect(c("class", "sd_class", "stratum", "hstratum"), names(sc))
   ck = calibration_keys(sc[, c(cols, "is_null"), with = FALSE], min_null)

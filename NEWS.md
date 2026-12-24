@@ -158,6 +158,45 @@
   `N0` and doublet clones have no rows. The element is NULL with a fixed `ploidy` and absent from older results, which
   read as before.
 
+* **Behaviour change, tumour mode without flagged normal cells: the run now stops when the selected null looks like
+  tumour (new parameters `null_max_rho`, default 0.1, and `allow_null_share`, default `FALSE`).** Without flagged null
+  cells the input null (depth t, allelic rho) is fitted on the cells that `tumour_null_fit()` selects. When these are
+  more than two thirds of the cells, there are two possible causes: a sample of mostly normal cells, whose null is
+  right, or a selection that has kept the tumour, whose cells share clonal events on the null rows; the null then takes
+  these events for noise, most cells become doublet-like and few are assigned. The allelic rho of the selected cells
+  tells the two apart in most cases: above `null_max_rho` the run stops with an error that names both causes and how to
+  proceed: flag copy-number-normal cells (`flat` in `cell_meta`, or `null_cells`), call the sample jointly with a normal
+  sample, or opt in with `params$allow_null_share = TRUE` (caller yaml `allow_null_share: true`,
+  `call_scn.R --allow-null-share`), which goes on as before. With a lower rho the run goes on with the warning and the
+  caution in the run notes, as before; the caution now gives the rho's side of the limit. A tumour whose imbalances are
+  hidden by switch errors in uncut phase sets (`phase_span: "off"`) has a low rho too and is not stopped. The stop
+  applies to `call_scn()`, `caller_tumour()` and `tumour_null_fit()`. Runs with flagged null cells never reach it, also
+  not with `null_cells = "select"`, nor do runs whose selection is not stable (null fitted on all cells, as before).
+
+* **Tumour mode: a depth re-pass that fails is rejected (new option `repass_max_doublet`, default 0.5).** The last
+  assignment round repeats the clone fit and the assignment with the depth relative to the clean reference pool. It
+  could turn every cell of a clone doublet-like (a mixture of the clone with the normal clone fits better than the
+  clone's own new states), which left the clone without members, every confirmation threshold infinite and no cell call,
+  while its clone-level events were still written and nothing said so. When the re-pass explains more than half of a
+  clone's confidently assigned cells as mixtures of the clone itself with another one, takes every confident cell of a
+  clone that stays fitted, or leaves no clone with events, the run now warns (console, R warning and run notes, with clones and counts) and keeps the round
+  before the re-pass, as with `repass = FALSE`. `repass_max_doublet: 1` (or `Inf`) in the `tumour:` block restores the
+  old behaviour. A clone of doublets whose cells the re-pass explains by two other clones is no failure. The counts per clone are in `null_fit$clones$repass` of the result. Two related states now have a
+  warning and a run note as well: clones with events but with too few confident cells to keep members (no null rows, infinite thresholds), and a
+  trunk whose cells all became doublet-like in the global round, so that the later rounds do not search it for clones.
+
+* **Tumour mode: flag for balanced segments that hide two cell groups (new columns `mirror_share`, `mirror_cn` and
+  `mirror` at the end of `clone_segments.tsv`).** When some cells of a clone gained one haplotype of a region and others
+  the other, the pooled haplotype fraction is balanced and the segment is called e.g. 2:2. `mirror` is TRUE for a
+  balanced segment whose cells hold two groups with opposite haplotype fractions, with or without truly balanced cells
+  next to them, when the two groups have the same depth (`mirror_cn`, in copies) and it does not contradict an imbalance
+  of that size (e.g. 1/3 and 2/3 at three copies, not at two); the depth of the whole clone need not fit it.
+  `mirror_share` is the share of the smaller group (0 without support for two groups). The flag is NA where a balanced
+  segment cannot be tested: too few cells, too few phase blocks per cell (long blocks or short segments), and chrX of a
+  female. The run notes list the flagged segments. The states, calls and assignments do not change. Options
+  `mirror_min_cells` (20), `mirror_min_votes` (20), `mirror_min_blocks` (10), `mirror_min_share` (0.1),
+  `mirror_min_llr` (10), `mirror_depth_tol` (0.5) and `mirror_group_tol` (0.25) of `clone_defaults()`.
+
 * **Track plots: depth on the copy-number scale by default (new arguments `style`, `bin` and `cn_max` of
   `plot_cell_tracks()`; new `clone_tracks()`, `plot_clone_tracks()` and `plot_clones_pdf()`).** This changes the
   default figure of `plot_cell_tracks()`, `plot_cells_pdf()` and `plot_cells.R`. The new figure (`style = "cn"`) has

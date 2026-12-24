@@ -120,7 +120,37 @@ utils::globalVariables(c(
 #' `min_size` and be dropped before the merge, and their cells end in another clone (e.g. the normal clone).
 #' Reference: `ref_post`, `min_ref`. Other:
 #' `doublet_delta`, `multiplet_prob` (cells above it are excluded from discovery and pseudobulks), `control_min_len`,
-#' `repass`, `allelic_exclude`.
+#' `allelic_exclude`, `repass` (the last assignment round, with the depth relative to the clean reference pool) and its
+#' guard `repass_max_doublet` (default 0.5): that round can fail as a whole, when the clone states fitted on the new
+#' depth scale fit the clone's own cells worse than a mixture of the clone with another one. When more than this share
+#' of the cells that were confidently in a clone become doublet-like, when a clone that stays fitted loses every
+#' confident cell, or when no clone with events is left, the run warns (console, warning and run note, with the clones
+#' and counts) and goes on from the round before the re-pass, as with `repass = FALSE`. 1 or `Inf` = no guard (the
+#' behaviour up to 0.2.2). The counts per clone are in `null_fit$clones$repass`. Only clones with at least `min_size`
+#' confident cells before the re-pass count; a clone that the re-pass dissolves (a doublet clone, or one without events,
+#' which becomes `N0`) while others stay is not a failure.
+#'
+#' Balanced segments that hide two cell groups (`mirror` of the segments; a flag, no state changes): when some cells of a
+#' clone gained one haplotype of a region and others the other one, the pooled haplotype fraction is balanced and the
+#' segment is called e.g. 2:2. `mirror` is TRUE when the haplotype fractions of a balanced segment's cells form two
+#' groups on opposite sides of 1/2, with or without balanced cells next to them, and the depth of the cells in these
+#' groups (`mirror_cn`, copies) fits together with their fraction an unbalanced state: some copy number within
+#' `mirror_depth_tol` (0.5, log2) of both groups' copies whose smallest imbalance is at most twice the one seen (two
+#' groups near 1/3 and 2/3 fit 2:1 at three copies, and nothing at two copies); the two groups' copies must also agree
+#' within `mirror_group_tol` (0.25, log2). The condition on the state is weak: from about 3.6 copies on it accepts every
+#' fraction that the test accepts, so the flag says that two opposite groups of the same depth exist, not which state
+#' they have. The depth is that of the groups, not of
+#' the clone: with balanced cells of four copies among them, the pooled depth fits no odd copy number. The phase blocks
+#' are oriented by one half of the clone's cells for the other half, so that no cell is scored under an orientation its own
+#' votes made. The blocks are not oriented against each other, so a cell with `B` effective blocks on the segment is only
+#' `sqrt(B)` standard errors away from a balanced one, however many votes it has: with a median below `mirror_min_blocks`
+#' (10; short segments, or megabase-long phase blocks) the flag is NA, as on the balanced chrX segments of a female, which
+#' are not tested. `mirror_min_cells` (20) = members with at least `mirror_min_votes` (20) votes on the segment that the
+#' test needs, else NA (`Inf`: no test); `mirror_min_share` (0.1) = smallest share of the smaller group
+#' (`mirror_share`); `mirror_min_llr` (10) = log-likelihood gain of two opposite groups over at most one (below it
+#' `mirror_share` is 0). The depth tolerance allows for a clone whose baseline or contrast is off. On a cell line
+#' with bulk profiles, haplotype labels shuffled within cells gave gains below 2, but a few cells per clone (up to 5 %,
+#' misassigned ones among them) gave gains in the hundreds, so it is `mirror_min_share` that decides in large clones.
 #'
 #' `checkpoint` (resume cache, "" = off): an .rds path. When the file does not exist the global discovery
 #' (leaves, merged clones) and the first EM round (with the candidate baselines of `ploidy = "fit"` as that round left
@@ -162,9 +192,11 @@ clone_defaults = function() {
        mix_prior = 0.05, mix_w = c(1 / 3, 1 / 2, 2 / 3), mix_margin = 10,
        mix_rel = 0.1, mix_min_dist = 3e7, max_mix_prior = 0.5, min_post = 0.9, member_post = 0.9, same_post = "group", em_rounds = 2, same_dist = 5e6,
        ref_post = 0.9, min_ref = 30, doublet_delta = 10, multiplet_prob = 0.9, control_min_len = 2e7,
-       repass = TRUE, allelic_exclude = c("chrX", "chrY"), checkpoint = "", normal_hypothesis = TRUE,
+       repass = TRUE, repass_max_doublet = 0.5, allelic_exclude = c("chrX", "chrY"), checkpoint = "", normal_hypothesis = TRUE,
        normal_min_event = 1e7, ref_null = "none", confirm_null = "matched", confirm_sided = "two",
-       ploidy = "fit", ploidy_tol = 0.01, max_cn = 8, baseline_rule = "refined")
+       ploidy = "fit", ploidy_tol = 0.01, max_cn = 8, baseline_rule = "refined",
+       mirror_min_cells = 20, mirror_min_votes = 20, mirror_min_share = 0.1, mirror_min_llr = 10,
+       mirror_depth_tol = 0.5, mirror_group_tol = 0.25, mirror_min_blocks = 10)
 }
 
 # tumour options: clone_defaults() updated from `opts`; unknown keys stop with an error, option values are checked
@@ -228,13 +260,18 @@ check_clone_opts = function(opts) {
   # caps on a count: Inf = no cap (no subsampling / no limit on the leaves of the over-cut)
   chk(c("max_leaves", "max_leaves_trunk", "max_cells"), function(v) (whole(v) & v >= 1) | v == Inf, ">= 1 or Inf",
       noun = "whole number")
+  chk("mirror_min_cells", function(v) (whole(v) & v >= 4) | v == Inf, ">= 4 or Inf", noun = "whole number")
+  chk("mirror_min_votes", function(v) v >= 1, ">= 1")
+  chk("mirror_min_share", function(v) v >= 0 & v <= 0.5, "in [0, 0.5]")
   chk("small_clone", function(v) whole(v) & v >= 0, ">= 0", noun = "whole number")   # 0: no clone is small
   chk(c("cap", "size_small", "split_min_len", "n_nb_trunk"), function(v) v > 0, "> 0")
   chk(c("trunk_dist", "control_min_len"), function(v) v >= 0, ">= 0")   # 0: every clone its own trunk / every piece a control
   chk("ploidy_tol", function(v) is.finite(v) & v >= 0, ">= 0 and finite")   # log-likelihood per window
   chk("max_cn", function(v) whole(v) & v >= 5 & v <= 20, "in [5, 20]", noun = "whole number")   # total copies of the state grid
   chk(c("depth_delta", "disp_min", "imb_min", "depth_w", "split_sep", "split_min_df", "split_min_excess", "min_llr", "mix_margin",
-        "mix_rel", "mix_min_dist", "same_dist", "doublet_delta", "normal_min_event"), function(v) v >= 0, ">= 0")
+        "mix_rel", "mix_min_dist", "same_dist", "doublet_delta", "normal_min_event",
+        "repass_max_doublet", "mirror_min_llr", "mirror_depth_tol", "mirror_group_tol",
+        "mirror_min_blocks"), function(v) v >= 0, ">= 0")
   for (k in c("split_depth", "repass", "normal_hypothesis")) {
     v = opts[[k]]
     if (!is.logical(v) || length(v) != 1 || is.na(v))
@@ -276,6 +313,71 @@ confirm_null_notes = function(ref_thr = NULL, n_null = NULL, q = 0.999) {
   out
 }
 
+# guard of the depth re-pass (opts$repass_max_doublet): the assignments before (`before`) and after (`after`) it, per
+# clone with at least `min_size` confident cells before: how many of these cells are doublet-like after it with their own
+# clone in the mixture that explains them (`n_doublet`; the clone's new states do not fit its own cells) or with two other
+# clones (`n_other`; the clone was one of doublets, which the re-pass may dissolve), and how many confident cells the
+# clone has then. `fitted` = the clones with states after the re-pass, `events` = those of them with events,
+# `events_before` = the same before it. A row is `failed` when the clone is still fitted and more than `max_doublet` of its
+# cells count as `n_doublet`, or it has no confident cell left without most of its cells being such doublets of other
+# clones; and (clones with events) when no clone with events is left. max_doublet >= 1: nothing fails. Clone ids are those
+# of one id set, so they compare across the re-pass
+repass_check = function(before, after, fitted, events, events_before, max_doublet = 0.5, min_size = 20) {
+  b = as.data.table(before)[confident == TRUE, .(cell, clone)]
+  a = as.data.table(after)
+  m = match(b$cell, a$cell)
+  p = as.character(a$pair[m])                    # "<clone>+<clone>"; NA for a cell that is not doublet-like
+  b[, dbl := a$doublet_like[m] %in% TRUE]
+  b[, own := dbl & (startsWith(p, paste0(clone, "+")) | endsWith(p, paste0("+", clone))) %in% TRUE]
+  tab = b[, .(n_confident = .N, n_doublet = sum(own), n_other = sum(dbl & !own)), by = clone][order(clone)]
+  tab[, share := n_doublet / n_confident]
+  tab[, n_after := vapply(clone, function(k) sum(a$clone == k & a$confident), 0L)]
+  tab[, fitted := clone %in% fitted]
+  tab[, failed := max_doublet < 1 & n_confident >= min_size &
+        (fitted & (share > max_doublet | (n_after == 0L & n_other <= n_confident / 2)) |
+           (!length(events) & clone %in% events_before))]
+  tab[]
+}
+utils::globalVariables(c("dbl", "own", "n_other", "n_confident", "n_doublet", "n_after", "failed", "share"))
+
+# run note (and warning) of a failed re-pass
+repass_note = function(tab, max_doublet) {
+  x = tab[failed == TRUE]
+  sprintf(paste("depth re-pass relative to the clean pool REJECTED: it turned %s doublet-like (guard opts$repass_max_doublet %g).",
+                "The clone states fitted on the pool's depth scale do not fit the clones' own cells, so the run keeps the round before",
+                "the re-pass (assignments, clone states, thresholds and calls are those of repass = FALSE). Check the clone states:",
+                "a sample whose phase sets cannot be oriented per clone (chromosome-scale phasing with phase_span \"off\") does this"),
+          paste(sprintf("%d of %d confident cells of %s (%d confident left%s)", x$n_doublet, x$n_confident, x$clone, x$n_after,
+                        ifelse(x$fitted, "", "; clone no longer fitted")), collapse = ", "), max_doublet)
+}
+
+# run note (and warning) of the trunks `trunks` that lose their cells to the mixture hypotheses in the global round: at
+# least `min_size` cells have their best clone in the trunk, more than half of them are doublet-like, and fewer than
+# `min_size` go on to the within-trunk discovery (`tc`: cell, trunk)
+lost_trunk_note = function(asg, tc, trunks, min_size = 20) {
+  a = as.data.table(asg)[trunk %in% trunks & multiplet == FALSE, .(n = .N, n_dbl = sum(doublet_like)), by = trunk][order(trunk)]
+  a[, n_go := vapply(trunk, function(t_) sum(tc$trunk == t_), 0L)]
+  a = a[n >= min_size & n_dbl > n / 2 & n_go < min_size]
+  if (!nrow(a)) return(character())
+  sprintf(paste("the global round leaves %s: the later rounds do not search a lost trunk for clones, and its cells are assigned to the",
+                "clones found in the other trunks, the normal clone N0 included, so \"no event\" is not a result for these cells. This happens when the",
+                "clone states do not fit the clones' own cells, e.g. on chromosome-scale phase sets that are not cut (phase_span \"off\")"),
+          paste(sprintf("trunk %s with %d of %d cells (%d doublet-like)", a$trunk, a$n_go, a$n, a$n_dbl), collapse = ", "))
+}
+utils::globalVariables(c("n_dbl", "n_go"))
+
+# run note (and warning) of clones with events and no members while other clones have some: nothing of the per-cell part
+# is defined for them. `n` = the confident cells of each of the `clones` (0 up to min_size - 1: a smaller clone leaves the
+# member set)
+memberless_note = function(clones, n, min_size = 20) {
+  if (!length(clones)) return(character())
+  sprintf(paste("clone(s) without members but with events: %s. A clone needs opts$min_size (%d) confident cells after the last",
+                "round to keep them as members; without members it has no pseudobulk of its own, no null rows and infinite",
+                "confirmation thresholds: no cell call of these clones is confirmed, and their clone-level events rest on the",
+                "members of the round before"),
+          paste(sprintf("%s (%d confident cells)", clones, as.integer(n)), collapse = ", "), as.integer(min_size))
+}
+
 #' Input null of the tumour mode: depth t null and allelic rho
 #'
 #' The depth Student-t null ([fit_depth_null()], completed by class) and the beta-binomial rho
@@ -299,19 +401,27 @@ confirm_null_notes = function(ref_thr = NULL, n_null = NULL, q = 0.999) {
 #' assay) remain the better null: a stable selection does not show that the selected cells are copy-number neutral.
 #' In a tumour in which almost every cell carries the same clonal events on the null rows, the selection fits its null
 #' to those events and then keeps most of the cells. When it keeps more than `max_share` of the candidate cells
-#' (all cells minus `exclude`, guarded cells included), the result carries a `caution` and the note says so;
-#' [call_scn()] then warns. The note also gives the rho of all cells next to the fitted one: a selected null whose rho
-#' is close to the all-cell rho is a set of tumour cells that carry the same events.
+#' (all cells minus `exclude`, guarded cells included), there are two possible causes: a sample of mostly normal cells,
+#' whose selected null is right, or a selection that has kept the tumour. The fitted rho tells them apart: when it is
+#' above `params$null_max_rho` (0.1), the cells' haplotype fractions on the null rows spread more than those of normal
+#' cells do, rho and the depth tails hold the tumour's events, and everything built on them (doublet hypotheses,
+#' memberships, confirmation thresholds) is off. In a sample without a flagged null cell the function then stops, unless
+#' `params$allow_null_share` is TRUE. In all other cases (a plausible rho, that opt-in, or some cells flagged and the
+#' selection asked for with `select = TRUE`) the result carries a `caution` and the note says so; [call_scn()] then
+#' warns. A low rho does not prove normal cells: phase sets with switch errors that are not cut hide a tumour's
+#' imbalances as well. The note also gives the rho of all cells next to the fitted one: a
+#' selected null whose rho is close to the all-cell rho is a set of tumour cells that carry the same events.
 #' @param long features long table ([cell_features()] `long`: cell, region, class, sd_class, chrom, stratum, z,
 #'   sd_null, nA, n_hap, null_region, eligible, null_cell)
-#' @param params [caller_defaults()]
+#' @param params [caller_defaults()]; `allow_null_share` = TRUE goes on where a selected set of a sample without flagged
+#'   null cells holds more than `max_share` of the candidates and has a rho above `null_max_rho` (default FALSE: an error)
 #' @param exclude cells never selected (e.g. multiplets)
 #' @param select TRUE: select the cells even when some are flagged
 #' @param n_iter iterations of the selection (>= 2)
 #' @param min_cells minimal number of selected cells
 #' @param min_jaccard minimal Jaccard index of the selection's last iteration
-#' @param max_share share of the candidate cells above which a selected set gets a `caution` (2 / 3); the fit is
-#'   not changed
+#' @param max_share share of the candidate cells above which a selected set gets a `caution` or, with a rho above
+#'   `params$null_max_rho`, stops the run (2 / 3); the fit is not changed
 #' @return NULL without null rows (of the flagged cells); else list(tpar, rho, source = "flagged" / "selected" /
 #'   "all", null_cells (the cells fitted), selection (the [select_null_cells()] log; NULL for flagged cells), share
 #'   (selected cells / candidate cells; NA for flagged cells), caution (NULL, or one line when a selected set holds more
@@ -348,10 +458,28 @@ tumour_null_fit = function(long, params = caller_defaults(), exclude = NULL, sel
       nr = nr & long$cell %in% keep
       note = sprintf("tumour input null (depth t, allelic rho): %s; fitted on the %d cells without a call on the null rows (%s)",
                      what, length(keep), why)
+      # without votes on the null rows (rho NA) the tumour mode stops on that instead (caller_tumour())
+      rho_sel = null_arm_rho(long, nr)
+      rho_max = params$null_max_rho %||% 0.1
+      high = is.finite(rho_sel) && rho_sel > rho_max
+      if (share > max_share && high && !flagged && !isTRUE(params$allow_null_share))
+        stop(sprintf(paste("tumour mode without flagged null cells: the selection of null cells keeps %d of %d cells (%.0f %%, more than",
+                           "%.0f %%), and their haplotype fractions spread more than those of normal cells do (allelic rho %s, above",
+                           "null_max_rho %s). Most likely the selection has kept tumour cells, which share clonal events on the null",
+                           "rows; the other possible cause is a sample of mostly normal cells with noisy or wrongly phased alleles.",
+                           "Either way the input null fitted on them takes imbalances for noise: cells are then called doublet-like,",
+                           "few are assigned to a clone and the per-cell thresholds are too high. Flag copy-number-normal cells",
+                           "(`flat` in `cell_meta`, or `null_cells`), or call the sample together with a normal sample whose cells are",
+                           "flagged. To run on this null anyway: params$allow_null_share = TRUE",
+                           "(caller yaml: `allow_null_share: true`; call_scn.R: --allow-null-share)"),
+                     length(keep), n_cand, 100 * share, 100 * max_share, signif(rho_sel, 3), format(rho_max)), call. = FALSE)
       if (share > max_share)
         caution = sprintf(paste("the selection keeps %.0f %% of the cells (more than %.0f %%): a stable selection does not show",
-                                "that they are copy-number neutral (cells that share clonal events on the null rows pass it too)"),
-                          100 * share, 100 * max_share)
+                                "that they are copy-number neutral (cells that share clonal events on the null rows pass it too); %s"),
+                          100 * share, 100 * max_share,
+                          if (high) sprintf("their rho is above that of normal cells (null_max_rho %s), so this has probably happened", format(rho_max))
+                          else sprintf(paste("their rho is within the range of normal cells (null_max_rho %s), as in a sample of mostly normal",
+                                             "cells, but also when the phasing hides the tumour's events"), format(rho_max)))
     } else {
       src = "all"
       note = sprintf(paste("tumour input null (depth t, allelic rho): %s; no stable set of at least %d cells without a call on",
@@ -360,8 +488,7 @@ tumour_null_fit = function(long, params = caller_defaults(), exclude = NULL, sel
     }
   }
   tpar = complete_tpar(long, fit_depth_null(long[nr]))
-  arm = nr & long$class == "arm" & long$n_hap > 0
-  rho = if (any(arm, na.rm = TRUE)) fit_allelic_null(long$nA[arm %in% TRUE], long$n_hap[arm %in% TRUE]) else NA_real_
+  rho = null_arm_rho(long, nr)
   note = paste0(note, sprintf("; rho %s", signif(rho, 3)))
   if (src == "selected") {
     a0 = !is.na(long$null_region) & long$null_region & !is.na(long$eligible) & long$eligible & long$class == "arm" & long$n_hap > 0
@@ -370,6 +497,12 @@ tumour_null_fit = function(long, params = caller_defaults(), exclude = NULL, sel
   if (!is.null(caution)) note = paste0(note, "; caution: ", caution)
   list(tpar = tpar, rho = rho, source = src, null_cells = unique(long$cell[nr]), selection = sel, share = share,
        caution = caution, note = note)
+}
+
+# allelic rho of tumour_null_fit(): the arm rows with votes among the rows `nr` of the features long table
+null_arm_rho = function(long, nr) {
+  arm = nr & long$class == "arm" & long$n_hap > 0
+  if (any(arm, na.rm = TRUE)) fit_allelic_null(long$nA[arm %in% TRUE], long$n_hap[arm %in% TRUE]) else NA_real_
 }
 
 # per-cell call scores on a set of regions for cells of clone k (depth + allele under clone k's state)
@@ -743,7 +876,8 @@ utils::globalVariables(c("hyp", "kind", "call_s_comb", "n_called"))
 #' the singlets with posterior >= `member_post`; clones left with fewer than `min_size` members leave the member set; the
 #' assignment's `clone` is every cell's likelihood-best clone, `confident` = posterior >= `min_post` and not
 #' doublet-like) ->
-#' [clean_reference()] -> optional depth re-pass relative to the clean pool -> per-cell calls. Each cell
+#' [clean_reference()] -> optional depth re-pass relative to the clean pool (rejected when it turns most cells of a
+#' clone doublet-like: `opts$repass_max_doublet`, [clone_defaults()]) -> per-cell calls. Each cell
 #' inherits its clone's non-neutral segments (`source = "inherited"`) and is `confirmed` when its own
 #' score under the clone state (depth + allele LLR vs neutral; allele term two-sided, or one-sided on the clone-oriented
 #' votes with `opts$confirm_sided = "one"`) is above the threshold of the tumour null and above 0 (`score > max(thr,
@@ -1040,6 +1174,10 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
                  format(opts$trunk_post), nrow(r$asg), nrow(ok), if (nrow(ok)) format(signif(max(ok$p_trunk), 3)) else "NA"),
          call. = FALSE)
   }
+  # a tumour trunk that the global round turned doublet-like has no cell for the within-trunk discovery: no later round
+  # searches it for clones, and its cells end in the clones of the other trunks (possibly all of them in N0)
+  msg = lost_trunk_note(r$asg, tc, setdiff(unique(unname(r$trunks)), "TN"), opts$min_size)
+  if (length(msg)) { say("WARNING: ", msg); notes = c(notes, msg); warning("caller_tumour: ", msg, call. = FALSE) }
   newm = list(); trunk_info = list(); n_within_tests = 0L
   for (t_ in sort(unique(tc$trunk))) {
     tcells = tc[trunk == t_, cell]
@@ -1119,10 +1257,25 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
   notes = c(notes, confirm_null_notes(ref_thr = cr$thr))
   say("reference pool: ", length(ref_pool), " cells (normal clone(s) ", paste(cr$normal, collapse = ", "), "; flagged ",
       sum(cr$table$flag %||% FALSE), ", thr ", signif(cr$thr, 3), ")")
+  repass_tab = NULL; repass_kept = NA            # NA: no re-pass
+  with_events = function(st) st$segments[label != "neutral" & (end - start) >= opts$normal_min_event, unique(clone)]
   if (opts$repass && length(ref_pool) >= opts$min_ref && uniqueN(members$clone) >= 2) {
+    # everything the round changes, for the guard to go back to
+    prev = list(r = r, members = members, notes = notes, doublet_log = doublet_log, b_cand = b_cand, members_info = members_info)
     r = em_round(members, ref_pool, "depth re-pass relative to the clean pool")
+    members = next_members(r$asg)
+    repass_tab = repass_check(prev$r$asg, r$asg, unique(r$st$segments$clone), with_events(r$st), with_events(prev$r$st),
+                              opts$repass_max_doublet, opts$min_size)
+    repass_kept = !any(repass_tab$failed)
+    if (!repass_kept) {
+      r = prev$r; members = prev$members; notes = prev$notes; doublet_log = prev$doublet_log
+      b_cand = prev$b_cand; members_info = prev$members_info
+      msg = repass_note(repass_tab, opts$repass_max_doublet)
+      say("WARNING: ", msg); notes = c(notes, msg)
+      warning("caller_tumour: ", msg, call. = FALSE)
+    }
+    rm(prev)
     st = r$st; asg = r$asg
-    members = next_members(asg)
   }
   pool_cells = ref_pool
   asg[, ref_pool := cell %in% pool_cells]
@@ -1323,6 +1476,11 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
                                    "no members (n_members NA), and the per-cell confirmation has no null rows (they are cells of",
                                    "member clones)"),
                              as.integer(opts$min_size)))
+  else {
+    k_ = setdiff(unique(ev$clone), members$clone)
+    msg = memberless_note(k_, vapply(k_, function(k) sum(asg$clone == k & asg$confident), 0L), opts$min_size)
+    if (length(msg)) { say("WARNING: ", msg); notes = c(notes, msg); warning("caller_tumour: ", msg, call. = FALSE) }
+  }
   if (identical(opts$ploidy, "fit") && "base" %in% names(st$fit$par)) {
     bp = as.data.table(st$fit$par)[clone != "N0"]
     if (nrow(bp)) notes = c(notes, sprintf(paste("clone baselines (ploidy \"fit\"; copy number of the clone's median depth): %s; sample",
@@ -1349,6 +1507,10 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
                                                    q = params$null_q, thr, n_null = as.integer(n_null),
                                                    pooled_fallback = stratum == "pooled" | n_null < params$min_null_rows)] else NULL
   if (!is.null(thr_tab) && "hyp" %in% names(thr_tab)) thresholds[, `:=`(pooled_fallback = thr_tab$pooled_fallback, hyp = thr_tab$hyp)]
+  # last: the flag on balanced segments that hide two cell groups (columns appended; no state changes)
+  sg = mirror_flags(inp, sg, members, st$fit$par, opts, params$seed)
+  mirror_tests = attr(sg, "tests"); setattr(sg, "tests", NULL)
+  notes = c(notes, mirror_note(sg))
   # events: the called (confirmed) reportable calls consolidated per cell / clone, an empty table otherwise
   events = consolidate_calls(if (is.null(calls)) data.table(cell = character(), region = character(), class = character(),
                                chrom = character(), start = numeric(), end = numeric(), state = character(), score = numeric(),
@@ -1359,6 +1521,7 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
                               rho_pool_features = rho_feat, ref_null = ref_null, confirm_null = null_confirm,
                               clones = list(leaves = disc$leaves, merged = mc$clones, tests = mc$tests, par = st$fit$par, reference = cr$table,
                                             doublet_clones = doublet_ids, doublet_log = doublet_log,
+                                            repass = list(table = repass_tab, kept = repass_kept), mirror = mirror_tests,
                                             trunks = r$trunks, trunk_discovery = trunk_info, state_distance = r$dist,
                                             trunk_distance = r$trunk_dist, baseline_scan = final_baseline_scan(st),
                                             split_tests = split_tests, assignments_pre_split = asg_pre_split)),

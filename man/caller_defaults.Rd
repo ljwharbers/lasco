@@ -172,7 +172,15 @@ Tumour mode merges nested calls only;
 \item \code{retained_p} normal mode, the retained homolog of a per-cell loss or CN-LOH event (\code{retained_hap} of
 \code{events.tsv}, \code{\link[=call_scn]{call_scn()}}): the haplotype with more votes in the event's top region is named only when the
 two-sided beta-binomial p-value of its vote count against a balanced fraction of 0.5 (with the run's allelic
-rho) is below this value (0.01)
+rho) is below this value (0.01);
+\item \code{null_max_rho}, \code{allow_null_share} tumour mode without flagged null cells, when the selection of null cells keeps
+more than two thirds of the cells (\code{\link[=tumour_null_fit]{tumour_null_fit()}}): a rho of the selected cells above \code{null_max_rho} (0.1) is
+not one of normal cells, and the run stops, because the selection has most likely kept the tumour. 0.1 is a
+standard deviation of the haplotype fraction of 0.16, about the shift of one extra copy (1/6) in every cell; in
+stored runs the normal cells of seven samples gave rho 0.0003 to 0.09, a cell line called without normal cells 0.35
+to 0.39. \code{Inf} = never
+stop. \code{allow_null_share} TRUE (default FALSE) goes on in that case, with a warning and a caution in the run notes.
+Normal mode ignores both.
 }
 
 The guard bound (about 9.2) is below \code{win_min} (15), so the windowed term never raises a selected null cell's

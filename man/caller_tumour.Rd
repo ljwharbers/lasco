@@ -53,7 +53,8 @@ discovery (\code{\link[=discover_within]{discover_within()}}) -> \code{\link[=cl
 the singlets with posterior >= \code{member_post}; clones left with fewer than \code{min_size} members leave the member set; the
 assignment's \code{clone} is every cell's likelihood-best clone, \code{confident} = posterior >= \code{min_post} and not
 doublet-like) ->
-\code{\link[=clean_reference]{clean_reference()}} -> optional depth re-pass relative to the clean pool -> per-cell calls. Each cell
+\code{\link[=clean_reference]{clean_reference()}} -> optional depth re-pass relative to the clean pool (rejected when it turns most cells of a
+clone doublet-like: \code{opts$repass_max_doublet}, \code{\link[=clone_defaults]{clone_defaults()}}) -> per-cell calls. Each cell
 inherits its clone's non-neutral segments (\code{source = "inherited"}) and is \code{confirmed} when its own
 score under the clone state (depth + allele LLR vs neutral; allele term two-sided, or one-sided on the clone-oriented
 votes with \code{opts$confirm_sided = "one"}) is above the threshold of the tumour null and above 0 (\code{score > max(thr, 0)}: a negative null threshold never confirms a row on which neutral is at least as likely):

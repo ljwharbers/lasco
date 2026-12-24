@@ -22,7 +22,7 @@ verdict runs every permutation. The run notes give the number of tests and the e
 \verb{n_tests x (1 - q)}.
 }
 \details{
-Allele scale of discovery and tests (coverage-free by default since the development version): \code{disc_allele} = the allelic columns of the discovery
+Allele scale of discovery and tests (coverage-free by default since 0.2.0): \code{disc_allele} = the allelic columns of the discovery
 feature matrices (\code{\link[=clone_feature_matrix]{clone_feature_matrix()}}, \code{\link[=discover_within]{discover_within()}}); \code{test_allele} = the per-cell allele values of the
 merge / split contrast. \code{"z"} (the default up to 0.1.1) = the standardised count \code{(nA - n / 2) / sd(n)}, whose expectation in an
 imbalanced region grows like \verb{(f - 0.5) sqrt(n)}: deep and shallow cells of one clone form separate leaves and test

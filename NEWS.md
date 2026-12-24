@@ -23,9 +23,24 @@
   the other shows no depth gain (the condition of the existing extent rule), the chromosome row is not reportable
   (`resolved` `extent <arm>`) and the arm row is a called, reportable gain with its own score, threshold, window
   columns and configuration (`resolved` `second-tier gain of <chromosome> at this arm`; a row the calls lacked is
-  added). No event is added or removed; a gain with depth on both arms stays a chromosome event. No new parameter.
+  added). An arm called loss or CN-LOH, also one whose label the depth has changed to gain since, is complete LOH with
+  raised depth (`config` `3:0`), and with `loh_label: "z"` the LOH tiles within it take its label and join its event. A
+  gain with depth on both arms stays a chromosome event. The gain stays one event, but other rows of the chromosome
+  can become events of their own where they lay in the chromosome's event and not in the arm's; with
+  `loh_label: "score"`, where no row takes another's label, so can a CN-LOH tile within an arm that was called CN-LOH
+  (as with an arm that passes the first tier). No new parameter.
   `event_fdr()` tests the arm by the p-value of its combined score, as the second-tier gains. The run note of the
-  window rule counts these gains.
+  window rule counts these gains, and `null_false_calls()` (`false_calls.tsv`, `false_events.tsv`) counts one in a null
+  cell as a window gain of the arm, not of the chromosome.
+
+* **The selection-free null check by state and by reportable call (new table `null_selection_check_states.tsv`; new
+  argument `call_args` of `null_selection_check()`).** `--null-check` gave one rate per region class, over all states
+  and for every row above its threshold. The new table has one row per class, state (loss, gain, CN-LOH) and depth
+  stratum, with the exceedances by state (`n_exceed`; their sum over the states is that of
+  `null_selection_check.tsv`) and the reportable calls (`n_reportable`, after the depth labels, the gain rules and the
+  calling policy of the run), each per 1,000 measured rows with its confidence interval, so that the false-call rate
+  of losses and CN-LOH can be read apart from that of gains. `null_selection_check.tsv` is unchanged. In R it is the
+  attribute `states` of the check's table.
 
 * **Normal mode: the retained homolog of per-cell loss and CN-LOH events (new columns `retained_hap`,
   `retained_frac`, `retained_votes` at the end of `events.tsv`; new caller parameter `retained_p`, default 0.01).**
@@ -36,8 +51,9 @@
   at least 90 % of them) and the two-sided beta-binomial p-value of a balanced fraction (with the run's allelic rho)
   is below `retained_p`. `retained_frac` is the fraction of the votes on that haplotype and `retained_votes` the
   votes, given for every per-cell loss / CN-LOH event on chromosome-scale phasing (also when the fraction is not
-  decisive). NA for gains, pools, block-phased input and events over several phase sets. A run note counts the events
-  by outcome. Tumour mode's `events.tsv` has a schema of its own and is unchanged.
+  decisive). NA for gains, pools, block-phased input and events over several phase sets. Switch errors of the phasing
+  input are not corrected: where the phase switches, which it does at the same position in every cell, A and B change
+  homolog, so labels are comparable between cells for the same region only. A run note counts the events by outcome. Tumour mode's `events.tsv` has a schema of its own and is unchanged.
 
 * **Track plots: depth on the copy-number scale by default (new arguments `style`, `bin` and `cn_max` of
   `plot_cell_tracks()`; new `clone_tracks()`, `plot_clone_tracks()` and `plot_clones_pdf()`).** This changes the

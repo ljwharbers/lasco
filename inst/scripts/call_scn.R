@@ -14,7 +14,8 @@
 # Inputs: the extraction directory (the bins file bins_<tag>.h5ad, by default bins_100kb.h5ad; fragments.tsv.gz + .tbi,
 #         cells_qc.tsv), optional cell metadata, an optional sample yaml and caller yaml.
 # Outputs: <out>/ cells.tsv, calls.tsv, pooled_calls.tsv, events.tsv, thresholds.tsv, null_fit.tsv, regions.tsv,
-#          (normal: false_calls.tsv, false_events.tsv, expected_false.tsv, null_selection_check.tsv with --null-check),
+#          (normal: false_calls.tsv, false_events.tsv, expected_false.tsv, with --null-check
+#          null_selection_check.tsv and null_selection_check_states.tsv),
 #          (tumour: clones.tsv, assignments.tsv, clone_segments.tsv, clone_profiles.tsv.gz, reference_pool.txt),
 #          scores.tsv.gz (--write-scores), features.tsv.gz (--write-features), result.rds, params.yaml, summary.tsv,
 #          session_info.txt (R and package versions), NOTES.md (with the command line of the run);

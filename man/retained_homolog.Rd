@@ -47,10 +47,17 @@ B, the second allele (fragment \code{hap} 1 and 2 of the extraction). The retain
 votes in the event's top region (the region that gives the event's extent). Cells that retain the same homolog of a
 region have fractions on the same side of 0.5, also when switch errors of a population phase pull every cell's
 fraction towards 0.5 alike; the labels A and B are comparable between cells of one run (one phasing input), not
-between runs on different phasing inputs, and on a chromosome-scale phase with switch errors "A" can stand for
-different physical homologs in different parts of a chromosome.
+between runs on different phasing inputs.
 }
 \details{
+\strong{Limit: phase switches are not corrected.} On a chromosome-scale phase with switch errors "A" stands for different
+physical homologs in different parts of a chromosome. The switches come from the phasing input, so all cells share
+them: labels are comparable between cells for the same top region, but not between regions on different sides of a
+switch, or regions that cover it to a different extent (an arm and a tile of it). A switch inside the top region
+also pulls the fraction towards 0.5 and can leave the event without a label (e.g. a switch between the arms for a
+whole-chromosome event). To compare the retained homolog of
+events of different extent, orient the votes at the switches shared by the cells first; this function does not.
+
 Per cell-level event of state \code{loss} or \code{cnloh}:
 \itemize{
 \item \code{retained_votes} the votes of the cell in the top region (\code{n_hap} of the features) and \code{retained_frac} the

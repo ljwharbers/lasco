@@ -346,9 +346,11 @@ git_rev = function() {
 #'   columns, or `"window"`; the scores' `window_gain`
 #'   column) the rates also give `n_window_gain` and `window_gain_per_1000`, the null rows that pass the rule
 #'   ([resolve_window_gain()], either tier): its realised false rate per class x stratum and per 1,000 null rows
-#'   (`n_called` and `per_1000` stay those of the combined score), and `n_window_gain2`, those of them that pass the
+#'   (`n_called` and `per_1000` stay those of the combined score, on the row that has it), and `n_window_gain2`, those of them that pass the
 #'   second tier (chromosome gains of the combined score with window support; from the `resolved` text of their call
-#'   rows, so NA without `calls`); a null row passing it counts as a call in `events`, under the label
+#'   rows, so NA without `calls`). With `calls`, a second-tier chromosome gain that is reported at the arm that carries
+#'   it ([window_gain_extent()]) counts once, on the arm's row (both columns, and as a gain in `events`), not on the
+#'   chromosome's. A null row passing the rule counts as a call in `events`, under the label
 #'   of its call row when `calls` are given (gain, or the label a larger LOH row of the cell gave it with
 #'   `loh_label = "z"`, [inherit_loh_label()]), else as a gain. The null
 #'   cells are selected on the score rule ([select_null_cells()]), so a cell with a real gain that the scores do not
@@ -366,6 +368,7 @@ null_false_calls = function(scores, calls = NULL) {
                st = state_comb, k = !is.na(call_s_comb) & call_s_comb)]
   x[, has_call_ := FALSE]
   t2 = if (is.null(calls)) NA else FALSE
+  at_arm = rep(FALSE, nrow(x))
   if (!is.null(calls)) {
     cc = as.data.table(calls)
     if ("level" %in% names(cc)) cc = cc[level == "cell"]
@@ -373,11 +376,20 @@ null_false_calls = function(scores, calls = NULL) {
     set(x, i = which(!is.na(kc)), j = "st", value = as.character(cc$state[kc[!is.na(kc)]]))
     set(x, i = which(!is.na(kc)), j = "has_call_", value = TRUE)
     # second-tier window gains (resolve_window_gain(): `resolved` of the call row)
-    if ("resolved" %in% names(cc)) t2 = !is.na(kc) & grepl(WINDOW_TIER2_RE, cc$resolved[kc]) %in% TRUE
+    if ("resolved" %in% names(cc)) {
+      t2 = !is.na(kc) & grepl(WINDOW_TIER2_RE, cc$resolved[kc]) %in% TRUE
+      # those reported at the arm that carries them (window_gain_extent()): the gain is the arm's, not the chromosome's
+      if (wcol) at_arm = !is.na(kc) & grepl(ARM_TIER2_RE, cc$resolved[kc]) %in% TRUE
+    }
   }
   if (wcol) {
     # window gain rule: a null row passing it is a gain call (a row of the realised null rate of the rule)
     x[, wgn_ := d$window_gain[isn] %in% TRUE]
+    if (any(at_arm)) {
+      moved = x$class == "chrom" & t2 & paste(x$cell, x$chrom, sep = "\r") %in% paste(x$cell, x$chrom, sep = "\r")[at_arm]
+      x[, wgn_ := (wgn_ & !moved) | at_arm]
+      t2 = (t2 & !moved) | at_arm
+    }
     # (its label: that of its call row when `calls` are given, which a window gain nested in a larger LOH row of the
     # cell can take from that row (inherit_loh_label()); else gain)
     x[wgn_ == TRUE, k := TRUE]
@@ -481,7 +493,8 @@ utils::globalVariables(c("st", "k", "region", "wgn_", "k0_", "n_window_gain", "w
 #' @param verbose log progress (also of `caller_tumour()`)
 #' @param keep_scores keep the per cell x region scores in the result (normal mode; large)
 #' @param null_check normal mode: also run the selection-free check of the per-cell null ([null_selection_check()];
-#'   about doubles the scoring time), stored as `null_check` and written as `null_selection_check.tsv`
+#'   about doubles the scoring time), stored as `null_check` and written as `null_selection_check.tsv` and, by
+#'   state and reportable call, `null_selection_check_states.tsv`
 #' @param caller_args extra arguments for [caller_normal()] / `caller_tumour()` (e.g. `n_draws`, `opts`); they take
 #'   precedence over `params$normal` / `params$tumour` (tumour: `opts` merged key by key). Normal mode: the features
 #'   built here carry the gain window columns of `params$win_f_gain` (default 2/3, 3/4, 0.8) whenever the windowed
@@ -820,7 +833,8 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
       res$null_check = withCallingHandlers(
         null_selection_check(long, params = params, multiplets = mcells, regions = features$regions,
                              depth_model = na_run$depth_model[1], select_args = na_run$select_args %||% list(),
-                             null_chroms = na_run$null_chroms, false_calls = res$false_calls, phasing = features$phasing),
+                             null_chroms = na_run$null_chroms, false_calls = res$false_calls, phasing = features$phasing,
+                             call_args = na_run[intersect(names(na_run), NULL_CHECK_CALL_ARGS)]),
         warning = once)
       nca = res$null_check[stratum == "all"]
       res$notes = c(res$notes, sprintf(paste("null selection check: %s per 1,000 on rows not used for selection (in-sample %s);",
@@ -1056,7 +1070,7 @@ utils::globalVariables("part")
 #' null: `depth_t_confirm` rows, always the input depth t, and `allelic_rho_confirm`, refitted on the reference pool
 #' with `ref_null = "rho"` and at least `min_ref` pool cells, else the input rho), `false_calls.tsv` +
 #' `false_events.tsv` + `expected_false.tsv`
-#' (normal mode; [event_fdr()]), `null_selection_check.tsv` (normal mode with `call_scn(null_check = TRUE)`),
+#' (normal mode; [event_fdr()]), `null_selection_check.tsv` and `null_selection_check_states.tsv` (normal mode with `call_scn(null_check = TRUE)`),
 #' tumour mode: `clones.tsv`, `assignments.tsv`, `clone_segments.tsv`, `clone_profiles.tsv.gz`,
 #' `reference_pool.txt`; `regions.tsv`; `result.rds` (the object without scores and features), `params.yaml` (normal
 #' mode with `gain_rule: "auto"`: a comment on that line names the rule it resolved to, `null_fit$resolved_gain_rule`),
@@ -1109,7 +1123,11 @@ write_lasco = function(obj, out, write_scores = FALSE, write_features = FALSE, s
     w(obj$false_calls, "false_calls.tsv")
     w(obj$false_events, "false_events.tsv")
     w(obj$expected_false, "expected_false.tsv")
-    if (!is.null(obj$null_check)) w(obj$null_check, "null_selection_check.tsv")
+    if (!is.null(obj$null_check)) {
+      w(obj$null_check, "null_selection_check.tsv")
+      # (a result of an earlier version has no table by state)
+      if (!is.null(attr(obj$null_check, "states"))) w(attr(obj$null_check, "states"), "null_selection_check_states.tsv")
+    }
   }
   if (obj$mode == "tumour" || !is.null(obj$clones)) {
     w(obj$clones, "clones.tsv")
@@ -1197,7 +1215,8 @@ session_info_lines = function() {
 # it belongs to the segments it was computed on, so a rewrite of the result clears it)
 lasco_output_files = function() {
   c("cells.tsv", "calls.tsv", "pooled_calls.tsv", "events.tsv", "thresholds.tsv", "null_fit.tsv", "regions.tsv",
-    "false_calls.tsv", "false_events.tsv", "expected_false.tsv", "null_selection_check.tsv", "clones.tsv", "assignments.tsv",
+    "false_calls.tsv", "false_events.tsv", "expected_false.tsv", "null_selection_check.tsv",
+    "null_selection_check_states.tsv", "clones.tsv", "assignments.tsv",
     "clone_segments.tsv", "clone_profiles.tsv.gz", "reference_pool.txt", "scores.tsv.gz", "features.tsv.gz", "summary.tsv",
     "params.yaml", "session_info.txt", "result.rds", "NOTES.md", "cdna_support.tsv")
 }

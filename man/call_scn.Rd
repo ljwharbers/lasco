@@ -85,7 +85,8 @@ or a cells x components matrix with cell row names}
 \item{keep_scores}{keep the per cell x region scores in the result (normal mode; large)}
 
 \item{null_check}{normal mode: also run the selection-free check of the per-cell null (\code{\link[=null_selection_check]{null_selection_check()}};
-about doubles the scoring time), stored as \code{null_check} and written as \code{null_selection_check.tsv}}
+about doubles the scoring time), stored as \code{null_check} and written as \code{null_selection_check.tsv} and, by
+state and reportable call, \code{null_selection_check_states.tsv}}
 
 \item{caller_args}{extra arguments for \code{\link[=caller_normal]{caller_normal()}} / \code{caller_tumour()} (e.g. \code{n_draws}, \code{opts}); they take
 precedence over \code{params$normal} / \code{params$tumour} (tumour: \code{opts} merged key by key). Normal mode: the features

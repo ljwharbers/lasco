@@ -230,6 +230,50 @@ test_that("null_selection_check counts real events on the measured half: per_100
   expect_gt(ch3$n_exceed - ch0$n_exceed, 0.5 * length(car))
 })
 
+test_that("null_selection_check by state: exceedances and reportable calls of losses, CN-LOH and gains apart", {
+  # planted on chr2 (even half): 20 cells with a loss, 20 others with a gain
+  x0 = nsc_null()
+  st = function(n) attr(n, "states")
+  s0 = st(x0$n0)
+  expect_identical(names(s0), c("class", "state", "stratum", "n_rows", "n_exceed", "per_1000", "lo_per_1000", "hi_per_1000",
+                                "n_reportable", "reportable_per_1000", "lo_reportable_per_1000", "hi_reportable_per_1000"))
+  ev = CJ(cell = sprintf("cell_%04d", 1:40), region = x0$rg[chrom == "chr2", region])[
+    , state := fifelse(cell <= "cell_0020", "loss", "gain")]
+  n = null_selection_check(fake_features(1200, x0$rg, events = ev, seed = 71), regions = x0$rg, select_args = list(n_sim = 2e4))
+  s = st(n)
+  # every class x stratum of the table has the three states, whose exceedances add up to its count, over the same rows
+  for (k in list(list(x0$n0, s0), list(n, s))) {
+    a = k[[2]][, .(n = .N, n_rows = n_rows[1], n_exceed = sum(n_exceed)), by = .(class, stratum)]
+    m = k[[1]][a, on = .(class, stratum)]
+    expect_identical(nrow(a), nrow(k[[1]]))
+    expect_true(all(a$n == 3L))
+    expect_equal(m$n_rows, m$i.n_rows); expect_equal(m$n_exceed, m$i.n_exceed)
+  }
+  # the planted losses and gains raise the exceedances of their own states only
+  g = function(t, cl, w, col = "n_exceed") t[class == cl & stratum == "all" & state == w][[col]]
+  loh = function(t, cl, col = "n_exceed") g(t, cl, "loss", col) + g(t, cl, "cnloh", col)
+  expect_gt(loh(s, "chrom") - loh(s0, "chrom"), 10)
+  expect_gt(g(s, "chrom", "gain") - g(s0, "chrom", "gain"), 10)
+  # reportable calls by the calling policy: arm losses are, arm gains (score rule: no window columns here) are not
+  expect_gt(loh(s, "arm", "n_reportable"), 10)
+  expect_gt(g(s, "arm", "gain"), 10)
+  expect_identical(g(s, "arm", "gain", "n_reportable"), 0L)
+  expect_gt(g(s, "chrom", "gain", "n_reportable"), 5)
+  # a class without per-cell calls has no reportable count
+  expect_true(all(is.na(s[class == "10Mb", n_reportable])))
+  expect_false(anyNA(s[class != "10Mb"]))
+  r = s[class == "chrom" & stratum == "all" & state == "gain"]
+  expect_equal(r$reportable_per_1000, 1000 * r$n_reportable / r$n_rows)
+  expect_equal(c(r$lo_reportable_per_1000, r$hi_reportable_per_1000),
+               1000 * as.numeric(stats::binom.test(r$n_reportable, r$n_rows)$conf.int))
+  # the calling arguments of the run decide the reportable calls and change no exceedance of the first table
+  z = null_selection_check(fake_features(1200, x0$rg, events = ev, seed = 71), regions = x0$rg, select_args = list(n_sim = 2e4),
+                           call_args = list(gain_min_dl = 1e6))
+  expect_equal(z, n, ignore_attr = TRUE)
+  expect_identical(g(st(z), "chrom", "gain", "n_reportable"), 0L)
+  expect_error(null_selection_check(x0$f0, regions = x0$rg, call_args = list(n_draws = 10)), "call_args takes")
+})
+
 test_that("event_fdr: named events (thresholds borrowed from sd_class) get p-values calibrated like their thresholds", {
   # two named events on a pure null: one borrows from arm (whose per-cell gains are not reportable, an event gain is),
   # one from 10Mb (a class without per-cell call rows). Their p-values come from the sd_class's null rows scored as

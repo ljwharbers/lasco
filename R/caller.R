@@ -2018,8 +2018,17 @@ resolve_window_gain = function(calls, scores, q = 0.99, w = 15, tpar = NULL, par
 #' combined score and threshold; a row the calls lack, best state neutral, is added from `scores`), `resolved` gets
 #' `"second-tier gain of <chromosome> at this arm"` (`"... (was <state>)"` when it was called as another state), and
 #' `wg`, `wg_f`, `gate_z`, `gate_thr` and `config` (as for a window gain: `"3:0"` when the LOH window term is above
-#' `win_min` or it was called loss / CN-LOH, else the configuration of `wg_f`) are the arm's. A whole-chromosome gain
-#' whose arms both pass the depth condition stays a chromosome event; no event is added or removed.
+#' `win_min` or it was called loss / CN-LOH, also when [resolve_loh_label()] has relabelled it gain since, else the
+#' configuration of `wg_f`) are the arm's. A whole-chromosome gain whose arms both pass the depth condition stays a
+#' chromosome event.
+#'
+#' The gain stays one event, but the number of events of the chromosome can change with its extent, as for a
+#' first-tier gain reported at an arm: a reportable gain row that lay in the chromosome's event and does not join the
+#' arm's (e.g. an LOH tile labelled gain by its z in the other arm) becomes an event of its own. With
+#' `loh_label = "z"` the LOH rows nested in a `"3:0"` arm take its label ([inherit_loh_label()]) and are part of its
+#' event. With `loh_label = "score"` no row takes the label of another: an arm called CN-LOH that carries the gain is
+#' a `"3:0"` gain (`"(was cnloh)"`, as an arm that passes the first tier) and a reportable CN-LOH tile within it, until
+#' then part of the arm's CN-LOH event, is an event of its own.
 #'
 #' With the chromosome row, the passing window gains of the chromosome that overlap the passing (or carrying) arm
 #' without lying within it (50 Mb / 20 Mb tiles across the arm boundary; rows with coordinates) are switched off the
@@ -2154,7 +2163,10 @@ report_arm_gain = function(x, sc, s2, a, ar, b, wa, xk, key, params, regions) {
   was = x$called[xi] %in% TRUE & x$state[xi] != "gain"
   old = x$state[xi]
   wl = win_col(1 - params$eps)
+  # an LOH row: called loss / CN-LOH, also when its z has already relabelled it gain (resolve_loh_label() sets
+  # label_z_up on the called LOH rows only)
   loh = was & old %in% c("loss", "cnloh")
+  if ("label_z_up" %in% names(x)) loh = loh | (x$called[xi] %in% TRUE & old %in% "gain" & !is.na(x$label_z_up[xi]))
   if (wl %in% names(sc)) loh = loh | (as.numeric(sc[[wl]][r]) > (params$win_min %||% caller_defaults()$win_min)) %in% TRUE
   txt = sprintf("second-tier gain of %s at this arm%s", chr, fifelse(was, sprintf(" (was %s)", old), ""))
   set(x, i = xi, j = "wg", value = wa$wg[j])

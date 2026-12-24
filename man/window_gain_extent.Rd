@@ -65,8 +65,17 @@ tile lies within the other arm), the gain is reported at that arm: the chromosom
 combined score and threshold; a row the calls lack, best state neutral, is added from \code{scores}), \code{resolved} gets
 \code{"second-tier gain of <chromosome> at this arm"} (\code{"... (was <state>)"} when it was called as another state), and
 \code{wg}, \code{wg_f}, \code{gate_z}, \code{gate_thr} and \code{config} (as for a window gain: \code{"3:0"} when the LOH window term is above
-\code{win_min} or it was called loss / CN-LOH, else the configuration of \code{wg_f}) are the arm's. A whole-chromosome gain
-whose arms both pass the depth condition stays a chromosome event; no event is added or removed.
+\code{win_min} or it was called loss / CN-LOH, also when \code{\link[=resolve_loh_label]{resolve_loh_label()}} has relabelled it gain since, else the
+configuration of \code{wg_f}) are the arm's. A whole-chromosome gain whose arms both pass the depth condition stays a
+chromosome event.
+
+The gain stays one event, but the number of events of the chromosome can change with its extent, as for a
+first-tier gain reported at an arm: a reportable gain row that lay in the chromosome's event and does not join the
+arm's (e.g. an LOH tile labelled gain by its z in the other arm) becomes an event of its own. With
+\code{loh_label = "z"} the LOH rows nested in a \code{"3:0"} arm take its label (\code{\link[=inherit_loh_label]{inherit_loh_label()}}) and are part of its
+event. With \code{loh_label = "score"} no row takes the label of another: an arm called CN-LOH that carries the gain is
+a \code{"3:0"} gain (\code{"(was cnloh)"}, as an arm that passes the first tier) and a reportable CN-LOH tile within it, until
+then part of the arm's CN-LOH event, is an event of its own.
 
 With the chromosome row, the passing window gains of the chromosome that overlap the passing (or carrying) arm
 without lying within it (50 Mb / 20 Mb tiles across the arm boundary; rows with coordinates) are switched off the

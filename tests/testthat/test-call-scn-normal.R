@@ -470,6 +470,12 @@ test_that("call_scn(null_check = TRUE) adds the selection check and changes no c
   unlink(out, recursive = TRUE)
   write_lasco(rb, out)
   expect_equal(nrow(fread(file.path(out, "null_selection_check.tsv"))), nrow(nc))
+  # the table by state, next to it; the run's calling arguments are passed on
+  ns = fread(file.path(out, "null_selection_check_states.tsv"))
+  expect_equal(nrow(ns), 3L * nrow(nc))
+  expect_equal(ns, attr(nc, "states"), ignore_attr = TRUE)
+  expect_equal(ns[stratum == "all", sum(n_exceed), by = class]$V1, nc[stratum == "all", n_exceed])
+  expect_equal(attr(read_lasco(out)$null_check, "states"), attr(nc, "states"))
   sm = lasco_summary(rb)
   expect_true(all(paste0(nc[stratum == "all", class], "|per_1000") %in% sm[section == "null_check", item]))
 })

@@ -14,7 +14,8 @@ null_selection_check(
   null_chroms = paste0("chr", 1:22),
   false_calls = NULL,
   conf = 0.95,
-  phasing = NULL
+  phasing = NULL,
+  call_args = list()
 )
 }
 \arguments{
@@ -39,14 +40,22 @@ cross-validated rate on all null rows)}
 \item{conf}{confidence level of the intervals}
 
 \item{phasing}{the features' phasing record (\code{features$phasing}; \code{\link[=call_scn]{call_scn()}} passes it) or NULL; used by
-\code{params$states_normal = "auto"} only}
+\code{params$states_normal = "auto"} and by \code{gain_rule = "auto"} (the reportable calls)}
+
+\item{call_args}{named list of the \code{\link[=caller_normal]{caller_normal()}} arguments that decide the label and the reportable flag of a
+call (\code{resolve_gains}, \code{gain_min_dl}, \code{gain_gate}, \code{gain_gate_q}, \code{loh_label}, \code{loh_label_q}, \code{gain_rule},
+\code{gain_window_q}, \code{gain_window_min}, \code{gain_window_min2}), for the table by state; default: those of
+\code{\link[=caller_normal]{caller_normal()}}. The exceedances do not depend on them (\code{\link[=call_scn]{call_scn()}} passes those of the run)}
 }
 \value{
 data.table class, stratum (\code{all} = over the strata), n_rows (measured rows), n_exceed, per_1000 (null and
 real-event exceedances per 1,000 measured rows: an upper bound of the null rate),
 lo_per_1000, hi_per_1000, nominal_per_1000, insample_rows, insample_exceed, insample_per_1000 (the
 cross-validated rate on the selection half's null rows of the same passes), cv_per_1000 (with \code{false_calls});
-attribute \code{halves} (half, select_chroms, measure_chroms, n_cells, n_null_cells)
+attribute \code{halves} (half, select_chroms, measure_chroms, n_cells, n_null_cells); attribute \code{states}: data.table
+class, state (loss, gain, cnloh), stratum, n_rows, n_exceed, per_1000, lo_per_1000, hi_per_1000, n_reportable,
+reportable_per_1000, lo_reportable_per_1000, hi_reportable_per_1000 (the last four NA for classes without per-cell
+calls)
 }
 \description{
 The null cells of normal mode are selected for having no chromosome / arm call (\code{\link[=select_null_cells]{select_null_cells()}}), the
@@ -74,4 +83,13 @@ arms), so they are somewhat too narrow. Costs about one more \code{\link[=caller
 without pools). With \code{calib_rho = "chrom"} the measured half has no null rows and takes the global rho.
 The selection and the scoring of both halves use the run's normal-mode state set (\code{params$states_normal},
 \code{\link[=normal_state_set]{normal_state_set()}} with \code{phasing}), as \code{\link[=caller_normal]{caller_normal()}} does.
+
+\strong{By state and by reportable call} (attribute \code{states}; \code{null_selection_check_states.tsv} of \code{\link[=call_scn]{call_scn()}}): the
+same measured rows, one table row per class x state x stratum. \code{n_exceed} splits the exceedances by the label of
+their call row (the best-scoring state where a class has no per-cell calls), so the states add up to the table
+above. \code{n_reportable} counts the reportable calls of the state, those a run writes as findings: after
+\code{\link[=resolve_nested]{resolve_nested()}}, the LOH labels, the window gain rule with its extent, and \code{\link[=call_policy]{call_policy()}}, with the settings of
+\code{call_args}. A window gain can be reportable without an exceedance, and an exceedance (e.g. of a sub-chromosome
+gain) need not be reportable. Every measured row is a null hypothesis of each state, so all rates are over
+\code{n_rows}, and the rate of losses and CN-LOH can be given apart from that of gains; as above, they are upper bounds.
 }

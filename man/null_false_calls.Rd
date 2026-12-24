@@ -28,9 +28,11 @@ With the window gain rule (\code{\link[=caller_normal]{caller_normal()}} \code{g
 columns, or \code{"window"}; the scores' \code{window_gain}
 column) the rates also give \code{n_window_gain} and \code{window_gain_per_1000}, the null rows that pass the rule
 (\code{\link[=resolve_window_gain]{resolve_window_gain()}}, either tier): its realised false rate per class x stratum and per 1,000 null rows
-(\code{n_called} and \code{per_1000} stay those of the combined score), and \code{n_window_gain2}, those of them that pass the
+(\code{n_called} and \code{per_1000} stay those of the combined score, on the row that has it), and \code{n_window_gain2}, those of them that pass the
 second tier (chromosome gains of the combined score with window support; from the \code{resolved} text of their call
-rows, so NA without \code{calls}); a null row passing it counts as a call in \code{events}, under the label
+rows, so NA without \code{calls}). With \code{calls}, a second-tier chromosome gain that is reported at the arm that carries
+it (\code{\link[=window_gain_extent]{window_gain_extent()}}) counts once, on the arm's row (both columns, and as a gain in \code{events}), not on the
+chromosome's. A null row passing the rule counts as a call in \code{events}, under the label
 of its call row when \code{calls} are given (gain, or the label a larger LOH row of the cell gave it with
 \code{loh_label = "z"}, \code{\link[=inherit_loh_label]{inherit_loh_label()}}), else as a gain. The null
 cells are selected on the score rule (\code{\link[=select_null_cells]{select_null_cells()}}), so a cell with a real gain that the scores do not

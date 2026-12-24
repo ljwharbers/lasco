@@ -179,8 +179,15 @@ per region (z above its depth bound, windowed gain LLR above `gain_window_min2`)
 when it shows no gain in the sense above. When exactly one arm carries it, the gain is reported at that arm: the
 chromosome row is not reportable (`extent <arm>`), and the arm row becomes a called, reportable gain with its own
 score and threshold, window columns and configuration (`resolved` `second-tier gain of <chromosome> at this arm`). A
-gain with depth on both arms stays a chromosome event, and no event is added or removed. In `event_fdr()` the arm is
-tested by the p-value of its combined score, as the second-tier gains are.
+gain with depth on both arms stays a chromosome event. In `event_fdr()` the arm is tested by the p-value of its
+combined score, as the second-tier gains are.
+
+An arm that was called loss or CN-LOH, also when its z has relabelled it gain, gets `config` `3:0`; with
+`loh_label: "z"` the LOH tiles within it then take its label and are part of its event. The gain stays one event, but
+the number of events of the chromosome can change with its extent (of either tier): a reportable gain row that lay in
+the chromosome's event and does not join the arm's is an event of its own. With `loh_label: "score"` no row takes the
+label of another, so a CN-LOH tile within an arm that was called CN-LOH and now reports the gain is an event of its own
+as well.
 
 The step (`window_gain_extent()`) runs after the LOH labels and before the label inheritance, which takes labels only
 from reportable rows and changes no `reportable` flag, so neither undoes the other. A chromosome reported at arm level
@@ -323,6 +330,15 @@ cleaner than the cells it is applied to (the expected false counts of
 cells with a called event (`cells.tsv` `n_events`, `summary.tsv`): in a sample without real events the excess
 measures the selection; in a sample with them it is an upper bound. The halves carry different chromosomes, so a class
 whose regions differ in their null spread shows up here as well.
+
+`null_selection_check_states.tsv` splits the same measured rows by state: the exceedances of
+`null_selection_check.tsv` (`n_exceed`) and the calls that a run would report (`n_reportable`: after the nesting rule,
+the LOH labels, the window gain rule with its extent, and the calling policy, with the settings of the run), each over
+all measured rows of the class. It gives a false-call rate for losses and CN-LOH apart from gains, with the same
+reading: real events on the measured half count, so each rate is an upper bound. The two counts differ in both
+directions: a sub-chromosome gain above its threshold is reportable only through the window gain rule, and a window
+gain is reportable with a combined score below its threshold. They are counts of rows, so a chromosome and its arms
+called for one event count in their classes each.
 
 ## Results of earlier versions (normal mode)
 

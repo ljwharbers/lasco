@@ -29,6 +29,7 @@ both). `read_lasco(out)` reads a written run back. The rules behind the columns 
 | `false_calls.tsv`, `false_events.tsv` | normal mode: the realised false-call rate on the null cells |
 | `expected_false.tsv` | normal mode: expected false calls and events per class x state (`event_fdr()`; lower bounds) |
 | `null_selection_check.tsv` | normal mode with `call_scn(null_check = TRUE)` / `--null-check`: the selection-free check of the per-cell null (`null_selection_check()`) |
+| `null_selection_check_states.tsv` | with it: the same check by state and by reportable call |
 | `clones.tsv`, `assignments.tsv`, `clone_segments.tsv`, `clone_profiles.tsv.gz`, `reference_pool.txt` | tumour mode: clones, per-cell assignment, clone copy-number segments, clone window profiles, the normal reference cells |
 | `summary.tsv` | headline numbers (`lasco_summary()`), one per row: `section` (`cells`, `calls`, `false_calls`, `false_events`, `events`, `null_check`, `clones`), `item`, `value`, `n` (the denominator or count of `value`; for `calls` rows the reportable ones among the called rows) and `note` |
 | `params.yaml` | every parameter of the run; reads back with `caller_params("params.yaml")` |
@@ -95,7 +96,8 @@ Values of `resolved`, appended with `; ` when a row gets more than one:
 - with the window gain rule: `window gain` (`window gain (was <state>)` when the row was called as another state),
   `score gain, window support` (a chromosome gain of the combined score confirmed by the rule's second tier),
   `no window gain` (a called gain that neither tier confirms: not reportable) and `extent <arm>` (a chromosome window
-  gain, or a tile across the arm boundary, reported at an arm's extent: not reportable); see
+  gain, or a tile across the arm boundary, reported at an arm's extent: not reportable) and
+  `second-tier gain of <chromosome> at this arm` (the arm that reports a second-tier chromosome gain); see
   [Window gain rule](lasco-calling-details.html#window-gain-rule-normal-mode).
 
 Values of `config`: `1:0` loss, `2:0` cnloh, `3:0` a gain relabelled from an LOH row or a window gain with complete
@@ -120,8 +122,17 @@ and `end`), `score` (the score of the top region), `level`, `top_class` (the cla
 | `config` | the `config` of the event's top region |
 | `p`, `q`, `null_borrowed` | those of the event's top region; `q` is descriptive, not a false discovery rate ([Two limits of q](lasco-calling-details.html#two-limits-of-q)) |
 | `null_cell` | the event is in a selected null cell |
-| `retained_hap` | per-cell loss and CN-LOH events on chromosome-scale phasing: the retained homolog, `A` or `B` in the haplotype labels of the phasing input (A the first allele of the phased genotype, `GT` `a|b`, of the VCF the extraction read; B the second), i.e. the haplotype with more votes in the top region; NA for gains, pools, block-phased input (orientation by a pseudobulk, or votes of the event in several phase sets: the largest holds less than 90 %) and when the fraction is not decisive (two-sided beta-binomial p of a balanced fraction, with the run's rho, not below `retained_p`, 0.01) |
+| `retained_hap` | per-cell loss and CN-LOH events on chromosome-scale phasing: the retained homolog, `A` or `B` in the haplotype labels of the phasing input (A the first allele of the phased genotype, `GT` `a|b`, of the VCF the extraction read; B the second), i.e. the haplotype with more votes in the top region; NA for gains, pools, block-phased input (orientation by a pseudobulk, or votes of the event in several phase sets: the largest holds less than 90 %) and when the fraction is not decisive (two-sided beta-binomial p of a balanced fraction, with the run's rho, not below `retained_p`, 0.01). Phase switches of the input are not corrected (see below) |
 | `retained_frac`, `retained_votes` | the fraction of the top region's votes on the haplotype with more votes, and the votes; given for the per-cell loss and CN-LOH events on chromosome-scale phasing also when `retained_hap` is NA for want of a decisive fraction |
+
+`retained_hap` is comparable between cells for one region, not along a chromosome. A chromosome-scale phase can
+still have switch errors, at the same positions in every cell because all cells share the phasing input; beyond such a
+position A and B stand for the other homolog. Two cells that keep the same homolog get the same label when their top
+regions are the same, but can get different labels when their regions lie on different sides of a switch, or cover it to
+a different extent (an arm against a tile of it). A switch inside the region also pulls `retained_frac` towards 0.5
+for every cell and can leave the event without a label (a switch between the arms sets the two arms of a
+whole-chromosome event against each other, so its label can be missing where the arm's fraction is clear). lasco does not detect or correct switches: before comparing
+events of different extent, orient the votes at the switches the cells share.
 
 ## Regions and features
 
@@ -209,7 +220,7 @@ else the input rho).
 
 `false_calls.tsv` (normal mode), per class x stratum (and `all`): `n_null` null rows, `n_called` and `per_1000` false calls of
 the combined score; with the window gain rule `n_window_gain` (null rows passing the rule, either tier; of them
-`n_window_gain2` of the second tier) and `window_gain_per_1000`
+`n_window_gain2` of the second tier; a second-tier gain reported at an arm counts there, not on its chromosome) and `window_gain_per_1000`
 ([Null rate of window gains](lasco-calling-details.html#null-rate-of-window-gains)). `false_events.tsv`: per state
 (`any`, `loss`, `gain`, `cnloh`), `n_cells` null cells, `arm_calls_per_cell` their mean false autosomal arm calls and
 `frac_cells` the fraction of them with at least one.
@@ -239,6 +250,15 @@ the combined score; with the window gain rule `n_window_gain` (null rows passing
 | `nominal_per_1000` | `1000 x (1 - null_q)` |
 | `insample_rows`, `insample_exceed`, `insample_per_1000` | the cross-validated rate on the selection half of the same passes |
 | `cv_per_1000` | the run's own in-sample rate (`false_calls.tsv`) |
+
+`null_selection_check_states.tsv`, per class x state (`loss`, `gain`, `cnloh`) x stratum (and `all`), on the same
+measured rows:
+
+| column | meaning |
+|---|---|
+| `n_rows` | measured rows of the class and stratum (the same for the three states: every row is a null hypothesis of each) |
+| `n_exceed`, `per_1000` (`lo_`, `hi_`) | the exceedances whose state this is (the label of the call row, else the best-scoring state), per 1,000 rows with the 95 % interval; the three states add up to `n_exceed` of `null_selection_check.tsv` |
+| `n_reportable`, `reportable_per_1000` (`lo_`, `hi_`) | the reportable calls of this state, by the calling rules and settings of the run; NA for classes without per-cell calls (5 / 10 Mb tiles) |
 
 ## Clone tables (tumour mode)
 

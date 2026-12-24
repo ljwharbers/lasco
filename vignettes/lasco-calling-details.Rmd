@@ -254,7 +254,15 @@ cells, which were chosen for having no chromosome or arm call at a stricter thre
 rows are cleaner than those of an unselected normal cell; when the parametric selection null is too thin (shared
 allelic bias, noisier cells), the selection truncates the null tail and the realised false rate of the other cells is
 higher. chrX rows (and their events) take the autosomal rate, which ignores X-inactivation driven allelic imbalance in
-females. `summary.tsv` carries the headline: `events | cell_events_in_null_cells` (events found in the null cells
+females.
+
+For a male sample the `X` and `Y` rows are too low to use as an estimate. They borrow the rate of autosomal rows, which
+are called with their alleles (chromosome gains by the window gain rule), while a male chrX or chrY row is called on
+depth alone. On a normal male cell line (727 cells) the table expects 0.21 chrX chromosome gains; the two-copy model
+called 40 and the one-copy model calls 3. The one-copy thresholds are set at the `null_q` budget on autosomal null rows
+scored on depth alone. Those rows were called at 1.1 per 1,000 in that sample, which gives 0.8 chrX chromosome gains.
+
+`summary.tsv` carries the headline: `events | cell_events_in_null_cells` (events found in the null cells
 themselves; their chrX is not screened), `events | expected_false_cell_events` (and per chromosome group),
 `events | expected_false_cell_event_fraction`, `calls | expected_false_reportable_cell_calls`.
 

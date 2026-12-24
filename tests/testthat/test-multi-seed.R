@@ -21,6 +21,22 @@ ms_sim_tum2 = function(seed) simulate_scn(
   depth = c(meanlog = log(8000), sdlog = 0.35), events = sim_tum2_events(),
   multiplet_rate = 0.05, phase_block_mean = 2e5, block_flip_prob = 0.5, seed = seed)
 
+# sim_tum3 (sim_tum2 at half the depth with an attenuated allele signal) and sim_tri (test-clones-sims.R: a near-triploid
+# clone with 30 % normal cells), seed free
+ms_sim_tum3 = function(seed) simulate_scn(
+  n_cells = 200, sex = "male", cell_types = c(normal = 0.3, cloneA = 0.35, cloneB = 0.35),
+  depth = c(meanlog = log(4000), sdlog = 0.35), events = sim_tum2_events(),
+  multiplet_rate = 0.05, phase_block_mean = 2e5, block_flip_prob = 0.5, switch_rate = 3.5e-3, seed = seed)
+ms_sim_tri = function(seed) simulate_scn(
+  n_cells = 240, sex = "male",
+  genome = sim_genome(c(chr1 = 60e6, chr2 = 40e6, chr3 = 40e6, chr4 = 40e6, chr5 = 40e6, chr8 = 30e6, chr21 = 20e6,
+                        chr22 = 20e6, chrX = 40e6)),
+  cell_types = c(normal = 0.3, tri = 0.7), depth = c(meanlog = log(8000), sdlog = 0.35),
+  events = data.table(chrom = c("chr1", "chr2", "chr3", "chr5", "chr8", "chr8", "chr21", "chr22"),
+                      start = c(0, 0, 0, 0, 0, 15e6, 0, 0), end = c(NA, NA, NA, NA, 15e6, NA, NA, NA),
+                      cnA = c(2L, 2L, 2L, 2L, 2L, 4L, 3L, 2L), cnB = c(1L, 1L, 2L, 0L, 1L, 0L, 0L, 1L), type = "tri"),
+  multiplet_rate = 0.03, phase_block_mean = 2e5, block_flip_prob = 0.5, seed = seed)
+
 test_that("multi-seed: the re-simulation functions use the fixtures' parameters", {
   skip_on_cran()
   a = ms_sim_norm_f(1L)
@@ -29,6 +45,7 @@ test_that("multi-seed: the re-simulation functions use the fixtures' parameters"
   b = ms_sim_tum2(1L)
   expect_identical(b$scn$counts, sim_tum2$scn$counts)
   expect_identical(b$fragments, sim_tum2$fragments)
+  expect_identical(ms_sim_tum3(1L)$scn$counts, sim_tum3$scn$counts)
 })
 
 test_that("multi-seed sim_norm_f: null-cell selection drops the private-event carriers; nested events resolved", {
@@ -104,6 +121,28 @@ test_that("multi-seed sim_tum2: caller_tumour finds the clones, their states and
     expect_gte(mean(pool$type == "normal" & !pool$mult), 0.98, label = lab("reference pool purity"))
     cc = res$calls[level == "cell"]
     expect_gt(cc[grepl("chr22", region), mean(source == "confirmed")], 0.8, label = lab("chr22 confirmed"))
+  }
+})
+
+test_that("multi-seed: the fitted clone baselines are the true ones where the scan rule put them a quarter step off (issue #34)", {
+  skip_on_cran()
+  # with baseline_rule "scan" (up to 0.2.2) these runs fitted 2.25 (sim_tum3, seeds 2 and 4) and 2.75 (sim_tri, seed 4)
+  true_base = c(normal = 2, cloneA = 2, cloneB = 2, tri = 3)
+  for (case in list(list("tum3", 2L), list("tum3", 4L), list("tri", 4L))) {
+    s = case[[2]]
+    sim = if (case[[1]] == "tum3") ms_sim_tum3(s) else ms_sim_tri(s)
+    lab = function(x) paste(case[[1]], "seed", s, x)
+    res = caller_tumour(clone_sim_input(sim), verbose = FALSE)
+    a = merge(res$assignments, sim_truth(sim), by = "cell")[mult == FALSE]
+    map = a[, .N, by = .(clone, type)][order(-N)][!duplicated(clone)]
+    cl = res$clones[doublet %in% FALSE]
+    cl[, type := map$type[match(clone, map$clone)]]
+    expect_false(anyNA(cl$type), label = lab("clone types"))
+    expect_equal(cl$baseline, unname(true_base[cl$type]), label = lab("baselines"))
+    if (case[[1]] == "tum3") {
+      sg = res$segments[clone == cl[type == "cloneA", clone] & chrom == "chr21" & start <= 10e6 & end > 10e6]
+      expect_equal(sg$state, "2:1", label = lab("cloneA chr21"))
+    }
   }
 })
 

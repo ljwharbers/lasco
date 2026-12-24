@@ -95,7 +95,11 @@ utils::globalVariables(c(
 #' states are absolute copy numbers; a number in \[1, 8\] fixes B for every clone; `2` is the diploid baseline of 0.1.x (a
 #' near-triploid or whole-genome-doubled clone is then fitted on a compressed scale: 2:2 as 1:1, 2:0 as 1:0).
 #' `ploidy_tol` (log-likelihood per window, finite, >= 0) is the tolerance within which a baseline of half the best one
-#' (a whole-genome doubling of the same profile) is preferred. `max_cn` (whole number in \[5, 20\], default 8) is the most
+#' (a whole-genome doubling of the same profile) is preferred, and within which the candidate baselines are compared on
+#' their full fits. `baseline_rule`: `"refined"` (default) chooses, for a clone with allelic information, among those
+#' candidates within half a copy of the best one the first whole, then half, then quarter-step baseline whose fitted depth contrast is above the floor of its grid and not below that of the best
+#' candidate of the coarse scan; `"scan"` takes the best of the coarse scan, the rule up to 0.2.2 (see
+#' [fit_clone_states()] `baseline_rule`). `max_cn` (whole number in \[5, 20\], default 8) is the most
 #' copies in total of a clone state at baseline 2 ([cn_grid()]; a baseline B grid reaches max(`max_cn`, 2 B + 1)); 5 gives
 #' the state grids up to 0.2.1. Labels stay relative to the diploid normal (2:1 is a gain
 #' at any baseline, 1:1 neutral), so a clone with a baseline above 2 has non-neutral segments, and per-cell calls, over
@@ -160,7 +164,7 @@ clone_defaults = function() {
        ref_post = 0.9, min_ref = 30, doublet_delta = 10, multiplet_prob = 0.9, control_min_len = 2e7,
        repass = TRUE, allelic_exclude = c("chrX", "chrY"), checkpoint = "", normal_hypothesis = TRUE,
        normal_min_event = 1e7, ref_null = "none", confirm_null = "matched", confirm_sided = "two",
-       ploidy = "fit", ploidy_tol = 0.01, max_cn = 8)
+       ploidy = "fit", ploidy_tol = 0.01, max_cn = 8, baseline_rule = "refined")
 }
 
 # tumour options: clone_defaults() updated from `opts`; unknown keys stop with an error, option values are checked
@@ -185,6 +189,11 @@ check_clone_opts = function(opts) {
   opts$test_allele = match.arg(as.character(opts$test_allele)[1], c("z", "fraction", "centred"))
   opts$same_post = match.arg(as.character(opts$same_post)[1], c("clone", "group"))
   opts$drift_test = match.arg(as.character(opts$drift_test)[1], c("none", "modes", "modes_event"))
+  br = as.character(opts$baseline_rule)
+  if (length(br) != 1 || !br %in% c("refined", "scan"))
+    stop("caller_tumour: opts$baseline_rule must be \"refined\" or \"scan\" (the rule up to 0.2.2), not ",
+         paste(format(opts$baseline_rule), collapse = ", "), call. = FALSE)
+  opts$baseline_rule = br
   # ploidy: "fit" or one number in [1, 8] (the baseline grid holds every state up to max(max_cn, 2 B + 1) copies); a number given as
   # a string (a config file's `ploidy: 2` is coerced to the type of the "fit" default) is taken as that number
   pl = opts$ploidy
@@ -584,12 +593,21 @@ next_baselines = function(cand, fit, provisional = FALSE) {
   sort(unique(nb[nb >= 1.5]))
 }
 
+# the baseline scan of the final clone fit (`st` of the last EM round: fit, segments), kept in the result as
+# null_fit$clones$baseline_scan: the rows of the fitted clones of the result under their final ids. A doublet clone
+# (dissolved) and N0 (fixed diploid, not fitted: add_normal_clone()) have none. NULL when no baseline was fitted
+final_baseline_scan = function(st) {
+  sc = st$fit$baseline_scan
+  if (is.null(sc)) return(NULL)
+  sc[clone %in% setdiff(st$segments$clone, "N0")]
+}
+
 # clone states and segments of the tumour mode with the options of a run (`opts`, check_clone_opts()): the caller's
 # fits and split_disagree()'s re-fit go through these, so both honour p_switch, min_win, ploidy, ploidy_tol and the
 # segment_clone() rules. `baselines` = the candidate baselines of ploidy "fit" (default: fit_clone_states()'s)
 fit_states_opts = function(profile, grid, opts, baselines = eval(formals(fit_clone_states)$baselines)) {
   fit_clone_states(profile, grid, p_switch = opts$p_switch, min_win = opts$min_win, baseline = opts$ploidy,
-                   ploidy_tol = opts$ploidy_tol, baselines = baselines)
+                   ploidy_tol = opts$ploidy_tol, baselines = baselines, baseline_rule = opts$baseline_rule %||% "refined")
 }
 segment_states_opts = function(fit, grid, opts) {
   segment_clone(fit, opts$p_switch, opts$min_win, grid, opts$min_llr, opts$min_excess, opts$bal_frac, opts$min_bal_len,
@@ -758,7 +776,11 @@ utils::globalVariables(c("hyp", "kind", "call_s_comb", "n_called"))
 #'   has no segments, profiles or assigned cells); every clone id in it is unique. Every doublet flag of the run, with
 #'   the round, the clone id at that time, the best pair, its members and its id set (`ids`: `global`, `trunk` or
 #'   `split`), is in `null_fit$clones$doublet_log`; `null_fit$clones$doublet_clones` holds the ids of the `clones`
-#'   rows
+#'   rows. With `ploidy = "fit"`, `null_fit$clones$baseline_scan` is the baseline scan of the final clone fit (NULL with
+#'   a fixed `ploidy`, absent from results of 0.2.2 and earlier): one row per fitted clone (the ids of `clones`; not N0,
+#'   which is not fitted, nor doublet clones) and candidate baseline, with `clone`, `B`, `ll` (scan log-likelihood),
+#'   `c` and `a` (depth contrast and attenuation at the scan's best point), `n_cells`, `n_win` and `c_fit` (the contrast
+#'   of the full fit, NA for candidates that were not fitted; at the clone's `baseline` it is the `c` of `clones`)
 #' @export
 caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, control_regions = NULL, opts = clone_defaults(),
                          verbose = TRUE) {
@@ -1338,7 +1360,7 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
                               clones = list(leaves = disc$leaves, merged = mc$clones, tests = mc$tests, par = st$fit$par, reference = cr$table,
                                             doublet_clones = doublet_ids, doublet_log = doublet_log,
                                             trunks = r$trunks, trunk_discovery = trunk_info, state_distance = r$dist,
-                                            trunk_distance = r$trunk_dist,
+                                            trunk_distance = r$trunk_dist, baseline_scan = final_baseline_scan(st),
                                             split_tests = split_tests, assignments_pre_split = asg_pre_split)),
               params = c(params, list(tumour = opts)), notes = notes)
 }

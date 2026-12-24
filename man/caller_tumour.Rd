@@ -39,7 +39,11 @@ final clone ids (\code{doublet} TRUE: flagged by an EM round since the clone ids
 has no segments, profiles or assigned cells); every clone id in it is unique. Every doublet flag of the run, with
 the round, the clone id at that time, the best pair, its members and its id set (\code{ids}: \code{global}, \code{trunk} or
 \code{split}), is in \code{null_fit$clones$doublet_log}; \code{null_fit$clones$doublet_clones} holds the ids of the \code{clones}
-rows
+rows. With \code{ploidy = "fit"}, \code{null_fit$clones$baseline_scan} is the baseline scan of the final clone fit (NULL with
+a fixed \code{ploidy}, absent from results of 0.2.2 and earlier): one row per fitted clone (the ids of \code{clones}; not N0,
+which is not fitted, nor doublet clones) and candidate baseline, with \code{clone}, \code{B}, \code{ll} (scan log-likelihood),
+\code{c} and \code{a} (depth contrast and attenuation at the scan's best point), \code{n_cells}, \code{n_win} and \code{c_fit} (the contrast
+of the full fit, NA for candidates that were not fitted; at the clone's \code{baseline} it is the \code{c} of \code{clones})
 }
 \description{
 Full loop: \code{\link[=split_votes]{split_votes()}} (discovery / test halves) -> clone feature matrix (discovery half, re-oriented by the

@@ -370,7 +370,7 @@ The components of the object:
 | `calls`, `events` | see [Calls](#calls), [Events](#events) | the same |
 | `pools` | pool membership (`kind` = `type` or `knn`) | NULL |
 | `clones`, `assignments`, `segments`, `profiles` | NULL | see [Clone tables](#clone-tables-tumour-mode) |
-| `null_fit` | depth t parameters, rho, the null cells and how they were selected, the LOH label and gain rules as applied (`loh_label`, `gain_rule`, `resolved_gain_rule`) | depth t parameters, rho, reference pool, clone discovery details |
+| `null_fit` | depth t parameters, rho, the null cells and how they were selected, the LOH label and gain rules as applied (`loh_label`, `gain_rule`, `resolved_gain_rule`) | depth t parameters, rho, reference pool, clone discovery details; `clones$baseline_scan`: the baseline scan of the final clone fit (per clone and candidate baseline `B`: `ll`, `c`, `a`, `c_fit`) |
 | `false_calls`, `false_events`, `expected_false`, `fdr_info`, `null_check` | null false-call rates, expected false calls / events, the q-value settings (tests, tail, calibration groups), the selection check (with `null_check = TRUE`) | NULL |
 | `params` | all parameters, including the `normal:` caller arguments | all parameters, including the `tumour:` options |
 | `features`, `feature_info`, `embedding`, `notes` | the per-cell region features and the run notes | the same |

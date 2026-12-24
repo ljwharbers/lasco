@@ -413,14 +413,26 @@ behaviour up to 0.1.x: a near-triploid clone is then fitted on a compressed scal
 
 The baseline is chosen in two steps. A coarse scan fits every candidate baseline; it cannot separate candidates a
 quarter step apart, because a nearby baseline with another depth contrast `c` fits the same depths, and its `c` sits
-at the lower bound of its grid for almost every candidate. The candidates within `ploidy_tol` per window of the best
-scan likelihood are therefore fitted in full, contrast refined, and the clone takes the first of them in the order
-whole numbers, halves, quarter steps whose fitted `c` is above the lower bound and not below that of the scan's best
-candidate (`baseline_rule = "refined"`, the default after 0.2.2). The profile is centred on its median window, so
+at the lower bound of its grid for almost every candidate. For a clone with allelic information, the
+candidates within `ploidy_tol` per window of the best scan likelihood and within half a copy of the best candidate are
+therefore fitted in full, contrast refined, and the clone takes the first of them in the order whole numbers, halves,
+quarter steps whose fitted `c` is above the lower bound and not below that of the scan's best candidate
+(`baseline_rule = "refined"`, the default after 0.2.2). When none is, they are all at the lower bound and the first in
+that order is taken. The rule only settles neighbouring steps: 3 never replaces a best candidate of 2 or 2.25, however
+close its likelihood. Half the chosen baseline is taken instead when it is within `ploidy_tol` of the best scan
+likelihood (a whole-genome doubling of the same profile fits as well), unless its `c` is at the lower bound and that of
+the chosen baseline is not. A clone without allelic information takes 2 or the sample baseline (the cell-weighted
+median of the informative clones), whichever has the better scan likelihood. The profile is centred on its median window, so
 its baseline is a whole copy number, or a half when the median falls between two copy numbers that each cover about
 half the genome; a quarter step is kept only when no whole or half baseline fits without compressing the depth scale.
 `baseline_rule = "scan"` takes the best scan candidate, as up to 0.2.2: a clone could then sit a quarter step next to
 its true baseline (2.25 for 2, 2.75 for 3) with its `c` at the lower bound and states off by one copy.
+
+The scan that the run used is in the result, `read_lasco(out)$null_fit$clones$baseline_scan`: per fitted clone (the ids
+of `clones.tsv`; `N0` and doublet clones have none) and candidate baseline `B` the scan log-likelihood `ll`, the depth
+contrast `c` and attenuation `a` at the scan's best point, and `c_fit`, the contrast of the full fit (`NA` for a
+candidate that was not fitted). The candidates are those of the final fit, usually 2 and the sample baseline with its
+neighbours a quarter step away. It is `NULL` with a fixed `ploidy` and in results of 0.2.2 and earlier.
 
 With `gain_support` > 0 a column `depth_ok` is added: an imbalanced gain whose depth, measured against the region's
 offset in the other clones, does not show the extra copy keeps its allelic state with `label` `imbalance` and

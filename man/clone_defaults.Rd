@@ -76,8 +76,8 @@ states are absolute copy numbers; a number in [1, 8] fixes B for every clone; \c
 near-triploid or whole-genome-doubled clone is then fitted on a compressed scale: 2:2 as 1:1, 2:0 as 1:0).
 \code{ploidy_tol} (log-likelihood per window, finite, >= 0) is the tolerance within which a baseline of half the best one
 (a whole-genome doubling of the same profile) is preferred, and within which the candidate baselines are compared on
-their full fits. \code{baseline_rule}: \code{"refined"} (default) chooses among those candidates the first whole, then half,
-then quarter-step baseline whose fitted depth contrast is above the floor of its grid and not below that of the best
+their full fits. \code{baseline_rule}: \code{"refined"} (default) chooses, for a clone with allelic information, among those
+candidates within half a copy of the best one the first whole, then half, then quarter-step baseline whose fitted depth contrast is above the floor of its grid and not below that of the best
 candidate of the coarse scan; \code{"scan"} takes the best of the coarse scan, the rule up to 0.2.2 (see
 \code{\link[=fit_clone_states]{fit_clone_states()}} \code{baseline_rule}). \code{max_cn} (whole number in [5, 20], default 8) is the most
 copies in total of a clone state at baseline 2 (\code{\link[=cn_grid]{cn_grid()}}; a baseline B grid reaches max(\code{max_cn}, 2 B + 1)); 5 gives

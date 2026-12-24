@@ -6,24 +6,37 @@
   nearby baseline with another depth contrast `c` fits the same depths, and the scan's `c` sits at the floor of its
   grid (0.6) for almost every candidate. A clone could then take a quarter step next to its true baseline (2.25 for
   2, 2.75 for 3) with its `c` at the floor and states off by one copy. Now the candidates within `ploidy_tol` per
-  window of the best scan likelihood are fitted in full (contrast refined), and the clone takes the first of them in
-  the order whole numbers, halves, quarter steps whose fitted `c` is above the floor and not below that of the scan's
-  best candidate (when none is, the first in that order). The profile is centred on its median window, so its
+  window of the best scan likelihood and within half a copy of the best candidate are fitted in full (contrast
+  refined), and a clone with allelic information takes the first of them in the order whole numbers, halves, quarter
+  steps whose fitted `c` is above the floor and not below that of the scan's best candidate (when none is, all of them
+  are at the floor, and the first in that order is taken). A tied candidate further away (3 for a best of 2 or 2.25)
+  never replaces the best one. Half the baseline (a whole-genome doubling of the same profile) is still preferred
+  within `ploidy_tol` of the best scan likelihood, but not when its `c` is at the floor and that of the baseline is
+  not. A clone without allelic information takes 2 or the sample baseline by the scan likelihood, as before. The profile is centred on its median window, so its
   baseline is a whole copy number, or a half when the median falls between two copy numbers of about half the genome
   each; a quarter step is kept when no whole or half baseline fits as well without compressing the depth scale. The
-  rule adds fits only when the first candidate it tries is not taken. `baseline_rule: "scan"` in the `tumour:`
+  rule adds fits only for the other candidates it compares. `baseline_rule: "scan"` in the `tumour:`
   section of the config (or `clone_defaults()`, or `fit_clone_states(baseline_rule = "scan")`) gives the choice of
   0.2.2 (the best scan candidate). The `baseline_scan` table of `fit_clone_states()` has a new column `c_fit`, the
   contrast of the clone's full fit at the candidate (NA where none was made). Measured: in 12 simulated tumour runs
-  (three fixtures at four seeds) 3 runs had a clone on a quarter step with the old rule, none with the new one. On the
+  (three fixtures at four seeds) 3 runs had a clone on a quarter step with the old rule, none with the new one. In 288
+  simulated profiles of a diploid clone with about 0.2 votes per window, no clone left baseline 2 that had it with the
+  old rule. On the
   stored clone profiles of five seeds of a real near-triploid cell line (refit, not rerun), one clone per seed (two in
   one seed) moved from 2.75 to 3: five of these six had their contrast at the floor and now match 94 % to 95 % of the
   bulk-consensus bins instead of 81 % to 83 %, the sixth (contrast 0.75) went from 95.4 % to 95.1 %. One clone in one
   seed went the other way, from 3 with its contrast at the floor to 2.75 with contrast 0.9, and its match rose from
   73 % to 99 %. Two clones of a whole-genome-doubled tumour (no bulk truth) at 3 with their contrast at the floor moved
   to 3.25 like the other clones of the sample; two near-diploid tumours did not change. Refitting the clone
-  states of one cell-line run took 9 % longer (mean of three; 36 % in the slowest single case, the genome-doubled
+  states of one cell-line run took 9 % longer (mean of three; 36 % to 42 % in the slowest single case, the genome-doubled
   tumour).
+
+* **Tumour mode: the result keeps the baseline scan of the run.** With `ploidy = "fit"`,
+  `null_fit$clones$baseline_scan` of a tumour result (`result.rds`, `read_lasco()`) has one row per fitted clone and
+  candidate baseline of the final clone fit: `clone` (the ids of `clones.tsv`), `B`, `ll` (scan log-likelihood), `c`
+  and `a` (contrast and attenuation at the scan's best point), `n_cells`, `n_win` and `c_fit`. The fixed normal clone
+  `N0` and doublet clones have no rows. The element is NULL with a fixed `ploidy` and absent from older results, which
+  read as before.
 
 * **Track plots: depth on the copy-number scale by default (new arguments `style`, `bin` and `cn_max` of
   `plot_cell_tracks()`; new `clone_tracks()`, `plot_clone_tracks()` and `plot_clones_pdf()`).** This changes the

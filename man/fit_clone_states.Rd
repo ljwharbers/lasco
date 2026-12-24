@@ -86,23 +86,27 @@ compressed scale). With \code{baseline = "fit"} every clone is fitted at each of
 \code{baseline_grid(B)} (all states up to max(M, 2 B + 1) copies, M the most copies of \code{grid}, without the near-balanced imbalanced ones, prior centred on
 B and normalised, so the baselines compare on one likelihood scale; a coarse (c, a) grid, no refinement). A clone
 whose best attenuation \code{a} is above the floor of \code{atten} has allelic information on the scale and takes its
-baseline by \code{baseline_rule} (below), or half of it when that is within \code{ploidy_tol} x windows (a whole-genome
-doubling of the same profile fits as well); the sample baseline is the cell-weighted median of these clones; the
-other clones take 2 or the sample baseline, by the same rule. Each clone is then fitted at its baseline (B = 2:
-\code{grid}).
+baseline by \code{baseline_rule} (below), or half of it when that is within \code{ploidy_tol} x windows of the best scan
+likelihood (a whole-genome doubling of the same profile fits as well); the sample baseline is the cell-weighted
+median of these clones; the other clones take 2 or the sample baseline, whichever has the better scan likelihood
+(with either rule: without allelic information the fitted contrast does not tell the two apart). Each clone is then
+fitted at its baseline (B = 2: \code{grid}).
 
 \code{baseline_rule = "refined"} (default): the candidates within \code{ploidy_tol} x windows of the best scan likelihood are
 a tie that the scan cannot resolve: its contrast \code{c} sits at the floor of \code{contrast} for almost every candidate, and
-a baseline a quarter step away with another contrast fits the same depths. Each tied candidate is fitted in full
-(the fit of the clone, with the refinement), in the order whole numbers, halves, quarter steps (each by scan
-likelihood), and the clone takes the first whose fitted contrast is above the floor of \code{contrast} and not below the
-fitted contrast of the best scan candidate (when none is, the first in this order). The profile is centred on its
+a baseline a quarter step away with another contrast fits the same depths. The tied candidates within half a copy of
+the best one are fitted in full (the fit of the clone, with the refinement), in the order whole numbers, halves,
+quarter steps (each by scan likelihood), and the clone takes the first whose fitted contrast is above the floor of
+\code{contrast} and not below the fitted contrast of the best scan candidate. When none is, the best candidate and its
+neighbours are all at the floor, and the first in this order is taken. A tied candidate further away (3 for a best of
+2 or 2.25) is another scale, not a neighbouring step, and never replaces the best one. The profile is centred on its
 median window, so the baseline is the copy number of that window, a whole number, or a half when the median falls
 between two copy numbers that each cover about half the genome; a quarter step only absorbs an offset of the median.
 A contrast at the floor of its grid is set by the floor, not by the data (the run note of \code{\link[=caller_tumour]{caller_tumour()}} says
 so), and a tied candidate with a lower contrast than the best one would buy its place in the order with a
-compressed scale. The fit of the chosen candidate is the clone's fit, so the rule adds fits only when the first
-candidate it tries is not taken. \code{baseline_rule = "scan"}: the best scan likelihood (the rule up to 0.2.2).
+compressed scale. Half the baseline is not taken when its contrast is at the floor and that of the baseline is not.
+The fit of the chosen candidate is the clone's fit, so the rule adds fits only for the other candidates it compares.
+\code{baseline_rule = "scan"}: the best scan likelihood (the rule up to 0.2.2).
 
 The parameters (c, a, rho, and the baseline scan) are fitted at B = 2 on the ten states of \code{\link[=cn_grid]{cn_grid()}} when \code{grid} is
 a \code{cn_grid(max_cn)} grid (else on the states of \code{grid} up to 5 copies), at other baselines on the states up to

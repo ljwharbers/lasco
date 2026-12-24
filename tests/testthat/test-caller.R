@@ -1848,8 +1848,10 @@ test_that("partial parameter lists mean defaults for the rest (caller_normal, se
   r1 = run(caller_defaults())
   r0 = run(pp)
   for (k in setdiff(names(r1), "params")) expect_identical(r0[[k]], r1[[k]], label = k)
-  expect_identical(r0$params[names(caller_defaults())], caller_defaults())
-  expect_identical(r1$params, caller_defaults())                       # a complete list is kept as it is
+  # haploid_model "auto" is recorded as the value used (FALSE: these features have no one-copy rows)
+  used = modifyList(caller_defaults(), list(haploid_model = FALSE))
+  expect_identical(r0$params[names(caller_defaults())], used)
+  expect_identical(r1$params, used)                                    # a complete list is otherwise kept as it is
   sc = r1$scores[is_null == TRUE]
   ct = setNames(r1$cells$cell_type, r1$cells$cell)
   fun = function(cc, seed) make_pools(cc, ct[cc], 20, seed)

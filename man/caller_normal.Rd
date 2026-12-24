@@ -36,7 +36,8 @@ caller_normal(
 \arguments{
 \item{feat}{features long table (\code{vignette("lasco-outputs", package = "lasco")})}
 
-\item{params}{\code{\link[=caller_defaults]{caller_defaults()}}; a partial list is completed with the defaults (keys it lacks take their default)}
+\item{params}{\code{\link[=caller_defaults]{caller_defaults()}}; a partial list is completed with the defaults (keys it lacks take their default);
+\code{haploid_model = "auto"} (the default) uses the one-copy model when the features carry one-copy rows (\code{ploidy} 1)}
 
 \item{cell_meta}{optional table \code{cell} (+ \code{cell_type}) overriding the features' cell types; cells it gives no type
 (absent, or NA there) keep the features' cell type}

@@ -194,5 +194,9 @@ test_that("tumour mode builds its features without the gain window columns; norm
   expect_error(suppressWarnings(call_scn(tempdir(), "normal", sex = "male", embedding = FALSE, verbose = FALSE)), "features captured")
   expect_identical(got[[1]]$win_f_gain, numeric())
   expect_identical(got[[2]]$win_f_gain, c(0.667, 0.75, 0.8))
-  expect_identical(got[[1]][setdiff(names(got[[1]]), "win_f_gain")], got[[2]][setdiff(names(got[[2]]), "win_f_gain")])
+  # haploid_model "auto" is off in tumour mode; in normal mode cell_features() resolves it from the sex
+  expect_identical(got[[1]]$haploid_model, FALSE)
+  expect_identical(got[[2]]$haploid_model, "auto")
+  own = c("win_f_gain", "haploid_model")
+  expect_identical(got[[1]][setdiff(names(got[[1]]), own)], got[[2]][setdiff(names(got[[2]]), own)])
 })

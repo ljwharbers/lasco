@@ -2934,7 +2934,8 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #' `params$win_f_gain = numeric()` (yaml: `loh_label: "score"` and `gain_rule: "score"` in the `normal:` block,
 #' `win_f_gain: []`) give the calls, events, thresholds, null cells and scores of the version before these defaults.
 #' @param feat features long table (`vignette("lasco-outputs", package = "lasco")`)
-#' @param params [caller_defaults()]; a partial list is completed with the defaults (keys it lacks take their default)
+#' @param params [caller_defaults()]; a partial list is completed with the defaults (keys it lacks take their default);
+#'   `haploid_model = "auto"` (the default) uses the one-copy model when the features carry one-copy rows (`ploidy` 1)
 #' @param cell_meta optional table `cell` (+ `cell_type`) overriding the features' cell types; cells it gives no type
 #'   (absent, or NA there) keep the features' cell type
 #' @param multiplets cells flagged as multiplets (never null cells, never pooled)
@@ -3001,6 +3002,10 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
   rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   params = fill_params(params)                                 # a partial list means the defaults for the rest
   check_params(params, "caller_normal")
+  # haploid_model "auto": the one-copy model when the features carry one-copy rows (`ploidy` 1: cell_features() builds
+  # them for a male sample by default); the value used is the run's params$haploid_model
+  if (identical(params$haploid_model, "auto"))
+    params$haploid_model = any(feat[["ploidy"]] %in% 1) || (!is.null(regions) && any(regions[["ploidy"]] %in% 1))
   null_cells = match.arg(null_cells); depth_model = match.arg(depth_model)
   sex = check_sex(sex, "caller_normal")
   if (!identical(length(gain_gate), 1L) || !gain_gate %in% c("dl", "z"))

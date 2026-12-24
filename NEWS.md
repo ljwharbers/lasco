@@ -55,6 +55,37 @@
   input are not corrected: where the phase switches, which it does at the same position in every cell, A and B change
   homolog, so labels are comparable between cells for the same region only. A run note counts the events by outcome. Tumour mode's `events.tsv` has a schema of its own and is unchanged.
 
+* **Normal mode: the one-copy model of the male sex chromosomes is now the default (caller parameter
+  `haploid_model`, default `"auto"`, was `FALSE`).** This changes the calls on chrX (and adds chrY) for every male
+  sample in normal mode. `"auto"` turns the model on for a male sample in normal mode and leaves it off for female
+  samples and in tumour mode; `TRUE` / `FALSE` force it as before, and `haploid_model: false` (`--caller-config`, or
+  `params$haploid_model = FALSE`) gives the two-copy chrX of 0.2.2 exactly. The value a run used is what `params.yaml`
+  and `NOTES.md` record (`TRUE` / `FALSE`). `cell_features()` resolves `"auto"` from the sex and the normalisation (on
+  for a male sample with `celltype` / `loo`) and records the value in its `params`; `caller_normal()` resolves it from
+  the features (on when they carry one-copy rows, `ploidy` 1); `score_cells()` and `event_fdr()` use the model only
+  with `TRUE`. Precomputed features of a male sample built without the model (0.2.2 or earlier) are scored with the
+  two-copy model, with a warning and a run note; features built with it and `haploid_model: false` still warn. Why:
+  with the two-copy states the single male chrX has no allele term, so a per-cell call there needs only a positive
+  depth log-likelihood ratio (the thresholds of the autosomal combined score, which a balanced allele channel keeps
+  below 0, do not bind), and the gain alternative (+0.57) passes at little more than half the deviation the loss alternative (-0.98)
+  needs (log2 +0.28 against -0.49). On a normal male cell line (727 cells) the two-copy model called chrX on 39 per
+  1,000 null cells against a budget of 1, and 52 chrX events (40 whole-chromosome gains, 24 of them in null cells);
+  the one-copy model calls 6 (3 losses). Outside chrX / chrY no call, event, score or threshold changes, only the
+  descriptive `q` (computed over all tested rows, and the one-copy rows are not tested).
+
+* **Normal mode: per-cell depth noise and a flag in `cells.tsv` (new columns `depth_noise` and `noisy_depth`; new
+  function `cell_depth_noise()`; new caller parameters `depth_noise_k`, default 3, and `depth_noise_min_cells`,
+  default 30).** `depth_noise` is the cell's arm-level depth noise, its `sd_null` of the arm class (1.4826 x the MAD of
+  its log2 depth ratios over its autosomal null arms, the scale its arm z are divided by; robust to a
+  few real events). `noisy_depth` flags a cell whose `log(depth_noise)` is above the median plus `depth_noise_k`
+  robust SDs (MAD) of the log over the cells of its depth stratum (a stratum with fewer than `depth_noise_min_cells`
+  cells is compared with the whole run; a run with fewer such cells gets NA). It marks damaged or unevenly
+  sampled nuclei, in which a real loss gets a small z and is labelled CN-LOH. A flag only: no cell is dropped and no
+  call changes. On a normal cell line (727 cells) it flags 16 cells, which hold 71 of the 171 autosomal events; on a
+  thyroid control 69 of 4,105 cells. It reads the depth only: a cell with many allelic calls but even depth is not
+  flagged. The run notes give the count. Tumour mode has no such
+  columns.
+
 * **Track plots: depth on the copy-number scale by default (new arguments `style`, `bin` and `cn_max` of
   `plot_cell_tracks()`; new `clone_tracks()`, `plot_clone_tracks()` and `plot_clones_pdf()`).** This changes the
   default figure of `plot_cell_tracks()`, `plot_cells_pdf()` and `plot_cells.R`. The new figure (`style = "cn"`) has

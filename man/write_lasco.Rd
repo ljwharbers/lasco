@@ -28,7 +28,7 @@ named character vector of the written paths, invisibly
 }
 \description{
 Flat tables: \code{cells.tsv} (cell, qc, stratum, fold, null_cell, n_calls, n_events, clone / posterior /
-doublet_like / ref_pool when present), \code{calls.tsv} (cell- and clone-level calls: called rows in normal mode,
+doublet_like / ref_pool when present; normal mode also depth_noise and noisy_depth, \code{\link[=cell_depth_noise]{cell_depth_noise()}}), \code{calls.tsv} (cell- and clone-level calls: called rows in normal mode,
 all inherited / confirmed rows in tumour mode), \code{pooled_calls.tsv} (called pool rows), \code{events.tsv},
 \code{thresholds.tsv}, \code{null_fit.tsv} (depth t rows + rho; normal mode with the windowed allele term also
 \code{allelic_rho_window}; tumour mode also \code{reference_thr}, the threshold of \code{\link[=clean_reference]{clean_reference()}}, and the confirmation

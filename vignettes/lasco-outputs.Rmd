@@ -52,6 +52,8 @@ both). `read_lasco(out)` reads a written run back. The rules behind the columns 
 | `null_cell` | normal mode: a null cell (selected, or given with `null_cells`): its null rows train the thresholds. Tumour mode: one of the given `null_cells`, else flagged `flat` in `cell_meta` |
 | `n_calls`, `n_events` | the cell's reportable called cell-level rows and its cell-level events |
 | `multiplet` | normal mode always; tumour mode when `multiplets` are given: the cells above its `multiplet_prob` |
+| `depth_noise` | normal mode: the cell's arm-level depth noise, its `sd_null` of the arm class (1.4826 x the MAD of its log2 depth ratios over its autosomal null arms; robust to a few real events). High values mark damaged or unevenly sampled nuclei, in which losses get small z (and are labelled CN-LOH) and whole-chromosome calls are less reliable; a cell with many allelic calls but even depth has a low value (`?cell_depth_noise`) |
+| `noisy_depth` | normal mode: `log(depth_noise)` above the median + 3 MADs of the log over the cells of the same depth stratum (`depth_noise_k`; a stratum with fewer than `depth_noise_min_cells`, 30, cells is compared with the whole run; NA in a run with fewer such cells). A flag only: the cell keeps its calls |
 | `clone`, `posterior`, `doublet_like`, `ref_pool`, `assigned` | tumour mode: as in `assignments.tsv` ([Clone tables](#clone-tables-tumour-mode)) |
 | `group` | tumour mode: the `group` column of `cell_meta` (NA without one) |
 | `flat` | tumour mode: the `flat` column of `cell_meta` (with `null_cells` given: whether the cell is one of them); NA without `cell_meta` |
@@ -145,7 +147,7 @@ events of different extent, orient the votes at the switches the cells share.
 | `n_bins`, `n_use`, `eligible` | all / usable 100 kb bins inside, and whether the region is eligible (`?region_set`) |
 | `null_region` | autosomal arm, chromosome and tile regions that give null rows |
 | `allelic_ok` | FALSE on a male's chrX / chrY, which are depth-only |
-| `ploidy` | only with the opt-in one-copy model (`params$haploid_model = TRUE`, males): 1 on chrX / chrY, 2 elsewhere ([One-copy model](lasco-calling-details.html#one-copy-model-of-male-sex-chromosomes-normal-mode-opt-in)) |
+| `ploidy` | only with the one-copy model (normal mode, male samples: the default `params$haploid_model = "auto"`, or `TRUE`): 1 on chrX / chrY, 2 elsewhere ([One-copy model](lasco-calling-details.html#one-copy-model-of-male-sex-chromosomes-normal-mode)) |
 
 The features table (`features.tsv.gz`) repeats these per cell, with the cell's `stratum`, `n_frag`, `cell_type` and
 the feature step's `group`, `fold` and `null_cell` (the `cell_meta` columns `group`, `fold` and `flat`; NA without
@@ -202,7 +204,7 @@ regions have no null rows of their own and use the
 thresholds of their `sd_class` (column `borrowed_from`, present when a run has events; the pooled ones only with
 `pool_events`). For a male, `sexgrp` (`A`, `X`, `Y`) keys the pooled thresholds of the sex chromosomes (`pool_sex_thr`,
 the default) and, with the one-copy model, the per-cell ones, whose source `null_source` gives ([One-copy
-model](lasco-calling-details.html#one-copy-model-of-male-sex-chromosomes-normal-mode-opt-in)). With the opt-in
+model](lasco-calling-details.html#one-copy-model-of-male-sex-chromosomes-normal-mode)). With the opt-in
 `calib: "votes"`, `hstratum` keys the per-cell thresholds also on the vote stratum of a row: `h1`, `h2`, ... (bins
 of `n_hap` at quantiles of the null rows of its class x stratum, `?vote_bins`), `none` (no votes) or `all` (a class x
 stratum without bins); a group with too few null rows falls back to its class x stratum, then to its class.
@@ -232,7 +234,7 @@ the combined score; with the window gain rule `n_window_gain` (null rows passing
 |---|---|
 | `class`, `state` | the reportable per-cell class x state (e.g. `chrom` `gain`, `arm` `loss`) |
 | `chrom_group` | `A` (autosomes), `X`, `Y` |
-| `null_borrowed` | the rate comes from the autosomal null rows (chrX rows are never null rows), or from the `sd_class` of a class without null rows |
+| `null_borrowed` | the rate comes from the autosomal null rows (chrX and chrY rows are never null rows; too low for a male sample, [why](lasco-calling-details.html#why-the-expected-false-counts-are-lower-bounds)), or from the `sd_class` of a class without null rows |
 | `n_rows` | per-cell rows of the class (every cell x region; each one a null hypothesis) |
 | `n_tested` | of these, the rows whose best state is this state and that would be reportable if called (calling policy, gain depth gate) |
 | `n_called`, `n_events` | reportable called rows of this state; events whose top region is of this class and state |

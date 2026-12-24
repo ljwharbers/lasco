@@ -273,7 +273,15 @@ cells, which were chosen for having no chromosome or arm call at a stricter thre
 rows are cleaner than those of an unselected normal cell; when the parametric selection null is too thin (shared
 allelic bias, noisier cells), the selection truncates the null tail and the realised false rate of the other cells is
 higher. chrX rows (and their events) take the autosomal rate, which ignores X-inactivation driven allelic imbalance in
-females. `summary.tsv` carries the headline: `events | cell_events_in_null_cells` (events found in the null cells
+females.
+
+For a male sample the `X` and `Y` rows are too low to use as an estimate. They borrow the rate of autosomal rows, which
+are called with their alleles (chromosome gains by the window gain rule), while a male chrX or chrY row is called on
+depth alone. On a normal male cell line (727 cells) the table expects 0.21 chrX chromosome gains; the two-copy model
+called 40 and the one-copy model calls 3. The one-copy thresholds are set at the `null_q` budget on autosomal null rows
+scored on depth alone. Those rows were called at 1.1 per 1,000 in that sample, which gives 0.8 chrX chromosome gains.
+
+`summary.tsv` carries the headline: `events | cell_events_in_null_cells` (events found in the null cells
 themselves; their chrX is not screened), `events | expected_false_cell_events` (and per chromosome group),
 `events | expected_false_cell_event_fraction`, `calls | expected_false_reportable_cell_calls`.
 
@@ -353,9 +361,20 @@ the `config`, `label_z_*`, `wg` / `wg_f` columns and the `wag_f*` feature column
 the gain window columns, `loh_label: "score"` and `gain_rule: "score"` give the earlier calls (the columns are then not
 used; the scores keep them as extra columns).
 
-## One-copy model of male sex chromosomes (normal mode, opt-in)
+## One-copy model of male sex chromosomes (normal mode)
 
-With the opt-in one-copy model of normal mode (`params$haploid_model = TRUE`, males) the usable chrY bins are scored too
+The one-copy model is the default of normal mode for a male sample (`params$haploid_model = "auto"`; `TRUE` / `FALSE`
+force it on or off, and `haploid_model: false` gives the two-copy model of lasco 0.2.2 and earlier; female samples and
+tumour mode never use it). The run records the value it used (`TRUE` / `FALSE`) in `params.yaml` and the run notes.
+Without it, the single male chrX is scored with the two-copy states (loss -0.98, gain +0.57). A call needs a score
+above both its null threshold and 0. The thresholds come from autosomal rows, where balanced alleles count against
+every non-neutral state, and lie below 0 (about -1.9 for chromosomes on a normal male line). chrX has no allele term,
+so any positive depth log-likelihood ratio is a call there. It turns positive at about half the shift: at a log2 ratio
+of +0.28 for a gain and -0.49 for a loss on that line, so depth noise is called mostly as gains. That line (727 cells)
+got 52 chrX events with the two-copy model, 40 of them whole-chromosome gains and 24 of those in null cells, and 6 (3
+losses) with the one-copy model.
+
+With the one-copy model the usable chrY bins are scored too
 (chromosome and tile regions; the bundled hg38 centromere table has no chrY row, so no chrY arms), and both tables
 (`regions.tsv` and the features) get a column `ploidy`: 1 on chrX / chrY (one copy is the neutral state there), 2
 elsewhere. Rows with `ploidy` 1 are scored with a complete loss and a 1 -> 2 gain (`params$haploid_shifts`) and a
@@ -368,10 +387,10 @@ autosomal null rows scored depth-only as one-copy rows; `params$haploid_thr`, th
 Rows with `ploidy` 1 are depth-only (`allelic_ok` FALSE): the LOH labels, the nested label inheritance and the window
 gain rule ([Window gain rule](#window-gain-rule-normal-mode)) leave their loss / gain calls as scored (`config` NA),
 and they are not tested by `event_fdr()` (`p`, `q` and `null_borrowed` NA; because `q` is computed over all tested
-rows, the `q` of the other rows differs from a run without the option, while everything else on the autosomes is
+rows, the `q` of the other rows differs from a run without the model, while everything else on the autosomes is
 identical). chrY is not pooled, and the chrX pools keep the two-copy scores. With the opt-in `gain_gate: "z"` the
-depth gate of a one-copy row uses its one-copy gain shift on its scaled z. Without the option there is no `ploidy`
-column, no chrY region and no `sexgrp` on the per-cell thresholds.
+depth gate of a one-copy row uses its one-copy gain shift on its scaled z. Without the model (female samples, tumour
+mode, `haploid_model: false`) there is no `ploidy` column, no chrY region and no `sexgrp` on the per-cell thresholds.
 
 ## Allelic tile mask (normal mode, opt-in)
 

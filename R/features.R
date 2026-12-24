@@ -1017,17 +1017,19 @@ apply_cell_meta = function(meta, cell_meta) {
 #'
 #' Reads an extraction directory, applies the cell QC ([cell_qc()]; with a `qc_pass` column of `cell_meta` a cell must
 #' also have `qc_pass` TRUE; `cells` restricts the run to a set of cells instead, without QC), annotates arms, filters bins (default: [bin_filter()] on the kept cells, chr1-22
-#' and chrX; with `params$haploid_model` and a male sample also the chrY bins that pass the filter), normalises depth ([normalise_depth()]: `celltype` for normal tissue, `model` for tumours), builds the
+#' and chrX; with the one-copy model (`params$haploid_model`, by default on for a male sample) also the chrY bins that pass the filter), normalises depth ([normalise_depth()]: `celltype` for normal tissue, `model` for tumours), builds the
 #' regions ([region_set()]), the depth features ([depth_features()]), the molecule votes
 #' ([read_votes()]) and the oriented allele features ([allelic_features()]), and joins them into the
 #' long features table (`vignette("lasco-outputs", package = "lasco")`).
 #'
-#' One-copy model (`params$haploid_model = TRUE`, male, normalisation `loo` or `celltype`): the chrY bins of `use`
+#' One-copy model (`params$haploid_model`: by default `"auto"`, on for a male sample with the normalisation `loo` or
+#' `celltype`; TRUE / FALSE as given): the chrY bins of `use`
 #' (default: those passing [bin_filter()]; the ENCODE blacklist removes the chrY centromere and Yq12 heterochromatin /
 #' PAR2, and reads in PAR1 / ampliconic sequence map with MAPQ < 30 and fail the coverage filter) are normalised
 #' after the other bins, with the same reference cells and each cell's size factor of the other bins, so the
 #' autosomal and chrX features are unchanged; the regions and the long table get a `ploidy` column (1 on chrX /
-#' chrY). `use_y` in the result marks the added chrY bins. Ignored with a note for females and for `model`.
+#' chrY). `use_y` in the result marks the added chrY bins. TRUE is ignored with a note for females and for `model`;
+#' the value used (TRUE / FALSE) is recorded as `params$haploid_model` of the result.
 #' @param dir extraction directory (bins file `bins_<tag>.h5ad`, by default `bins_100kb.h5ad`: [bins_file()]; fragments.tsv.gz + .tbi, cells_qc.tsv)
 #' @param cells NULL (QC-pass cells) or the cells to use (no QC)
 #' @param cell_meta NULL or a data.table with `cell` and optional `qc_pass, cell_type, flat, fold, group, stratum,
@@ -1118,12 +1120,20 @@ cell_features = function(dir, cells = NULL, cell_meta = NULL, method = c("cellty
 
   # bins, usable bins, normalisation
   scn$bins = annotate_arms(scn$bins, centromeres)
-  haploid = isTRUE(params$haploid_model) && identical(sex, "male")
-  if (isTRUE(params$haploid_model) && !haploid) note(sprintf("haploid_model: not used (sex %s)", sex))
+  # the one-copy model: TRUE / FALSE as given; "auto" (the default) on for a male sample with a same-sample reference
+  # (celltype / loo; the model normalisation is the tumour mode's). The value used is recorded in the features' params
+  hap_req = params$haploid_model
+  haploid = isTRUE(hap_req) && identical(sex, "male")
+  if (isTRUE(hap_req) && !haploid) note(sprintf("haploid_model: not used (sex %s)", sex))
   if (haploid && method == "model") {
     haploid = FALSE
     note("haploid_model: not used with the model normalisation (chrY needs a pseudobulk reference)")
   }
+  if (identical(hap_req, "auto")) {
+    haploid = resolve_haploid_model(hap_req, sex, normal = method != "model")
+    if (haploid) note("haploid_model \"auto\": the one-copy model of chrX / chrY (male sample)")
+  }
+  params$haploid_model = haploid
   use_y = NULL
   if (is.null(use)) {
     bf = bin_filter(scn$bins, scn$counts)

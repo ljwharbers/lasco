@@ -24,7 +24,7 @@ utils::globalVariables(c("called", "reportable", "level", "cell", "n_calls", "n_
 #' [caller_defaults()] updated from a YAML file (default `inst/config/caller.yaml` of the package: one key per
 #' default, named vectors as maps) and then from `overrides`. Values are coerced to the type of the default
 #' (numeric, logical, character; names kept for named vectors; `phase_span` takes `"auto"`, `"off"` (also a yaml
-#' `off` / `false`) or a number, also as a string such as "100000"). Empty strings and nulls keep the default
+#' `off` / `false`) or a number, also as a string such as "100000"; `haploid_model` takes `true`, `false` or `"auto"`). Empty strings and nulls keep the default
 #' (e.g. `tabix: ""` = the `tabix` on the PATH); an empty list (`[]`) is an empty vector (e.g. `allelic_exclude: []`). Unknown keys in the file are ignored with a
 #' warning; unknown keys in `overrides` are added as-is.
 #'
@@ -114,8 +114,29 @@ coerce_param = function(v, def) {
   out
 }
 
-# a caller parameter from a yaml file or `overrides`: coerce_param(), except phase_span (a string or a number)
-coerce_key = function(k, v, def) if (identical(k, "phase_span")) coerce_phase_span(v) else coerce_param(v, def)
+# a caller parameter from a yaml file or `overrides`: coerce_param(), except phase_span (a string or a number) and
+# haploid_model (TRUE / FALSE or "auto")
+coerce_key = function(k, v, def) {
+  if (identical(k, "phase_span")) return(coerce_phase_span(v))
+  if (identical(k, "haploid_model")) return(coerce_haploid_model(v))
+  coerce_param(v, def)
+}
+
+# haploid_model from a yaml file, `overrides` or the command line: a yaml true / false (or the strings "true" / "false",
+# any case) is TRUE / FALSE, "auto" (any case, trimmed) is "auto"; NULL / "" / "null" / "~" keep the default. Anything
+# else is returned as given, so that check_params() stops on it naming the value
+coerce_haploid_model = function(v) {
+  if (is.null(v)) return(NULL)
+  if (is.list(v)) v = unlist(v, use.names = FALSE)
+  if (length(v) != 1L) return(v)
+  if (is.logical(v)) return(v)
+  if (!is.character(v)) return(v)
+  s = tolower(trimws(v))
+  if (s %in% c("", "null", "~")) return(NULL)
+  if (s %in% c("true", "false")) return(s == "true")
+  if (s == "auto") return("auto")
+  v
+}
 
 # phase_span from a yaml file, `overrides` or the command line: NULL / "" / "null" / "~" keep the default; "auto" / "off"
 # (any case, trimmed; a yaml `off` or `false`, which the yaml package reads as FALSE, is "off"); a number or a numeric
@@ -409,6 +430,77 @@ null_false_calls = function(scores, calls = NULL) {
 utils::globalVariables(c("st", "k", "region", "wgn_", "k0_", "n_window_gain", "window_gain_per_1000", "has_call_", "wg2_",
                          "n_window_gain2"))
 
+# ---- per-cell depth noise (normal mode) -----------------------------------------------------------------
+
+# the run note of the noisy_depth flag: cells flagged, their events, the run median of depth_noise
+depth_noise_note = function(ct, params) {
+  if (!"noisy_depth" %in% names(ct)) return(NULL)
+  if (all(is.na(ct$noisy_depth)))
+    return(sprintf("depth noise: noisy_depth not assessed (%d cells with an arm-level measure; depth_noise_min_cells %d)",
+                   sum(is.finite(ct$depth_noise)), as.integer(params$depth_noise_min_cells)))
+  f = ct$noisy_depth %in% TRUE
+  sprintf(paste("depth noise: %d of %d cells flagged noisy_depth (log arm depth noise above the depth stratum's median + %s MADs;",
+                "run median depth_noise %.3f); they hold %d of %d cell events"),
+          sum(f), nrow(ct), format(params$depth_noise_k), stats::median(ct$depth_noise, na.rm = TRUE),
+          sum(ct$n_events[f]), sum(ct$n_events))
+}
+
+#' Per-cell depth noise and its flag (normal mode)
+#'
+#' The `depth_noise` and `noisy_depth` columns of the normal-mode cells table ([call_scn()], `cells.tsv`).
+#' `depth_noise` is the cell's arm-level depth noise: its `sd_null` of the arm class in the features, i.e. 1.4826 x
+#' the MAD of its log2 depth ratios over its autosomal null arms ([depth_features()]), the scale its arm z are
+#' divided by. The MAD keeps it robust to a few real events (one arm loss of 39 arms does not move it), so a
+#' high value means depth that varies erratically between arms: a damaged or unevenly sampled nucleus (or a cell with
+#' changes on many arms). In such a cell real losses get small z and are labelled CN-LOH, and whole-chromosome calls
+#' are less reliable. It depends only weakly on the cell's fragment count in the samples checked (Spearman -0.19
+#' and -0.04), because the arm sums are large; the flag is still taken within depth strata.
+#'
+#' `noisy_depth`: `log(depth_noise)` above the median plus `params$depth_noise_k` (3) robust SDs (`stats::mad()`) of
+#' the log over the cells of the same depth stratum (`strata`), relative to the run because the noise level differs
+#' between samples (a run median of 0.12 on a lymphoblastoid line, 0.25 on a thyroid control). A stratum with fewer
+#' than `params$depth_noise_min_cells` (30) cells with a measure is compared with all cells of the run; with fewer
+#' such cells in the run, or for a cell without an arm row, the flag is NA. A flag only: no cell is dropped and no
+#' call changes. Tumour mode has no such columns: its cells carry clonal arm events, which the arm MAD does not
+#' separate from noise.
+#' @param long features long table ([cell_features()] `long`, or the `features` of a result) with `cell`, `class`,
+#'   `sd_class` (optional) and `sd_null`
+#' @param cells the cells of the table (NULL = the cells of `long`)
+#' @param strata depth stratum per cell of `cells` (NULL = one stratum)
+#' @param params [caller_defaults()] (`depth_noise_k`, `depth_noise_min_cells`)
+#' @return data.table `cell`, `depth_noise`, `noisy_depth` (one row per cell of `cells`, in its order)
+#' @export
+cell_depth_noise = function(long, cells = NULL, strata = NULL, params = caller_defaults()) {
+  params = fill_params(params)
+  check_params(params, "cell_depth_noise")
+  d = as.data.table(long)
+  for (cn in c("cell", "class", "sd_null")) if (!cn %in% names(d)) stop("cell_depth_noise: `long` lacks ", cn, call. = FALSE)
+  sdc = if ("sd_class" %in% names(d)) as.character(d$sd_class) else as.character(d$class)
+  a = d[sdc == "arm" & is.finite(sd_null), .(depth_noise = as.numeric(sd_null[1])), by = .(cell = as.character(cell))]
+  cells = if (is.null(cells)) unique(as.character(d$cell)) else as.character(cells)
+  out = data.table(cell = cells, depth_noise = a$depth_noise[match(cells, a$cell)])
+  st = if (is.null(strata)) rep("all", length(cells)) else as.character(strata)
+  if (length(st) != length(cells)) stop("cell_depth_noise: `strata` must have one value per cell", call. = FALSE)
+  st[is.na(st)] = "NA"
+  lv = log(out$depth_noise)
+  ok = is.finite(lv)
+  k = params$depth_noise_k
+  nmin = params$depth_noise_min_cells
+  flag = rep(NA, length(cells))
+  if (sum(ok) >= nmin) {
+    n_st = table(st[ok])
+    ref = ifelse(st %in% names(n_st)[n_st >= nmin], st, ".run")
+    for (g in unique(ref[ok])) {
+      i = which(ok & ref == g)
+      r = if (g == ".run") which(ok) else i
+      flag[i] = lv[i] > stats::median(lv[r]) + k * stats::mad(lv[r])
+    }
+  }
+  out[, noisy_depth := flag]
+  out[]
+}
+utils::globalVariables(c("depth_noise", "noisy_depth"))
+
 # ---- top level ----------------------------------------------------------------------------------------
 
 #' Single-cell copy-number calls of a sample
@@ -556,6 +648,8 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
     params$haploid_model = FALSE
     hap_note = "haploid_model: ignored in tumour mode (set to FALSE)"
   }
+  if (mode == "tumour") params$haploid_model = FALSE        # "auto" in tumour mode: off, without a note
+  hap_auto = identical(params$haploid_model, "auto")        # resolved below from the sex (normal mode)
   if (mode == "tumour" && isTRUE(null_check)) warning("call_scn: `null_check` is used in normal mode only; ignored", call. = FALSE)
   if (mode == "normal" && !is.null(groups)) {
     warning("call_scn: `groups` (pseudobulk orientation groups) is used in tumour mode only; ignored", call. = FALSE)
@@ -617,6 +711,9 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
                                phasing = phasing, groups = grp, params = pt, verbose = verbose, ...)
     }
     t_feat = mins()
+    # haploid_model "auto": the value the feature step used (on for a male sample in normal mode)
+    if (hap_auto) params$haploid_model = isTRUE(features$params$haploid_model) ||
+      ("ploidy" %in% names(features$long) && any(features$long$ploidy %in% 1))
   } else {
     if (!is.list(features) || is.null(features$long)) stop("call_scn: `features` must be an scn_features object (cell_features()) or its .rds")
     if (phasing != "auto") warning("call_scn: `phasing` is ignored with precomputed `features`", call. = FALSE)
@@ -628,16 +725,28 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
                       gm_f, gm_p), call. = FALSE)
     # the one-copy model (normal mode) is partly a feature option (chrY bins, `ploidy`): features built with it scored
     # without it put two-copy states on one-copy rows, features built without it have no one-copy rows to score
+    # haploid_model "auto" follows the features: on when they carry one-copy rows (built with the model, the default of
+    # cell_features() for a male sample); an explicit TRUE / FALSE that disagrees with them warns
     if (mode == "normal") {
       f_hap = "ploidy" %in% names(features$long) && any(features$long$ploidy %in% 1)
       f_male = "allelic_ok" %in% names(features$regions) && any(features$regions$allelic_ok %in% FALSE)
-      if (f_hap && !isTRUE(params$haploid_model))
-        warning(paste("call_scn: the features were built with haploid_model (one-copy rows, `ploidy` 1); without it their male",
-                      "chrX / chrY rows are scored with the two-copy states: set params$haploid_model or recompute the features"),
+      if (f_hap && isFALSE(params$haploid_model))
+        warning(paste("call_scn: the features were built with haploid_model (one-copy rows, `ploidy` 1); with",
+                      "params$haploid_model FALSE their male chrX / chrY rows are scored with the two-copy states: leave",
+                      "haploid_model at \"auto\" or recompute the features with haploid_model FALSE"),
                 call. = FALSE)
       if (!f_hap && f_male && isTRUE(params$haploid_model))
         warning(paste("call_scn: the features were built without haploid_model (no `ploidy` column, no chrY bins); the one-copy",
                       "model needs features recomputed by cell_features() with it"), call. = FALSE)
+      if (!f_hap && f_male && hap_auto) {
+        hap_note = paste("haploid_model \"auto\": the precomputed features of this male sample have no one-copy rows (built",
+                         "by lasco 0.2.2 or earlier, or with haploid_model FALSE): chrX is scored with the two-copy model")
+        warning(paste("call_scn: the precomputed features of this male sample were built without the one-copy model (lasco",
+                      "0.2.2 or earlier, or haploid_model FALSE), so chrX is scored with the two-copy model, not with the",
+                      "default one-copy model: recompute the features (cell_features()) to use it, or set haploid_model FALSE"),
+                call. = FALSE)
+      }
+      if (hap_auto) params$haploid_model = f_hap
     }
     cap = resolve_phase_span(span_req, mode, features)   # before the check below: a cap re-orients with `groups`
     # arguments of the feature step that precomputed features make unused
@@ -691,6 +800,9 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
                         span_info$orient, if (is.null(features$win_allelic)) "" else ", with the windowed allele term")
     say(span_note)
   }
+  if (hap_auto && is.null(hap_note))
+    hap_note = sprintf("haploid_model \"auto\": %s", if (isTRUE(params$haploid_model))
+      "TRUE (male sample, normal mode: one-copy model of chrX / chrY)" else "FALSE (not a male sample)")
   long = features$long
   if (!is.null(nc_cells)) { long = copy(long); long[, null_cell := cell %in% nc_cells] }
   say(sprintf("features: %d cells x %d regions (%.1f min)", nrow(features$cells), nrow(features$regions), mins()))
@@ -910,6 +1022,12 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
   }
   lead = intersect(c("cell", "qc", "stratum", "fold", "null_cell", "n_calls", "n_events", "clone", "posterior", "doublet_like", "ref_pool"), names(ct))
   setcolorder(ct, lead)
+  # normal mode: the cell's arm-level depth noise and its flag relative to its depth stratum (last columns; no call changes)
+  if (mode == "normal") {
+    dn = cell_depth_noise(long, ct$cell, if ("stratum" %in% names(ct)) ct$stratum else NULL, params)
+    ct[, `:=`(depth_noise = dn$depth_noise, noisy_depth = dn$noisy_depth)]
+    res$notes = c(res$notes, depth_noise_note(ct, params))
+  }
   res$cells = ct
 
   res$features = long
@@ -1039,7 +1157,7 @@ utils::globalVariables("part")
 #' Write a caller result to a directory
 #'
 #' Flat tables: `cells.tsv` (cell, qc, stratum, fold, null_cell, n_calls, n_events, clone / posterior /
-#' doublet_like / ref_pool when present), `calls.tsv` (cell- and clone-level calls: called rows in normal mode,
+#' doublet_like / ref_pool when present; normal mode also depth_noise and noisy_depth, [cell_depth_noise()]), `calls.tsv` (cell- and clone-level calls: called rows in normal mode,
 #' all inherited / confirmed rows in tumour mode), `pooled_calls.tsv` (called pool rows), `events.tsv`,
 #' `thresholds.tsv`, `null_fit.tsv` (depth t rows + rho; normal mode with the windowed allele term also
 #' `allelic_rho_window`; tumour mode also `reference_thr`, the threshold of [clean_reference()], and the confirmation

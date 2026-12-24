@@ -28,7 +28,7 @@ tile_sizes:                 # tile region classes (bp)
 n_folds: 4                  # cross-validation folds of the null thresholds
 n_pool: 20                  # cells per pool (random pools within cell type, kNN pools)
 chrx_centromere: [58605580, 62412542]          # chrX centromere (hg38 bp) for female chrX arms
-haploid_model: false        # normal mode, males (opt-in): chrY bins + one-copy model of chrX / chrY (ploidy-aware shifts, one-sided depth term)
+haploid_model: "auto"       # normal mode: one-copy model of male chrX / chrY (chrY bins, ploidy-aware shifts, one-sided depth term); "auto" = on for a male sample, false = the two-copy model of lasco <= 0.2.2
 haploid_shifts:              # log2 depth shifts on a one-copy region: complete loss (1 -> 0) and gain (1 -> 2), attenuated as `shifts`
   loss: -6.16
   gain: 0.98
@@ -53,6 +53,8 @@ pool_events: false          # normal mode: pooled calls of named events (experim
 pool_tail_q: 0.99           # pooled per-region tail calibration: quantile of the standardised null pools vs the class (0 = off)
 pool_tail_k: 30             # shrinkage pseudo-count of the pooled tail factor (effective pools)
 pool_tail_xfit: true        # cross-fit the pooled tail: region scale and threshold from pools of disjoint halves of the null cells
+depth_noise_k: 3            # normal mode, cells.tsv noisy_depth: log arm depth noise above the depth stratum's median + k MADs
+depth_noise_min_cells: 30   # fewest cells a depth stratum needs as its own reference (else the whole run; fewer in the run: NA)
 win_allelic: "auto"         # windowed allele term (normal mode): "auto" = with chromosome-scale (hybrid) phasing, true = always, false = never
 win_size: 1000000           # window size (bp) of the windowed allele term: the phase is trusted only inside one window x phase set
 win_f: 0.98                 # haplotype fraction(s) of the windowed term besides 1 - eps (always included); gain fractions are not specific per window

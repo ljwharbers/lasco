@@ -55,8 +55,18 @@ is always added, so \code{normal_att} contains the rows of \code{normal};
 \item \code{n_folds} cross-validation folds of the null thresholds (4);
 \item \code{n_pool} cells per pool (20);
 \item \code{chrx_centromere} chrX centromere (bp, hg38) for female chrX arms;
-\item \code{haploid_model} opt-in one-copy model of the male sex chromosomes in normal mode (FALSE; ignored for females
-and in tumour mode): the usable chrY bins enter the features (depth only, expected depth from the same-sample
+\item \code{haploid_model} one-copy model of the male sex chromosomes in normal mode: \code{"auto"} (the default; on for a
+male sample in normal mode, off otherwise), TRUE or FALSE (FALSE, the default up to lasco 0.2.2, is the
+two-copy model of those versions; TRUE for a female sample or in tumour mode is ignored, with a note or a
+warning). \code{\link[=call_scn]{call_scn()}} resolves \code{"auto"} from the sex and the mode and records the value it used (TRUE / FALSE)
+in the result's \code{params} and \code{params.yaml}; \code{\link[=cell_features]{cell_features()}} resolves it from the sex and the normalisation (on
+for a male sample with \code{celltype} or \code{loo}), \code{\link[=caller_normal]{caller_normal()}} from the features (on when they carry one-copy
+rows, \code{ploidy} 1). The lower-level scorers (\code{\link[=score_cells]{score_cells()}}, \code{\link[=event_fdr]{event_fdr()}}) use the one-copy model only with
+TRUE. Why it is the default: a male chrX row has no allele term, so with the two-copy states any positive depth
+LLR is a call (a call needs a score above both its threshold and 0, and the null thresholds, set on autosomal
+rows whose balanced alleles count against every state, are below 0). The gain LLR turns positive at half the
+gain shift and the loss LLR at half the larger loss shift, so depth noise on the single chrX is called mostly as
+gains. With the model on, the usable chrY bins enter the features (depth only, expected depth from the same-sample
 pseudobulk with the cell's size factor of the other bins, so one copy is neutral), regions of male chrX / chrY
 get \code{ploidy} 1 and are scored with \code{haploid_shifts} and a one-sided depth term (\code{\link[=ll_depth_shift]{ll_depth_shift()}}
 \code{one_sided}), and their per-cell thresholds come from the autosomal null rows scored the same way (\code{haploid_thr}). Loss of Y and male X
@@ -110,6 +120,12 @@ null pools compared with the class (0 = off; e.g. 0.99);
 \item \code{pool_tail_k} shrinkage pseudo-count of the pooled tail factor (30 effective pools);
 \item \code{pool_tail_xfit} cross-fit the pooled tail (\code{\link[=pooled_thresholds]{pooled_thresholds()}}): the region scale and the
 threshold are estimated on pools of two disjoint halves of the null cells (TRUE);
+\item \code{depth_noise_k} normal mode, the \code{noisy_depth} flag of the cells table (\code{\link[=cell_depth_noise]{cell_depth_noise()}}): a cell is flagged
+when the log of its arm-level depth noise (\code{depth_noise}, the cell's \code{sd_null} of the arm class) is above the
+median plus \code{depth_noise_k} robust SDs (MAD) of the log over the cells of its depth stratum (3). A flag only: no
+cell is dropped and no call changes;
+\item \code{depth_noise_min_cells} the fewest cells with a measure that a depth stratum needs to be its own reference (the
+cells of a smaller stratum are compared with all cells of the run); a run with fewer gets \code{noisy_depth} NA (30);
 \item \code{win_allelic} windowed, orientation-free allele term of \code{\link[=cell_features]{cell_features()}} (\code{\link[=window_allelic_features]{window_allelic_features()}}):
 \code{"auto"} (computed with chromosome-scale, i.e. hybrid, phasing), TRUE (always) or FALSE (never); any other value
 stops;

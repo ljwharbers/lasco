@@ -16,7 +16,7 @@ tum_result = function(params = caller_defaults()) {
 male_result = function(haploid) {
   key = paste0("male_", haploid)
   if (is.null(call_cache[[key]])) {
-    p = modifyList(caller_defaults(), list(haploid_model = haploid))
+    p = modifyList(caller_defaults(), list(haploid_model = haploid))   # "auto": the default
     call_cache[[key]] = call_scn(sim_dir("sim_norm_m"), "normal", sex = "male", centromeres = cs_centromeres(sim_norm_m$scn$bins),
                                  params = p, verbose = FALSE)
   }
@@ -144,6 +144,9 @@ test_that("haploid_model = TRUE: loss of Y and male X gains are called per cell;
   r_t1 = x_t1$r
   for (k in c("calls", "clones", "assignments", "segments", "regions", "events", "thresholds")) expect_identical(r_t1[[k]], r_t[[k]], info = k)
   expect_false(r_t1$params$haploid_model)
+  # the default ("auto") is off in tumour mode, without a warning
+  expect_false(r_t$params$haploid_model)
+  expect_false(any(grepl("haploid_model", tum_result()$w)))
 })
 
 test_that("haploid_model = TRUE: one-copy rows keep their calls through the LOH labels, label inheritance and window gain rule", {
@@ -174,22 +177,27 @@ test_that("haploid_model = TRUE: one-copy rows keep their calls through the LOH 
   expect_true(all(ev$state == "loss"))
 })
 
-test_that("haploid_model: the default run does not reach the one-copy code (male and female), and a written run reads back", {
-  # the default (haploid_model FALSE) with the one-copy entry points replaced by errors gives the default result
+test_that("haploid_model: FALSE (male) and the default female run do not reach the one-copy code, and a written run reads back", {
+  # haploid_model FALSE (the two-copy model of 0.2.2) with the one-copy entry points replaced by errors gives the run
+  # without the model; the default female run likewise ("auto" is off for a female sample)
   local_mocked_bindings(haploid_thresholds = function(...) stop("one-copy code reached"),
                         haploid_z_scale = function(...) stop("one-copy code reached"),
                         normalise_extra_bins = function(...) stop("one-copy code reached"),
                         one_copy_shift = function(...) stop("one-copy code reached"))
   ks = c("calls", "events", "thresholds", "cells", "regions", "features", "scores", "pools", "false_calls", "expected_false",
          "null_fit")
-  rm_ = call_scn(sim_dir("sim_norm_m"), "normal", sex = "male", centromeres = cs_centromeres(sim_norm_m$scn$bins), verbose = FALSE)
+  rm_ = call_scn(sim_dir("sim_norm_m"), "normal", sex = "male", centromeres = cs_centromeres(sim_norm_m$scn$bins), verbose = FALSE,
+                 params = modifyList(caller_defaults(), list(haploid_model = FALSE)))
   r0 = male_result(FALSE)
   for (k in ks) expect_identical(rm_[[k]], r0[[k]], info = k)
   expect_false("ploidy" %in% names(rm_$scores))
+  expect_false(rm_$params$haploid_model)
   rf = withCallingHandlers(call_scn(sim_dir("sim_norm_f"), "normal", sex = "female", centromeres = cs_centromeres(sim_norm_f$scn$bins),
                                     verbose = FALSE), warning = function(w) invokeRestart("muffleWarning"))
   r_f = norm_result()
   for (k in ks) expect_identical(rf[[k]], r_f[[k]], info = k)
+  expect_false(rf$params$haploid_model)
+  expect_true(any(grepl("haploid_model \"auto\": FALSE", rf$notes, fixed = TRUE)))
   # a written one-copy run reads back with its one-copy columns and parameters
   r1 = male_result(TRUE)
   out = file.path(tempdir(), "callscn_male_hap")
@@ -204,14 +212,96 @@ test_that("haploid_model: the default run does not reach the one-copy code (male
   expect_equal(caller_params(file.path(out, "params.yaml"))$haploid_shifts, caller_defaults()$haploid_shifts)
 })
 
+test_that("haploid_model: the default (\"auto\") scores a male normal run's chrX with the one-copy model; FALSE keeps two copies", {
+  # the default run of a male sample is the run with haploid_model TRUE, and records TRUE
+  rd = male_result("auto")
+  r1 = male_result(TRUE)
+  r0 = male_result(FALSE)
+  for (k in c("calls", "events", "thresholds", "cells", "regions", "features", "scores", "pools", "false_calls", "expected_false",
+              "null_fit")) expect_identical(rd[[k]], r1[[k]], info = k)
+  expect_true(isTRUE(rd$params$haploid_model))
+  expect_true(any(grepl("haploid_model \"auto\": TRUE (male sample, normal mode", rd$notes, fixed = TRUE)))
+  out = file.path(tempdir(), "callscn_male_auto")
+  write_lasco(rd, out)
+  expect_true(any(readLines(file.path(out, "params.yaml")) == "haploid_model: true"))
+  expect_true(isTRUE(caller_params(file.path(out, "params.yaml"))$haploid_model))
+  # chrX rows: ploidy 1 and the one-copy depth term (one-sided, at the one-copy shifts of the row's expected count)
+  sx = rd$scores[chrom == "chrX"]
+  expect_true(nrow(sx) > 0 && all(sx$ploidy == 1L))
+  p = rd$params
+  tp = rd$null_fit$tpar
+  k = match(paste(sx$class, sx$stratum), paste(tp$class, tp$stratum))
+  sdp = pmax(sx$sd_null, p$sd_floor) * sx$z_scale
+  expect_equal(sx$dl_gain, ll_depth_shift(sx$z / sx$z_scale, one_copy_shift(p$haploid_shifts[["gain"]], sx$e) / sdp,
+                                          tp[k, .(t_m, t_s, t_df)], one_sided = TRUE))
+  expect_true(all(rd$thresholds[level == "cell" & sexgrp == "X", null_source] == "autosomal_depth_only"))
+  # FALSE: the two-copy depth term (shift 0.57 over sd_null), no ploidy
+  s0 = r0$scores[chrom == "chrX"]
+  expect_false("ploidy" %in% names(r0$scores))
+  k0 = match(paste(s0$class, s0$stratum), paste(r0$null_fit$tpar$class, r0$null_fit$tpar$stratum))
+  expect_equal(s0$dl_gain, ll_depth_shift(s0$z, p$shifts[["gain"]] / pmax(s0$sd_null, p$sd_floor), r0$null_fit$tpar[k0, .(t_m, t_s, t_df)]))
+  # outside chrX / chrY the calls and events of the two models are the same
+  a = c("cell", "region", "state", "called", "reportable")
+  expect_identical(rd$calls[level == "cell" & !chrom %in% c("chrX", "chrY"), ..a], r0$calls[level == "cell" & !chrom %in% c("chrX", "chrY"), ..a])
+  e = c("cell", "chrom", "start", "end", "state")
+  expect_identical(rd$events[!chrom %in% c("chrX", "chrY"), ..e], r0$events[!chrom %in% c("chrX", "chrY"), ..e])
+})
+
+test_that("haploid_model: resolved from the sex and the mode; caller_params and check_params take TRUE, FALSE, \"auto\"", {
+  expect_identical(caller_defaults()$haploid_model, "auto")
+  expect_true(resolve_haploid_model("auto", "male"))
+  expect_false(resolve_haploid_model("auto", "female"))
+  expect_false(resolve_haploid_model("auto", NULL))                 # unknown sex
+  expect_false(resolve_haploid_model("auto", "male", normal = FALSE))
+  expect_true(resolve_haploid_model(TRUE, "female"))                 # explicit values as given (ignored downstream)
+  expect_false(resolve_haploid_model(FALSE, "male"))
+  expect_silent(check_params(modifyList(caller_defaults(), list(haploid_model = "auto"))))
+  expect_error(check_params(modifyList(caller_defaults(), list(haploid_model = "Auto"))), "haploid_model")
+  # the package caller.yaml has the default; yaml true / false / "auto" (and the strings) read as TRUE / FALSE / "auto"
+  expect_identical(caller_params()$haploid_model, "auto")
+  y = file.path(tempdir(), "hap_yaml.yaml")
+  for (v in list(c("false", FALSE), c("true", TRUE), c("\"auto\"", "auto"), c("\"FALSE\"", FALSE), c("AUTO", "auto"))) {
+    writeLines(sprintf("haploid_model: %s", v[1]), y)
+    expect_identical(caller_params(y)$haploid_model, if (v[2] == "auto") "auto" else as.logical(v[2]), info = v[1])
+  }
+  expect_identical(caller_params(overrides = list(haploid_model = "false"))$haploid_model, FALSE)
+  writeLines("haploid_model: maybe", y)
+  expect_error(check_params(caller_params(y)), "haploid_model")
+})
+
+test_that("haploid_model: caller_normal() resolves \"auto\" from the features (one-copy rows on, else off)", {
+  rg = fake_regions(tiles = c("10Mb" = 1e7), sex = "male")
+  ff = fake_features(60, rg, seed = 51)
+  ff[chrom == "chrX", `:=`(nA = 0, nB = 0, n_hap = 0, f = NA_real_)]
+  ff[, allelic_ok := chrom != "chrX"]
+  run = function(f, hm) suppressWarnings(caller_normal(f, regions = rg, sex = "male", null_cells = "features", n_draws = 1500,
+                                                       params = modifyList(caller_defaults(), list(haploid_model = hm))))
+  # without a ploidy column: "auto" is the two-copy model (FALSE)
+  a0 = run(ff, "auto"); f0 = run(ff, FALSE)
+  expect_false(a0$params$haploid_model)
+  expect_identical(a0$scores, f0$scores); expect_identical(a0$calls, f0$calls)
+  # with one-copy rows: "auto" is the one-copy model (TRUE)
+  fp = copy(ff)[, ploidy := fifelse(chrom == "chrX", 1L, 2L)]
+  a1 = run(fp, "auto"); t1 = run(fp, TRUE)
+  expect_true(a1$params$haploid_model)
+  expect_identical(a1$scores, t1$scores); expect_identical(a1$calls, t1$calls)
+  expect_false(isTRUE(all.equal(a1$scores[chrom == "chrX", dl_gain], a0$scores[chrom == "chrX", dl_gain])))
+})
+
 test_that("haploid_model: precomputed features that disagree with the run's setting warn", {
   s = sim_norm_m
   fh = cell_features(sim_dir("sim_norm_m"), sex = "male", centromeres = cs_centromeres(s$scn$bins),
                      params = modifyList(caller_defaults(), list(haploid_model = TRUE)))
   expect_true(any(fh$long$ploidy %in% 1) && any(fh$regions$chrom == "chrY") && any(fh$use_y))
-  # off with one-copy features
-  x = call_w(sim_dir("sim_norm_m"), "normal", features = fh, embedding = FALSE, verbose = FALSE)
+  # off (FALSE) with one-copy features
+  x = call_w(sim_dir("sim_norm_m"), "normal", features = fh, embedding = FALSE, verbose = FALSE,
+             params = modifyList(caller_defaults(), list(haploid_model = FALSE)))
   expect_true(any(grepl("built with haploid_model", x$w)))
+  # the default ("auto") follows one-copy features: the model is on, without a warning
+  xa = call_w(sim_dir("sim_norm_m"), "normal", features = fh, embedding = FALSE, verbose = FALSE)
+  expect_false(any(grepl("haploid_model|one-copy", xa$w)))
+  expect_true(xa$r$params$haploid_model)
+  expect_true(any(xa$r$scores$ploidy %in% 1))
   # on with features built without it (the male features of the run without the option)
   f0 = fh
   f0$long = f0$long[chrom != "chrY"][, ploidy := NULL]
@@ -221,6 +311,15 @@ test_that("haploid_model: precomputed features that disagree with the run's sett
               params = modifyList(caller_defaults(), list(haploid_model = TRUE)))
   expect_true(any(grepl("built without haploid_model", x0$w)))
   expect_false(any(x0$r$regions$chrom == "chrY"))
+  # the default with such features (a male sample's features of 0.2.2): the two-copy model, with a warning and a note
+  xa0 = call_w(sim_dir("sim_norm_m"), "normal", features = f0, embedding = FALSE, verbose = FALSE)
+  expect_true(any(grepl("built without the one-copy model", xa0$w)))
+  expect_false(xa0$r$params$haploid_model)
+  expect_true(any(grepl("have no one-copy rows", xa0$r$notes)))
+  # FALSE with them: no warning about the model
+  xf0 = call_w(sim_dir("sim_norm_m"), "normal", features = f0, embedding = FALSE, verbose = FALSE,
+               params = modifyList(caller_defaults(), list(haploid_model = FALSE)))
+  expect_false(any(grepl("haploid_model|one-copy", xf0$w)))
 })
 
 # ---- plot_cells.R on a call_scn.R --features run ---------------------------------------------------------------------

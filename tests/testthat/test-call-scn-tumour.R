@@ -23,6 +23,9 @@ test_that("tumour mode dispatches to the tumour mode", {
   expect_s3_class(res, "lasco")
   expect_equal(res$mode, "tumour")
   expect_true(all(c("clone", "posterior") %in% names(res$cells)))
+  # the depth-noise columns are normal mode's (tumour cells carry clonal arm events); the one-copy model is off
+  expect_false(any(c("depth_noise", "noisy_depth") %in% names(res$cells)))
+  expect_false(res$params$haploid_model)
   expect_identical(res$cells[match(mult$cell, cell), multiplet], c(FALSE, FALSE, TRUE, TRUE))
   asg = as.data.table(res$assignments)
   expect_identical(res$cells[match(asg$cell, cell), multiplet], asg$multiplet)

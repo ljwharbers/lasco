@@ -475,6 +475,32 @@ test_that("loh_label_centre: the losses of a cell that lost most chromosomes are
   expect_match(nt, "cnloh > loss: ", fixed = TRUE)
 })
 
+test_that("event_fdr labels borrowed null rows with the centre of the run (expected_false by state)", {
+  skip_on_cran()
+  # select_null_cells() leaves the nuclei that lost most chromosomes out of the null, but null cells flagged by the user
+  # are not screened: here these nuclei are flagged, and a named event without null rows borrows the null rows of the arms
+  s = lc_sim_run()
+  ev = function(d) rbind(d, copy(d[region == "chr3q"])[, `:=`(region = "ev_3q", class = "event", sd_class = "arm", null_region = FALSE)],
+                         use.names = TRUE)
+  long = ev(s$fe$long)[, null_cell := !cell %in% unlist(s$cells[c("loss", "cnloh")])]
+  run = function(centre) suppressWarnings(caller_normal(long, params = s$fe$params, regions = ev(s$fe$regions), phasing = s$fe$phasing,
+                                                        n_draws = 200, pool_classes = character(), gain_rule = "score",
+                                                        null_cells = "features", loh_label_centre = centre))
+  called = function(r) {
+    e = event_fdr(r)$expected_false[class == "event"]
+    expect_true(all(e$null_borrowed))
+    e[match(c("loss", "cnloh", "gain"), state), n_null_called]
+  }
+  rb = run("balanced")
+  expect_true(all(rb$scores[cell %in% s$cells$many & class == "arm" & chrom %in% lc_lost, is_null]))
+  expect_setequal(rb$cells[label_recentred == TRUE, cell], s$cells$many)
+  nb = called(rb); nt = called(run("total"))
+  # the called null rows are losses of these nuclei: loss relative to the balanced arms, CN-LOH relative to the total
+  expect_gte(nb[1], 3L)
+  expect_identical(nb, c(nb[1], 0L, 0L))
+  expect_identical(nt, c(0L, nb[1], 0L))
+})
+
 test_that("loh_label_centre \"total\" is the rule of 0.3.0, also without the windowed term and with loh_label \"score\"", {
   skip_on_cran()
   s = lc_sim_run()
@@ -498,6 +524,7 @@ test_that("loh_label_centre \"total\" is the rule of 0.3.0, also without the win
   expect_match(grep("^LOH label centre", rb$notes, value = TRUE), "needs the windowed allele term, column wal_f980", fixed = TRUE)
   expect_error(ll_run(loh_label = "z", loh_label_centre = "arms"), "loh_label_centre must be 'balanced' or 'total'")
   # caller.yaml and the argument agree
+  # the default changed on purpose after 0.3.0 (whose labels are those of "total")
   expect_identical(formals(caller_normal)$loh_label_centre, "balanced")
   expect_identical(caller_params()$normal$loh_label_centre, "balanced")
   tf = tempfile(fileext = ".yaml"); writeLines(c("normal:", "  loh_label_centre: \"total\""), tf)

@@ -439,7 +439,8 @@ memberless_note = function(clones, n, min_size = 20) {
 tumour_null_fit = function(long, params = caller_defaults(), exclude = NULL, select = FALSE, n_iter = 5, min_cells = 5,
                            min_jaccard = 0.7, max_share = 2 / 3) {
   rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
-  long = as.data.table(long)
+  given = unique(as.character(long$cell))
+  long = sort_long(as.data.table(long))              # the seeded steps draw by position
   nr = !is.na(long$null_region) & long$null_region & !is.na(long$eligible) & long$eligible
   flagged = "null_cell" %in% names(long) && any(long$null_cell %in% TRUE)
   sel = NULL; share = NA_real_; caution = NULL
@@ -491,7 +492,7 @@ tumour_null_fit = function(long, params = caller_defaults(), exclude = NULL, sel
     note = paste0(note, sprintf(" (all cells: %s)", signif(fit_allelic_null(long$nA[a0 %in% TRUE], long$n_hap[a0 %in% TRUE]), 3)))
   }
   if (!is.null(caution)) note = paste0(note, "; caution: ", caution)
-  list(tpar = tpar, rho = rho, source = src, null_cells = unique(long$cell[nr]), selection = sel, share = share,
+  list(tpar = tpar, rho = rho, source = src, null_cells = intersect(given, long$cell[nr]), selection = sel, share = share,
        caution = caution, note = note)
 }
 
@@ -929,6 +930,12 @@ utils::globalVariables(c("hyp", "kind", "call_s_comb", "n_called"))
 #' CN-LOH / amp states (type-7 `null_q` quantile per stratum, strict `>`; pooled over strata below
 #' `min_null_rows`).
 #'
+#' The cells are sorted by name (an order that does not depend on the locale) before anything is drawn, so the result does
+#' not depend on the order of the cells in `feat` nor on that of the rows of its long, votes and window tables; the
+#' tables of the result list the cells in the order of `feat`. It does depend on the seed (`params$seed`): the vote and
+#' window halves, the permutations and the folds are random draws, and small clones and cells between two clones can
+#' come out differently with another one. It also depends on the cells' names, through the sorting.
+#'
 #' Input `feat` (the feature step's `scn_features`, or an equivalent list): `features` (long table),
 #' `regions`, `votes`, `atoms`, `cells` (data.table with `cell`, in vote index order; `n_frag` / `stratum`),
 #' `win` (1 Mb window depth: list(windows, x, e) with windows x cells matrices, or a long table cell, chrom,
@@ -968,13 +975,17 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
   # multiplets in any form of multiplet_table() (cells, a file, a table with prob / multiplet / clean_singlet)
   md = multiplet_table(multiplets)
   inp = clone_input(feat, params = params, exclude = null_multiplets(md))
+  given = as.character(inp$cells$cell)
+  inp = sort_features(inp)                           # the seeded steps draw by position: results in the order given at the end
   if (!nrow(inp$votes) || length(inp$rho) != 1 || !is.finite(inp$rho))
     stop("caller_tumour: no allele votes (no molecule votes, or none on the null rows to fit rho); the tumour mode needs ",
          "read-phased allele votes", call. = FALSE)
   cells = inp$cells$cell
   notes = character()
-  # an input null fitted here (feat without null_fit / rho): which cells, and any caution, go to the run notes
+  # an input null fitted here (feat without null_fit / rho): which cells, and any caution, go to the run notes, and the
+  # cells table flags the cells it was fitted on (NA: the features brought their own null fit)
   if (!is.null(inp$null_note)) { notes = inp$null_note; say(inp$null_note) }
+  cells_tab = copy(inp$cells)[, input_null := if (is.null(inp$null_cells)) NA else cell %in% inp$null_cells]
   if (length(opts$allelic_exclude)) {
     # female chrX: Tn5 fragments come mostly from the active X, so X-inactivation patches look like opposite
     # haplotype imbalance; chrX / chrY are depth-only in the clone steps
@@ -985,7 +996,6 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
       stop("caller_tumour: no allele votes outside opts$allelic_exclude (", paste(opts$allelic_exclude, collapse = ", "),
            "); the tumour mode needs read-phased allele votes", call. = FALSE)
   }
-  cells_tab = copy(inp$cells)[, input_null := if (is.null(inp$null_cells)) NA else cell %in% inp$null_cells]
   mult_prob = NULL; mult = character()
   if (!is.null(md)) {
     mult_prob = stats::setNames(pmin(pmax(as.numeric(md$prob), 0), 1), as.character(md$cell))
@@ -1560,7 +1570,7 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
   events = consolidate_calls(if (is.null(calls)) data.table(cell = character(), region = character(), class = character(),
                                chrom = character(), start = numeric(), end = numeric(), state = character(), score = numeric(),
                                called = logical(), level = character(), reportable = logical()) else calls, all_regions)
-  new_lasco("tumour", cells = cells_tab, regions = all_regions, features = NULL, thresholds = thresholds, calls = calls, events = events,
+  res = new_lasco("tumour", cells = cells_tab, regions = all_regions, features = NULL, thresholds = thresholds, calls = calls, events = events,
               clones = clone_tab, assignments = asg, segments = sg, profiles = st$profiles,
               null_fit = list(tpar = inp$tpar, rho = inp$rho, ref_thr = cr$thr, rho_confirm = rho_c, tpar_confirm = tpar_c,
                               rho_pool_features = rho_feat, ref_null = ref_null, confirm_null = null_confirm,
@@ -1571,6 +1581,7 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
                                             trunk_distance = r$trunk_dist, baseline_scan = final_baseline_scan(st),
                                             split_tests = split_tests, assignments_pre_split = asg_pre_split)),
               params = c(params, list(tumour = opts)), notes = notes)
+  restore_order(res, given)
 }
 utils::globalVariables(c("pool_cells", "imb", "prob", "N", "i.c", "i.a", "i.clone", "i.thr", "n_null", "n_members", "normal", "baseline",
                          "trunk", "p_trunk", "clones", "mix_prior", "ids", "input_null"))

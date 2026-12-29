@@ -14,6 +14,14 @@
   and a new row `input_null_cells` in `summary.tsv` with their number. `null_cell` keeps its meaning (the cells flagged
   by the user). `caller_tumour()` adds the column too when it fits the null itself.
 
+* **Results do not depend on the order of the input cells.** The random halves of the votes and window depth, the folds,
+  the pools and the start vector of the embedding are drawn by position, so the same cells in another order (e.g. two
+  libraries combined in two ways) gave another result, like another seed. `cell_features()`, `caller_tumour()`,
+  `caller_normal()`, `call_scn()`, `scn_embedding()`, `select_null_cells()` and `tumour_null_fit()` now work on the cells
+  sorted by name (in an order that does not depend on the locale) and return their tables in the order given. Results of
+  an extraction whose cells are sorted by name already, as a single library is, do not change; those of a combined
+  extraction can, as with another seed. Results still depend on `seed`.
+
 # lasco 0.3.0
 
 * **Normal mode: overlapping calls of one cell and state are one event (new caller parameter `event_min_overlap`,

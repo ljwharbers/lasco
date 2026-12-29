@@ -109,4 +109,8 @@ after the other bins, with the same reference cells and each cell's size factor 
 autosomal and chrX features are unchanged; the regions and the long table get a \code{ploidy} column (1 on chrX /
 chrY). \code{use_y} in the result marks the added chrY bins. TRUE is ignored with a note for females and for \code{model};
 the value used (TRUE / FALSE) is recorded as \code{params$haploid_model} of the result.
+
+The features are computed on the cells sorted by name (an order that does not depend on the locale), so they do not
+depend on the order of the cells in the extraction or in \code{cells}; \code{cells}, the votes' cell index and the columns of
+\code{win} are in the order of the extraction.
 }

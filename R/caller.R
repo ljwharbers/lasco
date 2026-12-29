@@ -1112,6 +1112,8 @@ select_null_cells = function(feat_long, states = caller_states("normal", params)
     d = d[ch %in% chroms]
   }
   if (nrow(d) == 0) stop("select_null_cells: no rows of classes ", paste(classes, collapse = ", "), if (!is.null(chroms)) " on the given chromosomes")
+  given = unique(d$cell)
+  d = sort_long(d)                                             # the seeded steps draw by position
   if (!"null_region" %in% names(d)) d[, null_region := TRUE]
   if (!"eligible" %in% names(d)) d[, eligible := TRUE]
   if (!"fold" %in% names(d) || anyNA(d$fold)) d[, fold := assign_folds(cell, params$n_folds, params$seed, if ("origin" %in% names(d)) origin else NULL)]
@@ -1165,7 +1167,8 @@ select_null_cells = function(feat_long, states = caller_states("normal", params)
   if (is.null(nc)) nc = data.table(cell = cand, n_calls = NA_integer_)   # no iteration ran: every candidate guarded
   nc[, win_guard := cell %in% guard_win]
   nc[, null := cell %in% cur]
-  list(null_cells = cur, previous = prev, log = rbindlist(log), calls = nc[], tpar = tpar, rho = rho, thresholds = thr)
+  order_selection(list(null_cells = cur, previous = prev, log = rbindlist(log), calls = nc[], tpar = tpar, rho = rho, thresholds = thr),
+                  given)
 }
 
 # ---- calling policy, calls, events -------------------------------------------------------------------
@@ -2936,6 +2939,10 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #' Results of earlier versions: `loh_label = "score"`, `gain_rule = "score"` and features built with
 #' `params$win_f_gain = numeric()` (yaml: `loh_label: "score"` and `gain_rule: "score"` in the `normal:` block,
 #' `win_f_gain: []`) give the calls, events, thresholds, null cells and scores of the version before these defaults.
+#'
+#' The rows are sorted by cell and region name (an order that does not depend on the locale) before anything is drawn, so
+#' the result does not depend on the order of the cells or rows of `feat`; the cells, scores and per-cell calls are
+#' returned in the order of `feat`. It does depend on the seed (`params$seed`: folds, pools, null simulations).
 #' @param feat features long table (`vignette("lasco-outputs", package = "lasco")`)
 #' @param params [caller_defaults()]; a partial list is completed with the defaults (keys it lacks take their default);
 #'   `haploid_model = "auto"` (the default) uses the one-copy model when the features carry one-copy rows (`ploidy` 1)
@@ -3052,6 +3059,10 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
   # factor columns (e.g. a features table read with stringsAsFactors) as character, as the schema has them
   for (cn in intersect(c("region", "class", "sd_class", "chrom", "stratum"), names(d)))
     if (is.factor(d[[cn]])) set(d, j = cn, value = as.character(d[[cn]]))
+  # rows sorted by cell and region: the seeded steps draw by position (the result's tables are put back in the order given)
+  i_ = row_order(d, c("cell", "region"))
+  given = if (is.null(i_)) NULL else d[, .(cell, region)]
+  if (!is.null(i_)) d = d[i_]
   if (!"sd_class" %in% names(d)) d[, sd_class := class]
   if (!"null_region" %in% names(d)) d[, null_region := TRUE]
   if (!"eligible" %in% names(d)) d[, eligible := TRUE]
@@ -3389,7 +3400,7 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
   }
   cells = d[, .(cell_type = cell_type[1], stratum = stratum[1], fold = fold[1], null_cell = null_cell[1]), by = cell]
   cells[, multiplet := cell %in% multiplets]
-  new_lasco("normal", cells = cells, regions = regions, scores = sc,
+  res = new_lasco("normal", cells = cells, regions = regions, scores = sc,
               thresholds = rbindlist(c(list(thr), pthr), fill = TRUE), calls = all_calls, events = events,
               pools = rbindlist(lapply(names(pools), function(k) pools[[k]][, kind := k]), fill = TRUE),
               null_fit = c(list(tpar = tpar, rho = rho, null_cells = cells[null_cell == TRUE, cell], selection = sel, state_set = ss$set,
@@ -3430,6 +3441,7 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
                           paste("pooled calls of named events (pool_events, experimental): standardised with the class-median",
                                 "scale of their sd_class and thresholded with its pooled threshold, not calibrated per event"),
                         nothr_note, few_note, ptype_note, knn_note))
+  if (is.null(given)) res else restore_order(res, given$cell, given)
 }
 
 # run note of resolve_loh_label() in caller_normal(): the rule and the relabelled called per-cell rows by direction

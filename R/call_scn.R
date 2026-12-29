@@ -284,11 +284,11 @@ scn_embedding = function(dir, cells = NULL, use = NULL, n_pc = 20, hp_window = 2
   rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   scn = read_sample_depth(dir)
   if (missing(hp_window)) hp_window = hp_window_bins(scn$bins)
-  if (!is.null(cells)) {
-    miss = setdiff(cells, scn$cells$cell)
-    if (length(miss)) stop(sprintf("scn_embedding: %d cells not in %s", length(miss), dir))
-    scn = subset_scn(scn, cells = cells)
-  }
+  cells = if (is.null(cells)) scn$cells$cell else as.character(cells)
+  miss = setdiff(cells, scn$cells$cell)
+  if (length(miss)) stop(sprintf("scn_embedding: %d cells not in %s", length(miss), dir))
+  # computed on the cells sorted by name (the seeded start vector has one entry per cell), returned in the order given
+  scn = subset_scn(scn, cells = cells[cell_order(cells)])
   if (is.null(use)) use = bin_filter(scn$bins, scn$counts) & scn$bins$chrom %in% c(AUTOSOMES_CALLER, "chrX")
   if (length(use) != nrow(scn$bins)) stop("scn_embedding: `use` must have one value per bin")
   X = dense(scn$counts[use, , drop = FALSE])
@@ -296,7 +296,7 @@ scn_embedding = function(dir, cells = NULL, use = NULL, n_pc = 20, hp_window = 2
   set.seed(seed)                                   # irlba starts from a random vector: seed it for reproducible kNN pools
   emb = chromatin_embedding(X, s, scn$bins[use], hp_window = hp_window, n_pc = n_pc)
   rownames(emb) = scn$cells$cell
-  emb
+  if (identical(rownames(emb), cells)) emb else emb[match(cells, rownames(emb)), , drop = FALSE]
 }
 
 # The default high-pass window of scn_embedding() in bins: 2.1 Mb over the median bin width, odd, at least 3 (21 at
@@ -776,6 +776,13 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
               call. = FALSE)
     if (!is.null(cells) && mode == "normal") features = subset_features(features, cells)
   }
+  # the run works on the features with their cells sorted by name, so that it does not depend on their order; the tables of
+  # the result are put back in the order given at the end
+  given = as.character(features$cells$cell)
+  given_rows = NULL
+  if (!is.null(row_order(features$long, c("cell", "region")))) given_rows = as.data.table(features$long)[, .(cell = as.character(cell), region = as.character(region))]
+  if (!is.null(grp) && is.null(names(grp)) && length(grp) == length(given)) grp = setNames(grp, given)
+  features = sort_features(features)
   # the centromere table the features were built on (cell_features(); absent for the hg38 default and older features)
   cen_f = if (is.list(features)) features[["centromeres"]]
   if (is.character(cen_f) && length(cen_f) == 1 && !is.na(cen_f)) inputs = c(inputs, sprintf("centromeres: %s", cen_f))
@@ -988,6 +995,7 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
       if (!is.null(nf)) {
         features$null_fit = list(tpar = nf$tpar, rho = nf$rho)
         null_note = nf$note
+        fitted_on = nf$null_cells            # the cells table's `input_null`
         say(null_note)
         flagged = any(long$null_cell %in% TRUE)
         if (!flagged || nf$source == "all" || !is.null(nf$caution))
@@ -995,7 +1003,6 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
                           if (flagged) "with null_cells = \"select\"" else "without flagged null cells",
                           if (nf$source == "selected") sprintf("the %d cells without a call on the null rows", length(nf$null_cells)) else
                             "all cells, tumour cells included (no stable set of cells without a call on the null rows)",
-        fitted_on = nf$null_cells            # the cells table's `input_null`
                           if (is.null(nf$caution)) "" else paste0("; ", nf$caution),
                           if (flagged) "the flagged null cells (without null_cells = \"select\") give a better null" else
                             "copy-number-normal cells flagged as `flat` in `cell_meta` (or given as `null_cells`) give a better null"),
@@ -1012,6 +1019,7 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
     say("caller_tumour")
     res = do.call(caller_tumour, c(args, caller_args))
     res$notes = c(null_note, res$notes)
+    if (!is.null(fitted_on)) res$cells[, input_null := cell %in% fitted_on]
     res$embedding = NULL
   }
   res$notes = c(res$notes, span_note, mixed_note, phase_note, gain_f_note)
@@ -1019,7 +1027,6 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
   # cells table: QC, stratum, fold, null cell, number of reportable cell calls, clone columns
   ct = as.data.table(res$cells)
   ct[, cell := as.character(cell)]
-    if (!is.null(fitted_on)) res$cells[, input_null := cell %in% fitted_on]
   if (!is.null(ftab)) {
     for (cn in c("qc_pass", "n_frag", "stratum", "fold", "cell_type")) if (cn %in% names(ftab) && !cn %in% names(ct))
       set(ct, j = cn, value = ftab[[cn]][match(ct$cell, ftab$cell)])
@@ -1049,6 +1056,7 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
   }
   lead = intersect(c("cell", "qc", "stratum", "fold", "null_cell", "n_calls", "n_events", "clone", "posterior", "doublet_like", "ref_pool"), names(ct))
   setcolorder(ct, lead)
+  if ("input_null" %in% names(ct)) setcolorder(ct, c(setdiff(names(ct), "input_null"), "input_null"))    # added last
   # normal mode: the cell's arm-level depth noise and its flag relative to its depth stratum (last columns; no call changes)
   if (mode == "normal") {
     dn = cell_depth_noise(long, ct$cell, if ("stratum" %in% names(ct)) ct$stratum else NULL, params)
@@ -1056,7 +1064,12 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
     res$notes = c(res$notes, depth_noise_note(ct, params))
   }
   res$cells = ct
-  if ("input_null" %in% names(ct)) setcolorder(ct, c(setdiff(names(ct), "input_null"), "input_null"))    # added last
+  # (normal mode lists the cells as its long table does)
+  res = if (mode == "tumour") restore_order(res, given) else
+    restore_order(res, if (is.null(given_rows)) c_sort(given) else given_rows$cell, given_rows)
+  if (!is.null(given_rows)) long = long[given_rows, on = c("cell", "region"), nomatch = NULL]
+  if (!identical(as.character(ftab$cell), given)) ftab = ftab[match(given, as.character(ftab$cell))]
+  if (isTRUE(embedding) && !is.null(res$embedding)) res$embedding = res$embedding[match(given, rownames(res$embedding)), , drop = FALSE]
 
   res$features = long
   res$feature_info = list(path = feat_path, file = feat_file, cells = ftab, phasing = features$phasing, phasing_chrom = features$phasing_chrom,
@@ -1403,6 +1416,9 @@ lasco_summary = function(obj) {
   nc = nrow(ct)
   add("cells", "cells", nc)
   if ("null_cell" %in% names(ct)) add("cells", "null_cells", sum(ct$null_cell %in% TRUE), nc)
+  if ("input_null" %in% names(ct))
+    add("cells", "input_null_cells", if (all(is.na(ct$input_null))) NA else sum(ct$input_null %in% TRUE), nc,
+        "cells the input null (depth t, allelic rho) was fitted on; NA: the features' own null fit")
   if ("multiplet" %in% names(ct)) add("cells", "multiplets", sum(ct$multiplet %in% TRUE), nc)
   if ("n_calls" %in% names(ct)) add("cells", "cells_with_reportable_call", sum(ct$n_calls > 0, na.rm = TRUE), nc)
   if ("n_events" %in% names(ct)) add("cells", "cells_with_event", sum(ct$n_events > 0, na.rm = TRUE), nc)
@@ -1416,9 +1432,6 @@ lasco_summary = function(obj) {
     f = as.data.table(obj$false_calls)[stratum == "all"]
     for (i in seq_len(nrow(f))) add("false_calls", paste0(f$class[i], "|per_1000"), f$per_1000[i], f$n_null[i], "null rows, CV thresholds")
     fs = as.data.table(obj$false_calls)[stratum != "all"]
-  if ("input_null" %in% names(ct))
-    add("cells", "input_null_cells", if (all(is.na(ct$input_null))) NA else sum(ct$input_null %in% TRUE), nc,
-        "cells the input null (depth t, allelic rho) was fitted on; NA: the features' own null fit")
     if (nrow(fs)) add("false_calls", "class_x_stratum_range_per_1000", min(fs$per_1000), nrow(fs), sprintf("max %.3f", max(fs$per_1000)))
     if ("window_gain_per_1000" %in% names(f))
       for (i in which(f$class %in% WINDOW_GAIN_CLASSES))

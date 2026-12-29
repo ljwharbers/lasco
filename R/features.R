@@ -1060,6 +1060,8 @@ restore_order = function(res, cells, rows = NULL) {
   if (!is.null(sel)) {
     res$null_fit$selection = order_selection(sel, cells)
   }
+  for (nm in names(res$null_fit$loh_label_centre))               # balanced_centre(): one row per cell (and sd_class)
+    res$null_fit$loh_label_centre[[nm]] = by_cell(res$null_fit$loh_label_centre[[nm]])
   if (!is.null(rows)) {
     rows = as.data.table(rows)
     # position of the rows of `d` in the input; the cell rows of the calls come first, the other levels stay behind them

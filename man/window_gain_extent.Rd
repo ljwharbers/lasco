@@ -12,7 +12,8 @@ window_gain_extent(
   tpar = NULL,
   params = caller_defaults(),
   regions = NULL,
-  w2 = Inf
+  w2 = Inf,
+  labels = NULL
 )
 }
 \arguments{
@@ -33,6 +34,10 @@ window_gain_extent(
 \code{window_gain} column, and the windowed gain LLR an arm needs to carry a second-tier chromosome gain (\code{Inf}, the
 default here: second-tier gains are not narrowed; \code{\link[=caller_normal]{caller_normal()}} passes \code{gain_window_min2}, or \code{Inf} with
 \code{gain_at_arm = FALSE})}
+
+\item{labels}{NULL (the labels of \code{calls}) or \code{calls} as \code{\link[=resolve_loh_label]{resolve_loh_label()}} labels it without a \code{centre} (same
+rows): gains are called by the depth relative to the cell's total, so whether an arm labelled gain by its z carries
+a depth gain is read from the labels relative to the total too (\code{\link[=caller_normal]{caller_normal()}} with re-centred cells)}
 }
 \value{
 \code{calls} with \code{reportable} and \code{resolved} updated on the rows reported at an arm's extent, and the arm rows

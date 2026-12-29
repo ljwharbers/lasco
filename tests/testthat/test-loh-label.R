@@ -312,3 +312,265 @@ test_that("the loh_label arguments of caller_normal() round-trip through caller.
   writeLines(yaml_lines(p), tf2)
   expect_equal(caller_params(tf2)$normal, p$normal)
 })
+
+# ---- the centre of the labels: the depth of the balanced arms (balanced_centre(), loh_label_centre) -------------
+
+# hand-made scored rows: 20 autosomes with arms and chromosome rows per cell. `state` per chromosome: "bal" (windowed LOH
+# LLR -20) or "loh" (+40); lr = the log2 depth ratio of its rows, with arm values lr -/+ 0.02 so that the arms have a spread
+lc_scores = function(cell, state, lr, votes = 60, sd_null = 0.5, jitter = 0.02) {
+  ch = paste0("chr", seq_along(state))
+  d = rbindlist(lapply(c("p", "q", ""), function(a) data.table(
+    cell = cell, region = paste0(ch, a), class = if (a == "") "chrom" else "arm", chrom = ch, wal_f980 = fifelse(state == "loh", 40, -20),
+    lr = lr + c(p = -jitter, q = jitter, 0)[if (a == "") 3 else a], n_hap = votes)))
+  d[, `:=`(sd_class = class, sd_null = sd_null, z = lr / sd_null, eligible = TRUE, allelic_ok = TRUE, stratum = "s")]
+  d[, lr := NULL][]
+}
+lc_state = rep(c("loh", "bal"), c(12, 8))
+lc_calls = function(sc, chroms = "chr1", state = "cnloh") sc[class == "chrom" & chrom %in% chroms,
+  .(cell, region, class, chrom, state = state, score = 30, thr = 5, called = TRUE, level = "cell", source = "cell",
+    reportable = TRUE, start = NA_real_, end = NA_real_)]
+
+test_that("balanced_centre: which cells are re-centred, the offset and why others are not", {
+  one = function(...) balanced_centre(lc_scores(...))$cells
+  # 12 of 20 chromosomes lost: the cell's mean lies near one copy, the balanced arms at + 0.8
+  sc = lc_scores("many", lc_state, fifelse(lc_state == "loh", -0.1, 0.8))
+  b = balanced_centre(sc)
+  expect_identical(b$cells$status, "recentred")
+  expect_identical(b$cells$n_loh_arms, 24L); expect_identical(b$cells$n_balanced_arms, 16L)
+  expect_equal(b$cells$offset, 0.8)
+  expect_equal(b$cells$spread, 0.02 * 1.4826)
+  # the spread of the arms also for the chromosome rows
+  expect_setequal(b$centre$sd_class, c("arm", "chrom"))
+  expect_equal(b$centre$sd, rep(b$cells$spread, 2)); expect_equal(b$centre$offset, c(0.8, 0.8))
+  # two lost chromosomes (4 LOH arms): the offset is reported, the cell keeps its centre
+  few = one("few", rep(c("loh", "bal"), c(2, 18)), rep(c(-1, 0.1), c(2, 18)))
+  expect_identical(few$status, "few LOH arms"); expect_equal(few$offset, 0.1)
+  # too few balanced arms, also when the arms have too few votes: no offset
+  fb = one("fb", rep(c("loh", "bal"), c(16, 4)), 0)
+  expect_identical(fb$status, "few balanced arms"); expect_true(is.na(fb$offset))
+  expect_identical(one("fv", lc_state, 0, votes = 14)$status, "few balanced arms")
+  # implausible centres: balanced arms nearly without reads; balanced arms that differ by more than one copy
+  expect_identical(one("off", lc_state, fifelse(lc_state == "loh", 0.2, -3.6))$status, "offset")
+  expect_identical(one("sp", lc_state, 0.5, jitter = 0.7)$status, "spread")
+  # a cell without arm rows has no centre; without the window column there is none for the run
+  two = balanced_centre(rbind(sc, sc[class == "chrom"][, cell := "noarms"]))
+  expect_identical(two$cells$status, c("recentred", "few LOH arms")); expect_identical(unique(two$centre$cell), "many")
+  expect_null(balanced_centre(sc[, !"wal_f980"]))
+  # chrX, depth-only and ineligible arms take no part
+  x = copy(sc)[class == "arm", eligible := chrom %in% paste0("chr", 1:12)]
+  expect_identical(balanced_centre(x)$cells$n_balanced_arms, 0L)
+  x = copy(sc)[class == "arm" & chrom == "chr1", chrom := "chrX"]
+  expect_identical(balanced_centre(x)$cells$n_loh_arms, 22L)
+})
+
+test_that("resolve_loh_label with a centre: the rule on the depth relative to the balanced arms, bounds on the scale of z", {
+  sh = caller_defaults()$shifts
+  lr = fifelse(lc_state == "loh", -0.1, 0.8)
+  lr[2] = 0.75; lr[3] = 1.5                                      # chr2 at two copies (2:0), chr3 at three (3:0)
+  sc = lc_scores("many", lc_state, lr)
+  cen = balanced_centre(sc)$centre
+  calls = lc_calls(sc, c("chr1", "chr2", "chr3"))
+  tpar = data.table(class = c("arm", "chrom"), stratum = "s", t_m = 0.1, t_s = 0.9, t_df = 6)
+  # relative to the cell's total: a loss is CN-LOH and the CN-LOH a gain
+  expect_identical(resolve_loh_label(calls, sc, q = 0.8)$state, c("cnloh", "gain", "gain"))
+  for (tp in list(NULL, tpar)) {
+    r = resolve_loh_label(calls, sc, q = 0.8, tpar = tp, centre = cen)
+    expect_identical(r$state, c("loss", "cnloh", "gain"))
+    sd = max(cen$sd[1], caller_defaults()$sd_floor)
+    m = if (is.null(tp)) 0 else 0.1
+    qq = if (is.null(tp)) qnorm(0.8) else 0.9 * qt(0.8, 6)
+    # z > label_z_up is (log2ratio - offset) / sd > the bound of the depth null
+    expect_equal((r$label_z_up * 0.5 - 0.8) / sd, rep(max(m + sh[["gain"]] / sd / 2, m + qq), 3))
+    expect_equal((r$label_z_dn * 0.5 - 0.8) / sd, rep(min(m + sh[["loss"]] / sd / 2, m - qq), 3))
+  }
+  # a cell that is not in the centre table: as without one
+  oth = copy(calls)[, cell := "other"]; so = copy(sc)[, cell := "other"]
+  expect_identical(resolve_loh_label(oth, so, q = 0.8, centre = cen), resolve_loh_label(oth, so, q = 0.8))
+  # one-copy rows are never re-centred
+  s1 = copy(sc)[region == "chr1", ploidy := 1L]
+  p1 = modifyList(caller_defaults(), list(haploid_model = TRUE))
+  expect_identical(resolve_loh_label(calls[1], s1, q = 0.8, params = p1, centre = cen), resolve_loh_label(calls[1], s1, q = 0.8, params = p1))
+})
+
+test_that("inherit_loh_label with a centre: the decisive exception uses the same depth as the labels", {
+  # chr1 CN-LOH at the depth of the balanced arms; its p arm is lost: z of the arm is near 0 relative to the total
+  sc = lc_scores("many", lc_state, fifelse(lc_state == "loh", -0.1, 0.8))
+  sc[region %in% c("chr1", "chr1q"), z := 0.8 / sd_null]
+  cen = balanced_centre(sc)$centre
+  x = sc[region %in% c("chr1", "chr1p"), .(cell, region, class, chrom, state = "cnloh", score = 30, thr = 5, called = TRUE,
+                                           level = "cell", source = "cell", reportable = TRUE)]
+  x[, `:=`(start = 0, end = fifelse(class == "chrom", 1e8, 4e7))]
+  lab = function(centre) label_config(resolve_loh_label(x, sc, q = 0.8, centre = centre), sc, caller_states("normal"))
+  l = lab(cen)
+  expect_identical(l[order(region), state], c("cnloh", "loss"))
+  expect_identical(inherit_loh_label(l, sc, centre = cen)[order(region), state], c("cnloh", "loss"))
+  expect_identical(inherit_loh_label(l, sc)[order(region), state], c("cnloh", "cnloh"))
+})
+
+# 110 female cells on the autosomes with chromosome-scale phasing: 15 chromosomes of 20 Mb (chr1-chr9, chr13-chr16,
+# chr21, chr22: lc_lost) and 7 of 12 Mb. Three nuclei lost one copy of every 20 Mb chromosome and have CN-LOH of
+# chr10; chr11, chr12 and chr17-chr20 (12 arms) stay balanced. Four nuclei carry one event each (loss of chr1, CN-LOH of chr2)
+lc_lost = paste0("chr", c(1:9, 13:16, 21, 22))
+lc_nuc = list(many = c(20L, 50L, 80L), loss = c(30L, 60L), cnloh = c(40L, 70L))
+lc_sim_run = function() {
+  if (is.null(ll_cache$lc)) {
+    ty = function(n) paste0("nucleus:", paste(lc_nuc[[n]], collapse = ","))
+    ev = rbind(data.table(chrom = c(lc_lost, "chr10"), start = 0, end = NA_real_, cnA = rep(1:2, c(15, 1)), cnB = 0L, type = ty("many")),
+               data.table(chrom = c("chr1", "chr2"), start = 0, end = NA_real_, cnA = 1:2, cnB = 0L, type = c(ty("loss"), ty("cnloh"))))
+    sim = simulate_scn(n_cells = 110, genome = sim_genome(setNames(rep(c(20e6, 12e6), c(15, 7)), c(lc_lost, paste0("chr", c(10:12, 17:20))))), sex = "female",
+                       cell_types = c(epi = 1), depth = c(meanlog = log(30000), sdlog = 0.2), events = ev, multiplet_rate = 0,
+                       phase_block_mean = 1e9, switch_rate = 2e-5, block_flip_prob = 0, seed = 1)
+    d = file.path(tempdir(), "label_centre"); unlink(d, recursive = TRUE)
+    invisible(capture.output(suppressMessages(write_sim_dataset(sim, d))))
+    fe = suppressWarnings(cell_features(d, cells = sim$scn$cells$cell, centromeres = wg_centromeres(sim$scn$bins), sex = "female",
+                                        method = "celltype", classes = c("arm", "chrom", "20Mb")))
+    unlink(d, recursive = TRUE)
+    run = function(...) suppressWarnings(caller_normal(fe$long, params = fe$params, regions = fe$regions, phasing = fe$phasing,
+                                                       n_draws = 200, pool_classes = character(), ...))
+    ll_cache$lc = list(cells = lapply(lc_nuc, function(i) sim$scn$cells$cell[i]), fe = fe, run = run, bal = run(gain_rule = "score"),
+                       tot = run(gain_rule = "score", loh_label_centre = "total"))
+  }
+  ll_cache$lc
+}
+
+test_that("loh_label_centre: the losses of a cell that lost most chromosomes are labelled loss, nothing else changes", {
+  skip_on_cran()
+  s = lc_sim_run()
+  chr = function(r, who) r$calls[level == "cell" & class == "chrom" & called == TRUE & reportable == TRUE & cell %in% s$cells[[who]]]
+  many = chr(s$bal, "many")
+  # relative to the cell's total (0.3.0) the losses are CN-LOH and the CN-LOH chromosome is a gain ...
+  m0 = chr(s$tot, "many")[chrom %in% lc_lost]
+  expect_gte(nrow(m0), 40L)
+  expect_gt(mean(m0$state == "cnloh"), 0.8)
+  expect_true(all(chr(s$tot, "many")[chrom == "chr10", state] == "gain"))
+  # ... relative to the balanced arms they are losses, and the CN-LOH chromosome is CN-LOH
+  l1 = many[chrom %in% lc_lost]
+  expect_identical(l1$region, m0$region)
+  expect_true(all(l1$state == "loss" & l1$config == "1:0" & l1$z < l1$label_z_dn))
+  expect_gte(nrow(many[chrom == "chr10"]), 2L)
+  expect_true(all(many[chrom == "chr10", state == "cnloh" & config == "2:0"]))
+  # nested rows and events follow: one loss event per lost chromosome
+  nr = s$bal$calls[level == "cell" & called == TRUE & cell %in% s$cells$many & chrom %in% lc_lost & class %in% LABEL_NEST_CLASSES]
+  expect_true(all(nr$state == "loss"))
+  ev = s$bal$events[level == "cell" & cell %in% s$cells$many & chrom %in% lc_lost]
+  expect_true(all(ev$state == "loss")); expect_identical(anyDuplicated(ev[, .(cell, chrom)]), 0L)
+  expect_identical(nrow(s$bal$events), nrow(s$tot$events))
+  # the cells with one event: the same rows as without a centre, with the right labels
+  expect_identical(s$bal$calls[!cell %in% s$cells$many], s$tot$calls[!cell %in% s$cells$many])
+  expect_true(all(chr(s$bal, "loss")$state == "loss")); expect_identical(nrow(chr(s$bal, "loss")), 2L)
+  expect_true(all(chr(s$bal, "cnloh")$state == "cnloh")); expect_identical(nrow(chr(s$bal, "cnloh")), 2L)
+  # labels only: scores, thresholds, called and reportable are the same
+  expect_identical(s$bal$scores, s$tot$scores)
+  expect_identical(s$bal$thresholds, s$tot$thresholds)
+  lab = c("state", "config", "resolved", "label_z_dn", "label_z_up")
+  expect_identical(s$bal$calls[, !lab, with = FALSE], s$tot$calls[, !lab, with = FALSE])
+  # the cells table names the re-centred cells and their offset (about one copy less than two: between 0.5 and 1.1)
+  ct = s$bal$cells
+  expect_setequal(ct[label_recentred == TRUE, cell], s$cells$many)
+  expect_true(all(ct[label_recentred == TRUE, depth_offset] > 0.5 & ct[label_recentred == TRUE, depth_offset] < 1.1))
+  expect_lt(ct[label_recentred == FALSE, max(abs(depth_offset))], 0.3)
+  nt = grep("^LOH label centre", s$bal$notes, value = TRUE)
+  expect_length(nt, 1L)
+  expect_match(nt, "3 of 110 cells have more than 5 LOH arms; 3 are labelled relative", fixed = TRUE)
+  expect_match(nt, "cnloh > loss: ", fixed = TRUE)
+})
+
+test_that("event_fdr labels borrowed null rows with the centre of the run (expected_false by state)", {
+  skip_on_cran()
+  # select_null_cells() leaves the nuclei that lost most chromosomes out of the null, but null cells flagged by the user
+  # are not screened: here these nuclei are flagged, and a named event without null rows borrows the null rows of the arms
+  s = lc_sim_run()
+  ev = function(d) rbind(d, copy(d[region == "chr3q"])[, `:=`(region = "ev_3q", class = "event", sd_class = "arm", null_region = FALSE)],
+                         use.names = TRUE)
+  long = ev(s$fe$long)[, null_cell := !cell %in% unlist(s$cells[c("loss", "cnloh")])]
+  run = function(centre) suppressWarnings(caller_normal(long, params = s$fe$params, regions = ev(s$fe$regions), phasing = s$fe$phasing,
+                                                        n_draws = 200, pool_classes = character(), gain_rule = "score",
+                                                        null_cells = "features", loh_label_centre = centre))
+  called = function(r) {
+    e = event_fdr(r)$expected_false[class == "event"]
+    expect_true(all(e$null_borrowed))
+    e[match(c("loss", "cnloh", "gain"), state), n_null_called]
+  }
+  rb = run("balanced")
+  expect_true(all(rb$scores[cell %in% s$cells$many & class == "arm" & chrom %in% lc_lost, is_null]))
+  expect_setequal(rb$cells[label_recentred == TRUE, cell], s$cells$many)
+  nb = called(rb); nt = called(run("total"))
+  # the called null rows are losses of these nuclei: loss relative to the balanced arms, CN-LOH relative to the total
+  expect_gte(nb[1], 3L)
+  expect_identical(nb, c(nb[1], 0L, 0L))
+  expect_identical(nt, c(0L, nb[1], 0L))
+})
+
+test_that("loh_label_centre: permuted input gives the same centres, labels and events, in the order given", {
+  skip_on_cran()
+  s = lc_sim_run()
+  set.seed(4); long = copy(s$fe$long)[sample(.N)]
+  a = s$bal
+  b = suppressWarnings(caller_normal(long, params = s$fe$params, regions = s$fe$regions, phasing = s$fe$phasing, n_draws = 200,
+                                     pool_classes = character(), gain_rule = "score"))
+  plain = function(d) { d = as.data.table(d)[]; setattr(d, "sorted", NULL); setattr(d, "index", NULL); d }
+  same = function(x, y, by, info) {
+    if (length(by)) y = y[x[, by, with = FALSE], on = by]
+    expect_equal(plain(x), plain(y), tolerance = 0, info = info)
+  }
+  ord = unique(as.character(long$cell))
+  expect_false(identical(ord, as.character(a$cells$cell)))
+  # the cells table: each cell keeps its own offset and flag, the rows are in the order given
+  expect_identical(as.character(b$cells$cell), ord)
+  expect_setequal(b$cells[label_recentred == TRUE, cell], s$cells$many)
+  same(a$cells, b$cells, "cell", "cells")
+  # the centres of null_fit
+  ca = a$null_fit$loh_label_centre; cb = b$null_fit$loh_label_centre
+  expect_identical(cb$cells$cell, ord)
+  expect_identical(unique(cb$centre$cell), ord[ord %in% s$cells$many])
+  same(ca$cells, cb$cells, "cell", "centre cells"); same(ca$centre, cb$centre, c("cell", "sd_class"), "centre")
+  # labels, events, notes and the expected false calls by state
+  expect_false(identical(b$calls$region, a$calls$region))
+  same(a$calls, b$calls, c("cell", "region"), "calls")
+  same(a$events, b$events, character(), "events")
+  expect_identical(a$notes, b$notes)
+  same(event_fdr(a)$expected_false, event_fdr(b)$expected_false, character(), "expected_false")
+})
+
+test_that("loh_label_centre \"total\" is the rule of 0.3.0, also without the windowed term and with loh_label \"score\"", {
+  skip_on_cran()
+  s = lc_sim_run()
+  expect_false(any(c("depth_offset", "label_recentred") %in% names(s$tot$cells)))
+  expect_null(s$tot$null_fit$loh_label_centre)
+  expect_false(any(grepl("^LOH label centre", s$tot$notes)))
+  # the labels of "total" are those of the steps without a centre on the score-labelled calls
+  r0 = s$run(loh_label = "score", gain_rule = "score")
+  rm = s$tot
+  p = rm$params; tp = rm$null_fit$tpar
+  expect_identical(rm$calls, inherit_loh_label(label_config(resolve_loh_label(r0$calls, r0$scores, q = 0.8, tpar = tp, params = p), r0$scores,
+                                                            caller_states("normal"), "max", p), r0$scores, tpar = tp, params = p,
+                                               regions = s$fe$regions))
+  # loh_label "score" does not look at the centre
+  expect_identical(s$run(loh_label = "score", gain_rule = "score", loh_label_centre = "total"), r0)
+  expect_false("depth_offset" %in% names(r0$cells))
+  # without the windowed term (block-phased input) no cell is re-centred and a note says why
+  rb = ll_run(loh_label = "z")
+  rbm = ll_run(loh_label = "z", loh_label_centre = "total")
+  expect_identical(rb$calls, rbm$calls); expect_identical(rb$cells, rbm$cells); expect_identical(rb$events, rbm$events)
+  expect_match(grep("^LOH label centre", rb$notes, value = TRUE), "needs the windowed allele term, column wal_f980", fixed = TRUE)
+  expect_error(ll_run(loh_label = "z", loh_label_centre = "arms"), "loh_label_centre must be 'balanced' or 'total'")
+  # caller.yaml and the argument agree
+  # the default changed on purpose after 0.3.0 (whose labels are those of "total")
+  expect_identical(formals(caller_normal)$loh_label_centre, "balanced")
+  expect_identical(caller_params()$normal$loh_label_centre, "balanced")
+  tf = tempfile(fileext = ".yaml"); writeLines(c("normal:", "  loh_label_centre: \"total\""), tf)
+  expect_identical(caller_params(tf)$normal$loh_label_centre, "total")
+  # the window gain rule calls the CN-LOH chromosome of these cells as a gain by its depth relative to the total: the
+  # centre does not change this call, and the note counts it
+  wb = s$run(); wt = s$run(loh_label_centre = "total")
+  lab = c("state", "config", "resolved", "label_z_dn", "label_z_up")
+  expect_identical(wb$calls[, !lab, with = FALSE], wt$calls[, !lab, with = FALSE])
+  g = wb$calls[level == "cell" & called == TRUE & reportable == TRUE & state == "gain" & cell %in% s$cells$many & is.na(label_z_up)]
+  expect_gte(nrow(g[region == "chr10"]), 2L)
+  expect_true(all(grepl("^window gain", g[region == "chr10", resolved])))
+  expect_match(grep("^LOH label centre", wb$notes, value = TRUE), sprintf("; %d of the %d reportable gain rows", nrow(g), nrow(g)), fixed = TRUE)
+  # event_fdr: p and q do not depend on the label
+  fb = event_fdr(s$bal); fm = event_fdr(s$tot)
+  expect_identical(fb$calls$p, fm$calls$p); expect_identical(fb$calls$q, fm$calls$q)
+  rm(list = "lc", envir = ll_cache)
+})

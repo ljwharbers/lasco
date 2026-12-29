@@ -10,7 +10,8 @@ inherit_loh_label(
   q = 0.99,
   tpar = NULL,
   params = caller_defaults(),
-  regions = NULL
+  regions = NULL,
+  centre = NULL
 )
 }
 \arguments{
@@ -26,6 +27,8 @@ inherit_loh_label(
 \item{params}{\code{\link[=caller_defaults]{caller_defaults()}} (\code{shifts}, \code{sd_floor})}
 
 \item{regions}{optional regions table to fill missing coordinates}
+
+\item{centre}{the \code{centre} table given to \code{\link[=resolve_loh_label]{resolve_loh_label()}} (the decisive exception uses the same depth), or NULL}
 }
 \value{
 \code{calls} with the inherited labels

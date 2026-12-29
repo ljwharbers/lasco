@@ -948,7 +948,8 @@ utils::globalVariables(c("hyp", "kind", "call_s_comb", "n_called"))
 #' @param opts tumour-mode options ([clone_defaults()])
 #' @param verbose log progress
 #' @return `lasco` (mode tumour) with clones, assignments, segments, profiles, calls (plus `extra`:
-#'   intermediate results in `null_fit$clones`). `clones` has one row per clone and one row per doublet clone of the
+#'   intermediate results in `null_fit$clones`). `cells` is the cells table of `feat` with `input_null`: whether the
+#'   input null was fitted on the cell (NA when `feat` carries its own null fit). `clones` has one row per clone and one row per doublet clone of the
 #'   final clone ids (`doublet` TRUE: flagged by an EM round since the clone ids were last numbered, and dissolved, so it
 #'   has no segments, profiles or assigned cells); every clone id in it is unique. Every doublet flag of the run, with
 #'   the round, the clone id at that time, the best pair, its members and its id set (`ids`: `global`, `trunk` or
@@ -984,6 +985,7 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
       stop("caller_tumour: no allele votes outside opts$allelic_exclude (", paste(opts$allelic_exclude, collapse = ", "),
            "); the tumour mode needs read-phased allele votes", call. = FALSE)
   }
+  cells_tab = copy(inp$cells)[, input_null := if (is.null(inp$null_cells)) NA else cell %in% inp$null_cells]
   mult_prob = NULL; mult = character()
   if (!is.null(md)) {
     mult_prob = stats::setNames(pmin(pmax(as.numeric(md$prob), 0), 1), as.character(md$cell))
@@ -1558,7 +1560,7 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
   events = consolidate_calls(if (is.null(calls)) data.table(cell = character(), region = character(), class = character(),
                                chrom = character(), start = numeric(), end = numeric(), state = character(), score = numeric(),
                                called = logical(), level = character(), reportable = logical()) else calls, all_regions)
-  new_lasco("tumour", cells = inp$cells, regions = all_regions, features = NULL, thresholds = thresholds, calls = calls, events = events,
+  new_lasco("tumour", cells = cells_tab, regions = all_regions, features = NULL, thresholds = thresholds, calls = calls, events = events,
               clones = clone_tab, assignments = asg, segments = sg, profiles = st$profiles,
               null_fit = list(tpar = inp$tpar, rho = inp$rho, ref_thr = cr$thr, rho_confirm = rho_c, tpar_confirm = tpar_c,
                               rho_pool_features = rho_feat, ref_null = ref_null, confirm_null = null_confirm,
@@ -1571,4 +1573,4 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
               params = c(params, list(tumour = opts)), notes = notes)
 }
 utils::globalVariables(c("pool_cells", "imb", "prob", "N", "i.c", "i.a", "i.clone", "i.thr", "n_null", "n_members", "normal", "baseline",
-                         "trunk", "p_trunk", "clones", "mix_prior", "ids"))
+                         "trunk", "p_trunk", "clones", "mix_prior", "ids", "input_null"))

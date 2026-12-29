@@ -978,7 +978,7 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
       say("rebuilding 1 Mb window depth (model) for the clone pseudobulks")
       features$win = feature_windows(dir, features, "model")
     }
-    null_note = NULL
+    null_note = NULL; fitted_on = NULL
     own_nf = !is.null(features$null_fit)   # recorded before the fit below fills features$null_fit
     if (!own_nf) {
       # depth t null and allelic rho on the null rows of the flagged null cells; without any (or with
@@ -995,6 +995,7 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
                           if (flagged) "with null_cells = \"select\"" else "without flagged null cells",
                           if (nf$source == "selected") sprintf("the %d cells without a call on the null rows", length(nf$null_cells)) else
                             "all cells, tumour cells included (no stable set of cells without a call on the null rows)",
+        fitted_on = nf$null_cells            # the cells table's `input_null`
                           if (is.null(nf$caution)) "" else paste0("; ", nf$caution),
                           if (flagged) "the flagged null cells (without null_cells = \"select\") give a better null" else
                             "copy-number-normal cells flagged as `flat` in `cell_meta` (or given as `null_cells`) give a better null"),
@@ -1018,6 +1019,7 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
   # cells table: QC, stratum, fold, null cell, number of reportable cell calls, clone columns
   ct = as.data.table(res$cells)
   ct[, cell := as.character(cell)]
+    if (!is.null(fitted_on)) res$cells[, input_null := cell %in% fitted_on]
   if (!is.null(ftab)) {
     for (cn in c("qc_pass", "n_frag", "stratum", "fold", "cell_type")) if (cn %in% names(ftab) && !cn %in% names(ct))
       set(ct, j = cn, value = ftab[[cn]][match(ct$cell, ftab$cell)])
@@ -1054,6 +1056,7 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
     res$notes = c(res$notes, depth_noise_note(ct, params))
   }
   res$cells = ct
+  if ("input_null" %in% names(ct)) setcolorder(ct, c(setdiff(names(ct), "input_null"), "input_null"))    # added last
 
   res$features = long
   res$feature_info = list(path = feat_path, file = feat_file, cells = ftab, phasing = features$phasing, phasing_chrom = features$phasing_chrom,
@@ -1182,7 +1185,7 @@ utils::globalVariables("part")
 #' Write a caller result to a directory
 #'
 #' Flat tables: `cells.tsv` (cell, qc, stratum, fold, null_cell, n_calls, n_events, clone / posterior /
-#' doublet_like / ref_pool when present; normal mode also depth_noise and noisy_depth, [cell_depth_noise()]), `calls.tsv` (cell- and clone-level calls: called rows in normal mode,
+#' doublet_like / ref_pool when present; tumour mode also `input_null`, the cells the input null was fitted on; normal mode also depth_noise and noisy_depth, [cell_depth_noise()]), `calls.tsv` (cell- and clone-level calls: called rows in normal mode,
 #' all inherited / confirmed rows in tumour mode), `pooled_calls.tsv` (called pool rows), `events.tsv`,
 #' `thresholds.tsv`, `null_fit.tsv` (depth t rows + rho; normal mode with the windowed allele term also
 #' `allelic_rho_window`; tumour mode also `reference_thr`, the threshold of [clean_reference()], and the confirmation
@@ -1377,7 +1380,8 @@ read_lasco = function(out) {
 #'
 #' @param obj `lasco`
 #' @return data.table section, item, value, n (denominator or count), note. Sections: `cells` (cells, null
-#'   cells, multiplets, cells with a reportable call / event), `calls` (called cell / pool / clone rows per
+#'   cells, multiplets, cells with a reportable call / event; tumour mode: `input_null_cells`, the cells the input null
+#'   was fitted on, NA when the features brought their own null fit), `calls` (called cell / pool / clone rows per
 #'   level, class and state; `n` = reportable among them), `false_calls` (null false calls per 1,000 per class
 #'   over all strata; `n` = null rows; with the window gain rule also `<class>|window_gain_per_1000`, the null rows
 #'   passing it), `false_events` (false autosomal arm calls per null cell, any state and
@@ -1412,6 +1416,9 @@ lasco_summary = function(obj) {
     f = as.data.table(obj$false_calls)[stratum == "all"]
     for (i in seq_len(nrow(f))) add("false_calls", paste0(f$class[i], "|per_1000"), f$per_1000[i], f$n_null[i], "null rows, CV thresholds")
     fs = as.data.table(obj$false_calls)[stratum != "all"]
+  if ("input_null" %in% names(ct))
+    add("cells", "input_null_cells", if (all(is.na(ct$input_null))) NA else sum(ct$input_null %in% TRUE), nc,
+        "cells the input null (depth t, allelic rho) was fitted on; NA: the features' own null fit")
     if (nrow(fs)) add("false_calls", "class_x_stratum_range_per_1000", min(fs$per_1000), nrow(fs), sprintf("max %.3f", max(fs$per_1000)))
     if ("window_gain_per_1000" %in% names(f))
       for (i in which(f$class %in% WINDOW_GAIN_CLASSES))

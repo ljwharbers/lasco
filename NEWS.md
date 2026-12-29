@@ -9,6 +9,11 @@
   in the notes, as before; samples with flagged null cells (`flat` in `cell_meta`, `null_cells`) never stop here. The
   same holds for `tumour_null_fit()` and for `caller_tumour()` on features without a null fit.
 
+* **Tumour mode: `cells.tsv` lists the cells the input null was fitted on.** New last column `input_null` (TRUE for the
+  flagged, the selected or all cells, whichever the null was fitted on; NA when the features bring their own null fit)
+  and a new row `input_null_cells` in `summary.tsv` with their number. `null_cell` keeps its meaning (the cells flagged
+  by the user). `caller_tumour()` adds the column too when it fits the null itself.
+
 # lasco 0.3.0
 
 * **Normal mode: overlapping calls of one cell and state are one event (new caller parameter `event_min_overlap`,

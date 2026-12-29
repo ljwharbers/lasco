@@ -34,7 +34,8 @@ confirmation null and of the reference cleaning, \code{\link[=clean_reference]{c
 }
 \value{
 \code{lasco} (mode tumour) with clones, assignments, segments, profiles, calls (plus \code{extra}:
-intermediate results in \code{null_fit$clones}). \code{clones} has one row per clone and one row per doublet clone of the
+intermediate results in \code{null_fit$clones}). \code{cells} is the cells table of \code{feat} with \code{input_null}: whether the
+input null was fitted on the cell (NA when \code{feat} carries its own null fit). \code{clones} has one row per clone and one row per doublet clone of the
 final clone ids (\code{doublet} TRUE: flagged by an EM round since the clone ids were last numbered, and dissolved, so it
 has no segments, profiles or assigned cells); every clone id in it is unique. Every doublet flag of the run, with
 the round, the clone id at that time, the best pair, its members and its id set (\code{ids}: \code{global}, \code{trunk} or

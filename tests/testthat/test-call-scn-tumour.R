@@ -198,7 +198,7 @@ test_that("tumour_null_fit / call_scn: without a stable selection a null of all 
   expect_identical(nf$source, "flagged")
   expect_gt(nf$rho, 0.1)
   expect_identical(tumour_null_fit(lf, select = TRUE)$source, "all")
-  # the opt-in goes on with a caution, in the notes and the warning
+  # the opt-in goes on with a caution, in the notes and the warning; every cell is listed as an input null cell
   pa = modifyList(caller_defaults(), list(allow_null_share = TRUE))
   n1 = tumour_null_fit(ls, params = pa)
   expect_identical(n1$source, "all")
@@ -206,6 +206,7 @@ test_that("tumour_null_fit / call_scn: without a stable selection a null of all 
   x = call_w(sim_dir("sim_tum2"), "tumour", features = fs, params = pa, verbose = FALSE)
   expect_true(any(grepl("above that of normal cells (null_max_rho 0.1)", x$w, fixed = TRUE)))
   expect_true(any(grepl("; caution: .*above that of normal cells", x$r$notes)))
+  expect_true(all(x$r$cells$input_null))
 })
 
 test_that("tumour_null_fit: a selection below max_share with the rho of tumour cells stops; the opt-in goes on", {
@@ -223,6 +224,37 @@ test_that("tumour_null_fit: a selection below max_share with the rho of tumour c
   expect_gt(n1$rho, 0.1)
   expect_match(n1$caution, "above that of normal cells (null_max_rho 0.1)", fixed = TRUE)
   expect_false(any(tc[1:30] %in% n1$null_cells))
+})
+
+test_that("cells table: input_null lists the cells the input null was fitted on; the summary counts them", {
+  feat = tum2_features()
+  d = sim_dir("sim_tum2")
+  nn = tum2_normal_cells()
+  n_in = function(r) lasco_summary(r)[item == "input_null_cells", value]
+  # selected
+  r = suppressWarnings(call_scn(d, "tumour", features = feat, verbose = FALSE))
+  nf = tumour_null_fit(feat$long)
+  expect_identical(tail(names(r$cells), 1), "input_null")
+  expect_type(r$cells$input_null, "logical")
+  expect_setequal(r$cells[input_null == TRUE, cell], nf$null_cells)
+  expect_false(any(r$cells$null_cell %in% TRUE))                         # no cell was flagged: null_cell keeps its meaning
+  expect_equal(as.numeric(n_in(r)), length(nf$null_cells))
+  out = file.path(tempdir(), "callscn_input_null")
+  write_lasco(r, out)
+  expect_identical(fread(file.path(out, "cells.tsv"))$input_null, r$cells$input_null)
+  expect_equal(as.numeric(fread(file.path(out, "summary.tsv"))[item == "input_null_cells", value]), length(nf$null_cells))
+  # flagged
+  rf = call_scn(d, "tumour", features = feat, null_cells = nn, verbose = FALSE)
+  expect_setequal(rf$cells[input_null == TRUE, cell], nn)
+  expect_identical(rf$cells$input_null, rf$cells$null_cell)
+  # the features' own null fit: not known
+  f0 = feat; f0$null_fit = nf[c("tpar", "rho")]
+  r0 = suppressWarnings(call_scn(d, "tumour", features = f0, verbose = FALSE))
+  expect_true(all(is.na(r0$cells$input_null)))
+  expect_true(is.na(n_in(r0)))
+  # a direct caller_tumour() call: the same column
+  f0$null_fit = NULL
+  expect_setequal(caller_tumour(f0, verbose = FALSE)$cells[input_null == TRUE, cell], nf$null_cells)
 })
 
 test_that("call_scn.R --allow-null-share FALSE overrides the caller config's true", {

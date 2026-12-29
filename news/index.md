@@ -2,6 +2,32 @@
 
 ## lasco (development version)
 
+- **Normal mode: in cells with many LOH regions, loss and CN-LOH are
+  told apart by the depth relative to the cell’s balanced arms (new
+  caller parameter `loh_label_centre`, default `"balanced"`; new columns
+  `depth_offset` and `label_recentred` in `cells.tsv`).** The depth of a
+  cell is relative to its own total, i.e. to its mean copy number. A
+  cell that lost one copy of many chromosomes has a mean near one copy,
+  so its losses lie only a little below the centre and were labelled
+  CN-LOH. In a cell with more than 5 LOH arms (windowed LOH LLR above
+  `win_min`) and at least 10 balanced arms, the depth labels
+  (`loh_label: "z"`) now use the median depth of the balanced arms as
+  two copies and the spread of the cell’s balanced regions as its noise,
+  with the bounds of `loh_label_q` as before (`label_z_dn` and
+  `label_z_up` stay on the scale of `z`). A cell whose balanced arms
+  give no plausible centre (an offset above 1.5, or a spread above the
+  loss shift) is labelled as before. Labels only: calls, scores and
+  thresholds do not change; the configurations, the labels of nested
+  rows, events, retained homologs and the counts by state follow the
+  labels. The gain calls of these cells stay relative to the total; a
+  run note gives the re-centred cells, the changed labels and the gains
+  that do not lie above the balanced arms. Input without the windowed
+  allele term (block-only phasing) is labelled as before.
+  `loh_label_centre: "total"` (`normal:` block of `caller.yaml`,
+  argument of
+  [`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md))
+  gives the labels of 0.3.0.
+
 - **Tumour mode without flagged null cells: a contaminated input null
   stops the run whatever its share of the cells.** The input null (depth
   t, allelic rho) comes from a selection of null cells, or from all

@@ -84,7 +84,8 @@ the <code>"z"</code> gain gate of <code><a href="resolve_nested.html">resolve_ne
 <span>  scores <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  q <span class="op">=</span> <span class="fl">0.95</span>,</span>
 <span>  tpar <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  params <span class="op">=</span> <span class="fu"><a href="caller_defaults.html">caller_defaults</a></span><span class="op">(</span><span class="op">)</span></span>
+<span>  params <span class="op">=</span> <span class="fu"><a href="caller_defaults.html">caller_defaults</a></span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  centre <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -112,6 +113,10 @@ the <code>"z"</code> gain gate of <code><a href="resolve_nested.html">resolve_ne
 <dt id="arg-params">params<a class="anchor" aria-label="anchor" href="#arg-params"></a></dt>
 <dd><p><code><a href="caller_defaults.html">caller_defaults()</a></code> (<code>shifts</code>, <code>sd_floor</code>)</p></dd>
 
+
+<dt id="arg-centre">centre<a class="anchor" aria-label="anchor" href="#arg-centre"></a></dt>
+<dd><p>NULL (depth relative to the cell's total) or the <code>centre</code> table of <code><a href="balanced_centre.html">balanced_centre()</a></code></p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -134,6 +139,9 @@ uncalled rows, other states, depth-only rows (<code>allelic_ok</code> FALSE: mal
 A class x stratum without a fit takes the fit of its <code>sd_class</code> (<code><a href="resolve_nested.html">resolve_nested()</a></code>); without one it stops.
 <code><a href="caller_normal.html">caller_normal()</a></code> applies it by default (<code>loh_label = "z"</code>, at <code>loh_label_q = 0.80</code>); this function's own default
 <code>q</code> stays 0.95.</p>
+<p>With <code>centre</code> the rows of its cells are labelled by their depth relative to the cell's balanced arms
+(<code><a href="balanced_centre.html">balanced_centre()</a></code>) with the same rule; the bounds are given on the scale of the row's z, so <code>z &gt; label_z_up</code> and
+<code>z &lt; label_z_dn</code> hold for these rows too.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

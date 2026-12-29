@@ -300,18 +300,30 @@ calls</td>
 </tr>
 <tr class="odd">
 <td>
+<code>depth_offset</code>, <code>label_recentred</code>
+</td>
+<td>normal mode with <code>loh_label: "z"</code>,
+<code>loh_label_centre: "balanced"</code> (the defaults) and the
+windowed allele term: the median log2 depth ratio of the cell’s balanced
+arms, i.e. their depth relative to the cell’s mean (NA with fewer than
+10 balanced arms), and whether the LOH labels of the cell are relative
+to it (<a href="lasco-calling-details.html#cells-with-many-loh-regions">Cells with
+many LOH regions</a>)</td>
+</tr>
+<tr class="even">
+<td>
 <code>clone</code>, <code>posterior</code>,
 <code>doublet_like</code>, <code>ref_pool</code>,
 <code>assigned</code>
 </td>
 <td>tumour mode: as in <code>assignments.tsv</code> (<a href="#clone-tables-tumour-mode">Clone tables</a>)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>group</code></td>
 <td>tumour mode: the <code>group</code> column of <code>cell_meta</code>
 (NA without one)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>flat</code></td>
 <td>tumour mode: the <code>flat</code> column of <code>cell_meta</code>
 (with <code>null_cells</code> given: whether the cell is one of them);
@@ -424,7 +436,7 @@ that gives it; NA on other rows, absent under the score rule (<a href="lasco-cal
 </td>
 <td>normal mode with <code>loh_label: "z"</code> (the default): on the
 called per-cell loss / CN-LOH rows with allele votes, the depth bounds
-of their label (<a href="lasco-calling-details.html#loh-labels-normal-mode">LOH
+of their label on the scale of <code>z</code> (<a href="lasco-calling-details.html#loh-labels-normal-mode">LOH
 labels</a>); NA on other rows, absent with
 <code>loh_label: "score"</code>
 </td>

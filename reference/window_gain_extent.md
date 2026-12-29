@@ -39,7 +39,8 @@ window_gain_extent(
   tpar = NULL,
   params = caller_defaults(),
   regions = NULL,
-  w2 = Inf
+  w2 = Inf,
+  labels = NULL
 )
 ```
 
@@ -92,6 +93,17 @@ window_gain_extent(
   (`Inf`, the default here: second-tier gains are not narrowed;
   [`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
   passes `gain_window_min2`, or `Inf` with `gain_at_arm = FALSE`)
+
+- labels:
+
+  NULL (the labels of `calls`) or `calls` as
+  [`resolve_loh_label()`](https://ljwharbers.github.io/lasco/reference/resolve_loh_label.md)
+  labels it without a `centre` (same rows): gains are called by the
+  depth relative to the cell's total, so whether an arm labelled gain by
+  its z carries a depth gain is read from the labels relative to the
+  total too
+  ([`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
+  with re-centred cells)
 
 ## Value
 

@@ -122,6 +122,40 @@ contrast) is labelled CN-LOH. The run notes count the relabelled rows
 per direction.</p>
 </div>
 <div class="section level3">
+<h3 id="cells-with-many-loh-regions">Cells with many LOH regions<a class="anchor" aria-label="anchor" href="#cells-with-many-loh-regions"></a>
+</h3>
+<p>The depth of a cell is relative to its own total, i.e. to its mean
+copy number. A cell that lost one copy of many chromosomes has a mean
+near one copy, so its losses have a z only a little below 0 and would be
+labelled CN-LOH, while the chromosomes that kept both homologs lie well
+above 0. With <code>loh_label_centre: "balanced"</code> (the default)
+the labels of such a cell are relative to its balanced arms
+(<code><a href="../reference/balanced_centre.html">?balanced_centre</a></code>). Among its autosomal arms, an LOH arm
+has a windowed LOH LLR (<code>wal_f980</code>) above
+<code>win_min</code>; a balanced arm has a negative one and at least 15
+votes. In a cell with more than 5 LOH arms and at least 10 balanced
+arms, the median log2 depth ratio of the balanced arms
+(<code>depth_offset</code> in <code>cells.tsv</code>) is subtracted and
+the spread of the cell’s balanced regions takes the place of its null
+spread; the bounds are those above. <code>label_z_dn</code> and
+<code>label_z_up</code> are written on the scale of <code>z</code>, so
+<code>z &lt; label_z_dn</code> still reads as loss.</p>
+<p>The cell keeps its total as the centre when the offset cannot be a
+shift of the centre by copy number (more than 1.5 in size) or when the
+balanced arms scatter by more than the loss shift (0.98), so that they
+give no centre. Such cells, and cells with 5 or fewer LOH arms, are
+labelled as in 0.3.0. The rule needs the windowed allele term: with
+block-only phasing no cell is re-centred, and a run note says so.</p>
+<p>Only labels of LOH rows use this centre. Scores, thresholds and gain
+calls stay relative to the total, so in a re-centred cell a chromosome
+at the depth of the balanced arms can be called as a gain, also a CN-LOH
+chromosome, which the window gain rule then reports as <code>3:0</code>;
+the run note counts the reportable gain rows that do not lie above the
+balanced arms. “Balanced” is taken as two copies: in a genome-doubled
+nucleus the labels are relative to 2:2, and a 2:0 region reads as loss.
+<code>loh_label_centre: "total"</code> gives the labels of 0.3.0.</p>
+</div>
+<div class="section level3">
 <h3 id="label-inheritance-of-nested-rows">Label inheritance of nested rows<a class="anchor" aria-label="anchor" href="#label-inheritance-of-nested-rows"></a>
 </h3>
 <p>Each row is labelled on its own z, so the nested rows of one event

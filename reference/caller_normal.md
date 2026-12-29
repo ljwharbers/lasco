@@ -56,7 +56,8 @@ caller_normal(
   gain_window_q = 0.99,
   gain_window_min = 15,
   gain_window_min2 = 3,
-  gain_at_arm = TRUE
+  gain_at_arm = TRUE,
+  loh_label_centre = "balanced"
 )
 ```
 
@@ -234,6 +235,15 @@ caller_normal(
   in lasco 0.2.2; the second tier itself and the extent of the gains
   with a passing arm do not depend on it
 
+- loh_label_centre:
+
+  the depth that `loh_label = "z"` takes as two copies: `"balanced"`
+  (default: in cells with many LOH arms the median depth of the balanced
+  arms,
+  [`balanced_centre()`](https://ljwharbers.github.io/lasco/reference/balanced_centre.md);
+  needs the windowed allele term) or `"total"` (the depth relative to
+  the cell's total in every cell, the rule of lasco 0.3.0)
+
 ## Value
 
 `lasco` (mode normal) with `scores`, `thresholds` (column `level`: cell
@@ -251,7 +261,11 @@ also `wg`, `wg_f`, `gate_z`, `gate_thr`, `config`), `events` (with
 table with `params$calib = "votes"`; `rho_chrom`: the
 [`rho_by_chrom()`](https://ljwharbers.github.io/lasco/reference/rho_by_chrom.md)
 table with `params$calib_rho = "chrom"`; with `loh_label = "z"` also
-`loh_label = list(rule, q)`; with the window gain rule applied also
+`loh_label = list(rule, q)`, and with `loh_label_centre = "balanced"`
+and the windowed allele term `loh_label_centre`, the
+[`balanced_centre()`](https://ljwharbers.github.io/lasco/reference/balanced_centre.md)
+list, and the cells table `depth_offset` and `label_recentred`; with the
+window gain rule applied also
 `gain_rule = list(rule, q, w, f, gain_gate, w2)`; with
 `gain_rule = "auto"` also
 `resolved_gain_rule = list(requested, rule, reason)`)
@@ -352,17 +366,30 @@ default `loh_label_q = 0.80` trades labels of null-depth CN-LOH rows for
 the labels of real 3:0 gains and losses with a weak depth contrast
 (benchmarked on real data); a true loss whose z is not beyond the lower
 bound (a noisy cell, a weak depth contrast) is labelled CN-LOH. The
-calls then carry `label_z_dn`, `label_z_up` (the bounds used) and
-`config`, the nominal copy-number configuration of the label of each
-called per-cell row: `1:0` loss, `2:0` cnloh, `3:0` a gain relabelled
-from an LOH row (complete LOH with raised depth: three or more copies of
-one haplotype), and for other gains the gain row with the better allelic
-fit (`2:1` or `3:1`). The events carry the `config` of their top region.
-Each row is labelled on its own z, so the nested rows of one cell and
-chromosome can disagree (a 20 Mb tile labelled gain under a
-chromosome-wide CN-LOH); as the last label step, the called rows of the
-LOH family (loss 1:0, CN-LOH 2:0, gain 3:0) nested in a larger called,
-reportable LOH-family row of the cell take its label and configuration
+depth of a cell is relative to its own total, i.e. to its mean copy
+number, which is near one copy in a cell that lost one copy of many
+chromosomes; with `loh_label_centre = "balanced"` (the default) the
+labels of cells with more than 5 LOH arms are relative to the depth of
+the cell's balanced arms
+([`balanced_centre()`](https://ljwharbers.github.io/lasco/reference/balanced_centre.md);
+cells without a plausible centre keep the total). This needs the
+windowed allele term (`wal_f<fff>`, chromosome-scale phasing): without
+it (block-phased input) no cell is re-centred and a run note says so.
+Only the labels of LOH rows, and what follows from them, use this
+centre: scores, thresholds and the gain calls stay relative to the
+total, and a run note counts the reportable gains of the re-centred
+cells that do not lie above their balanced arms. The calls then carry
+`label_z_dn`, `label_z_up` (the bounds used) and `config`, the nominal
+copy-number configuration of the label of each called per-cell row:
+`1:0` loss, `2:0` cnloh, `3:0` a gain relabelled from an LOH row
+(complete LOH with raised depth: three or more copies of one haplotype),
+and for other gains the gain row with the better allelic fit (`2:1` or
+`3:1`). The events carry the `config` of their top region. Each row is
+labelled on its own z, so the nested rows of one cell and chromosome can
+disagree (a 20 Mb tile labelled gain under a chromosome-wide CN-LOH); as
+the last label step, the called rows of the LOH family (loss 1:0, CN-LOH
+2:0, gain 3:0) nested in a larger called, reportable LOH-family row of
+the cell take its label and configuration
 ([`inherit_loh_label()`](https://ljwharbers.github.io/lasco/reference/inherit_loh_label.md)),
 except an arm / 50 Mb row whose own loss / gain label is decisive (z
 beyond the 0.99 null quantile); a run note counts the inherited labels.
@@ -382,9 +409,11 @@ inheritance
 The inheritance changes no `reportable` flag and its parents must be
 reportable, so a chromosome gain reported at arm level passes no label
 on and the inheritance cannot undo the extent rule; the extent rule
-changes no label. The extent rule and the inheritance decide per cell x
-chromosome on sorted rows, so their result does not depend on the row
-order.
+changes no label. In the cells re-centred by `loh_label_centre` the
+extent rule reads the labels relative to the total, as the gains are, so
+the centre changes no `reportable` flag either. The extent rule and the
+inheritance decide per cell x chromosome on sorted rows, so their result
+does not depend on the row order.
 
 Per-cell gains (`gain_rule`): with the score rule (`"score"`, the rule
 of earlier versions) a per-cell gain is a row whose best-scoring state

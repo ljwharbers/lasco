@@ -97,8 +97,8 @@ null_selection_check(
   arguments that decide the label and the reportable flag of a call
   (`resolve_gains`, `gain_min_dl`, `gain_gate`, `gain_gate_q`,
   `loh_label`, `loh_label_q`, `gain_rule`, `gain_window_q`,
-  `gain_window_min`, `gain_window_min2`, `gain_at_arm`), for the table
-  by state; default: those of
+  `gain_window_min`, `gain_window_min2`, `gain_at_arm`,
+  `loh_label_centre`), for the table by state; default: those of
   [`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md).
   The exceedances do not depend on them
   ([`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)

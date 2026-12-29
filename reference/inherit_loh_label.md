@@ -24,7 +24,8 @@ inherit_loh_label(
   q = 0.99,
   tpar = NULL,
   params = caller_defaults(),
-  regions = NULL
+  regions = NULL,
+  centre = NULL
 )
 ```
 
@@ -62,6 +63,12 @@ inherit_loh_label(
 - regions:
 
   optional regions table to fill missing coordinates
+
+- centre:
+
+  the `centre` table given to
+  [`resolve_loh_label()`](https://ljwharbers.github.io/lasco/reference/resolve_loh_label.md)
+  (the decisive exception uses the same depth), or NULL
 
 ## Value
 

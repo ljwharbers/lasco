@@ -45,6 +45,40 @@ is not below `label_z_dn` (a cell with a large null spread, e.g. a
 highly aneuploid cell, or a weak depth contrast) is labelled CN-LOH. The
 run notes count the relabelled rows per direction.
 
+### Cells with many LOH regions
+
+The depth of a cell is relative to its own total, i.e. to its mean copy
+number. A cell that lost one copy of many chromosomes has a mean near
+one copy, so its losses have a z only a little below 0 and would be
+labelled CN-LOH, while the chromosomes that kept both homologs lie well
+above 0. With `loh_label_centre: "balanced"` (the default) the labels of
+such a cell are relative to its balanced arms
+([`?balanced_centre`](https://ljwharbers.github.io/lasco/reference/balanced_centre.md)).
+Among its autosomal arms, an LOH arm has a windowed LOH LLR (`wal_f980`)
+above `win_min`; a balanced arm has a negative one and at least 15
+votes. In a cell with more than 5 LOH arms and at least 10 balanced
+arms, the median log2 depth ratio of the balanced arms (`depth_offset`
+in `cells.tsv`) is subtracted and the spread of the cell’s balanced
+regions takes the place of its null spread; the bounds are those above.
+`label_z_dn` and `label_z_up` are written on the scale of `z`, so
+`z < label_z_dn` still reads as loss.
+
+The cell keeps its total as the centre when the offset cannot be a shift
+of the centre by copy number (more than 1.5 in size) or when the
+balanced arms scatter by more than the loss shift (0.98), so that they
+give no centre. Such cells, and cells with 5 or fewer LOH arms, are
+labelled as in 0.3.0. The rule needs the windowed allele term: with
+block-only phasing no cell is re-centred, and a run note says so.
+
+Only labels of LOH rows use this centre. Scores, thresholds and gain
+calls stay relative to the total, so in a re-centred cell a chromosome
+at the depth of the balanced arms can be called as a gain, also a CN-LOH
+chromosome, which the window gain rule then reports as `3:0`; the run
+note counts the reportable gain rows that do not lie above the balanced
+arms. “Balanced” is taken as two copies: in a genome-doubled nucleus the
+labels are relative to 2:2, and a 2:0 region reads as loss.
+`loh_label_centre: "total"` gives the labels of 0.3.0.
+
 ### Label inheritance of nested rows
 
 Each row is labelled on its own z, so the nested rows of one event could

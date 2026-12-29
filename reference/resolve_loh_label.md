@@ -33,7 +33,8 @@ resolve_loh_label(
   scores = NULL,
   q = 0.95,
   tpar = NULL,
-  params = caller_defaults()
+  params = caller_defaults(),
+  centre = NULL
 )
 ```
 
@@ -69,6 +70,11 @@ resolve_loh_label(
   [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md)
   (`shifts`, `sd_floor`)
 
+- centre:
+
+  NULL (depth relative to the cell's total) or the `centre` table of
+  [`balanced_centre()`](https://ljwharbers.github.io/lasco/reference/balanced_centre.md)
+
 ## Value
 
 `calls` with the new label in `state`, `resolved`
@@ -100,3 +106,9 @@ without one it stops.
 [`caller_normal()`](https://ljwharbers.github.io/lasco/reference/caller_normal.md)
 applies it by default (`loh_label = "z"`, at `loh_label_q = 0.80`); this
 function's own default `q` stays 0.95.
+
+With `centre` the rows of its cells are labelled by their depth relative
+to the cell's balanced arms
+([`balanced_centre()`](https://ljwharbers.github.io/lasco/reference/balanced_centre.md))
+with the same rule; the bounds are given on the scale of the row's z, so
+`z > label_z_up` and `z < label_z_dn` hold for these rows too.

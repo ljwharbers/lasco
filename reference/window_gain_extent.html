@@ -96,7 +96,8 @@ reportable.</p>
 <span>  tpar <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  params <span class="op">=</span> <span class="fu"><a href="caller_defaults.html">caller_defaults</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  regions <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  w2 <span class="op">=</span> <span class="cn">Inf</span></span>
+<span>  w2 <span class="op">=</span> <span class="cn">Inf</span>,</span>
+<span>  labels <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -134,6 +135,12 @@ reportable.</p>
 <code>window_gain</code> column, and the windowed gain LLR an arm needs to carry a second-tier chromosome gain (<code>Inf</code>, the
 default here: second-tier gains are not narrowed; <code><a href="caller_normal.html">caller_normal()</a></code> passes <code>gain_window_min2</code>, or <code>Inf</code> with
 <code>gain_at_arm = FALSE</code>)</p></dd>
+
+
+<dt id="arg-labels">labels<a class="anchor" aria-label="anchor" href="#arg-labels"></a></dt>
+<dd><p>NULL (the labels of <code>calls</code>) or <code>calls</code> as <code><a href="resolve_loh_label.html">resolve_loh_label()</a></code> labels it without a <code>centre</code> (same
+rows): gains are called by the depth relative to the cell's total, so whether an arm labelled gain by its z carries
+a depth gain is read from the labels relative to the total too (<code><a href="caller_normal.html">caller_normal()</a></code> with re-centred cells)</p></dd>
 
 </dl></div>
     <div class="section level2">

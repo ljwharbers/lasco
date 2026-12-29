@@ -96,13 +96,14 @@ utils::globalVariables(c("base_k", "nA_k", "nB_k", "alt_llr", "alt_state", "cont
 #     confirmation: budget_thresholds()). The states around a state lie at different distances in depth and fraction, and
 #     so the null tail differs between states. A state with fewer null rows than 1 / (1 - null_q) has no such quantile: the
 #     larger one of its own and that of all states;
-# (2) log(1 / (1 - null_q)) (6.9): under a correct model a given other state is favoured by more than this in at most
-#     1 - null_q of the cells of the clone's state, at any copy number, depth noise and contrast (the bound of a likelihood
-#     ratio). The null cells do not have the depth bias of a clone's segments nor an error of its fitted contrast, so (1)
-#     alone is too low: in simulated clones it flagged 7 per 1,000 cells of the clone's state, with (2) 0.1.
+# (2) `min_llr` (opts$contra_min_llr, 5). The null cells do not have the depth bias of a clone's segments nor an error of
+#     its fitted contrast, so (1) alone is too low: in simulated clones (16 runs, 92,374 rows of cells with the clone's
+#     state) it flagged 13 per 1,000, with a floor of 3 / 4 / 5 / 6.9 it was 3.3 / 1.7 / 0.6 / 0.1. A higher floor costs the
+#     cells that differ in depth only, whose LLR is bounded by the tails of the depth t: a cell at 1:0 in a 2:0 clone was
+#     flagged in 79 % with 5, in 41 % with 6.9 = log(1000).
 # Fewer than 1 / (1 - null_q) null rows in total: NULL. Returns list(thr = state, stratum, thr, n_null, pooled; rate =
 # null rows per state (n_null) and those above the cut-offs of the other folds (n_over), cell-wise)
-contra_cuts = function(nl, params) {
+contra_cuts = function(nl, params, min_llr = clone_defaults()$contra_min_llr) {
   nl = nl[is.finite(alt_llr), .(cell, class = state, stratum, alt_llr)]
   need = 1 / (1 - params$null_q)
   if (nrow(nl) < need) return(NULL)
@@ -112,7 +113,7 @@ contra_cuts = function(nl, params) {
                          null = rep(TRUE, nrow(nl)))
   few = bt$n_null < need
   bt[few, thr := pmax(thr, al$thr[match(fold, al$fold)], na.rm = TRUE)]
-  bt[, thr := pmax(thr, log(need))]
+  bt[, thr := pmax(thr, min_llr)]
   r = apply_thresholds(nl, bt, "alt_llr")
   list(thr = bt[fold == 0L, .(state = class, stratum, thr, n_null, pooled = pooled_fallback | few[bt$fold == 0L])],
        rate = r[, .(n_null = .N, n_over = sum(call_alt_llr %in% TRUE)), by = .(state = class)])
@@ -120,8 +121,9 @@ contra_cuts = function(nl, params) {
 
 # alt_state, alt_llr and contradicted of the per-cell rows `sc` (cell_state_scores() output of caller_tumour()):
 # list(calls = data.table(cell, region, alt_state, alt_llr, contradicted), thr, rate (contra_cuts()), note). The flag needs
-# a reference pool of at least `min_ref` cells for its null; it is NA without one
-contra_calls = function(inp, ev, ev_reg, sc, asg, members, par, pool, ref, tpar, rho, params, min_ref) {
+# a reference pool of at least `opts$min_ref` cells for its null; it is NA without one
+contra_calls = function(inp, ev, ev_reg, sc, asg, members, par, pool, ref, tpar, rho, params, opts) {
+  min_ref = opts$min_ref
   par = as.data.table(par)
   hyp = ev[, .(region, clone, state, cn, ploidy, f_state = fifelse(cn > 0, nA_of(state) / cn, 0.5), nA_k = nA_of(state), nB_k = nB_of(state))]
   hyp[par, `:=`(c = i.c, a = i.a), on = "clone"]
@@ -135,7 +137,7 @@ contra_calls = function(inp, ev, ev_reg, sc, asg, members, par, pool, ref, tpar,
   if (length(pool) >= min_ref) {
     nl = contra_null(inp, ev_reg, hyp, pool, asg, members, par, tpar, rho, params, ref)
     set(nl, j = "alt_llr", value = contra_llr(nl, tpar, rho, params)$alt_llr)
-    cu = contra_cuts(nl, params)
+    cu = contra_cuts(nl, params, opts$contra_min_llr)
     rm(nl)
   }
   out = d[, .(cell, region, alt_state, alt_llr, contradicted = NA)]

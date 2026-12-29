@@ -51,7 +51,7 @@ test_that("contra_llr: depth only without votes and on haploid chromosomes, NA w
   expect_gt(x$alt_llr[3], 7); expect_identical(x$alt_llr[4], NA_real_)
 })
 
-test_that("contra_cuts: per state, at least log(1 / (1 - q)), and none below 1 / (1 - q) null rows", {
+test_that("contra_cuts: per state, at least the floor, and none below 1 / (1 - q) null rows", {
   set.seed(1)
   p = modifyList(caller_defaults(), list(null_q = 0.99, min_null_rows = 100))
   nl = data.table(cell = rep(sprintf("c%03d", 1:200), 3), state = rep(c("2:0", "2:1", "4:2"), each = 200), stratum = "<20k",
@@ -59,12 +59,14 @@ test_that("contra_cuts: per state, at least log(1 / (1 - q)), and none below 1 /
   cu = lasco:::contra_cuts(rbind(nl, data.table(cell = "c001", state = "3:0", stratum = "<20k", alt_llr = -9)), p)
   th = stats::setNames(cu$thr$thr, cu$thr$state)
   expect_equal(th[["2:0"]], unname(stats::quantile(nl[state == "2:0", alt_llr], 0.99)))
-  expect_equal(th[["2:1"]], log(100))                                                 # the floor
+  expect_equal(th[["2:1"]], 5)                                                        # the floor
   expect_gt(th[["4:2"]], 10)
   expect_gt(th[["3:0"]], 9)                                                           # one row: the cut-off of all states
   expect_true(cu$thr[state == "3:0", pooled]); expect_false(cu$thr[state == "2:0", pooled])
   expect_lt(cu$rate[state == "2:0", n_over / n_null], 0.04)
+  expect_equal(lasco:::contra_cuts(nl, p, min_llr = 0)$thr[state == "2:1", thr], 0)
   expect_null(lasco:::contra_cuts(nl[1:50], p))
+  expect_error(lasco:::check_clone_opts(list(contra_min_llr = -1)), "contra_min_llr")
 })
 
 # sim_tum2 with q 0.99 (its 6 segments x 43 pool cells give too few null rows for 0.999)
@@ -78,7 +80,7 @@ test_that("caller_tumour: the columns come last, NA on clone rows, and change no
   expect_true(r$calls[level == "clone", all(is.na(alt_state) & is.na(alt_llr) & is.na(contradicted))])
   x = r$calls[level == "cell"]
   expect_false(anyNA(x$alt_llr)); expect_false(anyNA(x$contradicted))
-  expect_true(x[contradicted == TRUE, all(alt_llr > log(100))])
+  expect_true(x[contradicted == TRUE, all(alt_llr > 5)])
   # singlets of a clone rarely contradict it
   tr = sim_truth(sim_tum2); ok = r$assignments[assigned == TRUE & cell %in% tr[mult == FALSE, cell], cell]
   expect_lt(x[cell %in% ok, mean(contradicted)], 0.03)
@@ -104,7 +106,7 @@ test_that("the share per segment, the null table and the files", {
   }
   expect_true(all(is.na(r$segments[label == "neutral", contradicted_share])))
   nt = lasco:::null_fit_table(r$null_fit)[kind == "contradiction_thr"]
-  expect_setequal(nt$class, unique(sg$state)); expect_true(all(nt$thr > log(100) - 1e-9))
+  expect_setequal(nt$class, unique(sg$state)); expect_true(all(nt$thr >= 5))
   out = tempfile("contra"); on.exit(unlink(out, recursive = TRUE))
   write_lasco(r, out)
   cl = fread(file.path(out, "calls.tsv"))

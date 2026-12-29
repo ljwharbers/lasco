@@ -7,9 +7,9 @@
   cells whose data speak against the state. Each per-cell row is now also scored under the other plausible states (1:0,
   1:1, 2:0, 2:1, 2:2, 3:0 and the states one copy away from the clone's, in both haplotype orientations; by depth only
   without allele votes) with the clone's baseline, contrast and attenuation. `alt_state` is the best of them and `alt_llr`
-  its log-likelihood minus that of the clone's state. `contradicted` marks rows above a cut-off that at most about 1 in
-  1,000 cells of the clone's state exceed: the `null_q` quantile over reference-pool cells moved to the clone's state, and
-  at least `log(1 / (1 - null_q))`. It is NA without a reference pool of `min_ref` cells. `contradicted_share` is the share
+  its log-likelihood minus that of the clone's state. `contradicted` marks rows above a cut-off that about 1 in 1,000
+  cells of the clone's state or fewer exceed: the `null_q` quantile over reference-pool cells moved to the clone's state,
+  and at least `contra_min_llr` (new option of `clone_defaults()`, 5). It is NA without a reference pool of `min_ref` cells. `contradicted_share` is the share
   of the clone's assigned cells that contradict a segment. The cut-offs are `contradiction_thr` rows of `null_fit.tsv`, and
   a run note gives the counts. Calls, scores, thresholds, sources, events and plots do not change. See "Cells that
   contradict their clone" in the calling-details vignette.

@@ -522,13 +522,15 @@ the larger one of two cut-offs:
   true state is `1:1`, moved to the state: the depth residual of the cell is put on the depth of the state, and its votes
   are thinned to the haplotype fraction of the state. Taken per state and depth stratum, since the neighbours of `2:2` lie
   closer than those of `1:0`;
-- `log(1 / (1 - null_q))`, 6.9: the other state must be 1,000 times as likely. The pool cells do not show the errors of the
-  clone's own fit (a segment whose depth is shared by all cells of the clone but off its state, a contrast that is off).
-  In simulated clones of known states the first cut-off alone flagged 7 per 1,000 cells of the clone's state, both
-  together about 0.1.
+- `contra_min_llr` (5). The pool cells do not show the errors of the clone's own fit (a segment whose depth is off its
+  state in all cells of the clone, a depth contrast that is off). In simulated clones of known states the first cut-off
+  alone flagged 13 per 1,000 cells of the clone's state, both together 0.6 (at most 1.3 for any state; 1.3 in clones
+  whose baseline was fitted wrongly).
 
-So the flag is conservative: many cells that differ from their clone by one copy have a positive `alt_llr` below the
-cut-off, above all at three copies and more, where one copy changes the depth little, and in shallow cells. Limits:
+In the same simulations it found nearly all cells with an excess of the other homolog, about 80 to 90 % of the cells one
+copy off in `2:1` and `2:0` segments, about 40 % of the cells at `2:1` in a `2:2` segment, and almost none at `2:0` in a
+`3:0` segment. A row that is not flagged is therefore no proof of the clone's state: many such cells have a positive
+`alt_llr` below the cut-off, above all where one copy changes the depth little. Limits:
 
 - a cell's depth is relative to its own median, so a cell that gained or lost copies over most of its genome is not flagged
   there;

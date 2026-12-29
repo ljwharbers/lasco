@@ -249,4 +249,8 @@ window rule ran). \code{"window"} asked for explicitly falls back to the score r
 Results of earlier versions: \code{loh_label = "score"}, \code{gain_rule = "score"} and features built with
 \code{params$win_f_gain = numeric()} (yaml: \code{loh_label: "score"} and \code{gain_rule: "score"} in the \verb{normal:} block,
 \verb{win_f_gain: []}) give the calls, events, thresholds, null cells and scores of the version before these defaults.
+
+The rows are sorted by cell and region name (an order that does not depend on the locale) before anything is drawn, so
+the result does not depend on the order of the cells or rows of \code{feat}; the cells, scores and per-cell calls are
+returned in the order of \code{feat}, the events in that of the cell names. It does depend on the seed (\code{params$seed}: folds, pools, null simulations).
 }

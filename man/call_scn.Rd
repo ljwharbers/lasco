@@ -54,9 +54,9 @@ itself). Without flagged null cells, or with "select", the input null is fitted 
 the null rows that \code{\link[=tumour_null_fit]{tumour_null_fit()}} selects (on all cells when no stable set of such cells exists, e.g. a
 sample without normal cells). The run warns when no cell is flagged, and says so when the selected
 cells are more than two thirds of the cells: a stable selection does not show that they are copy-number neutral
-(a tumour whose cells share clonal events on the null rows passes it too). When none is flagged and the selected
-cells' allelic rho is also above \code{params$null_max_rho} (0.1, more than normal cells have), the run stops;
-\code{params$allow_null_share = TRUE} goes on, with the warning. The run notes say which null was used. Flagged copy-number-normal cells give the better null}
+(a tumour whose cells share clonal events on the null rows passes it too). When none is flagged and the allelic
+rho of the null, of selected or of all cells, is above \code{params$null_max_rho} (0.1, more than normal cells have), the
+run stops; \code{params$allow_null_share = TRUE} goes on, with the warning. The run notes say which null was used. Flagged copy-number-normal cells give the better null}
 
 \item{multiplets}{NULL or multiplet flags (\code{\link[=multiplet_table]{multiplet_table()}} forms); normal mode: cells with prob > 0.5
 are never null cells and never pooled; tumour mode: cells with prob > 0.5 are left out of the input null fit

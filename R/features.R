@@ -371,7 +371,7 @@ window_matrices = function(scn, norm, size = 1e6) {
 #' @return features long table: cell, region, x, e, class, sd_class, chrom, log2ratio, sd_null, z, n_frag, stratum
 #' @export
 region_features = function(feat, regs, cells = NULL, sd_floor = caller_defaults()$sd_floor) {
-  inp = clone_input(feat)
+  inp = clone_input(feat, null_fit = FALSE)          # depth only: no input null needed
   win = inp$win
   if (is.null(win)) stop("region_features: input lacks the 1 Mb window depth `win`")
   rg = as.data.table(regs)
@@ -946,6 +946,134 @@ allelic_features = function(votes, atoms, regions, orientation = c("auto", "chro
   res[]
 }
 
+# ---- cell order --------------------------------------------------------------------------------------------
+# The seeded draws of the caller (vote and window halves, folds, pools, subsamples, the start vector of the truncated SVD)
+# are made by position, and ties (nearest neighbours, clone numbers) are broken by it. Every entry point therefore works
+# on cells sorted by name, in an order that does not depend on the locale (c_sort()), so that a run does not depend on
+# the order of the cells or rows it is given, and returns its tables with one row per cell in the order given (which tables
+# that are: restore_order()). Input that is already sorted is left untouched.
+
+# permutation that sorts cell names
+cell_order = function(x) { x = as.character(x); order(match(x, c_sort(x))) }
+
+# stable permutation that sorts the rows of `d` by the columns `by` (character columns in C-locale order), NULL when the
+# rows are sorted already
+row_order = function(d, by) {
+  k = lapply(by, function(b) { v = d[[b]]; if (is.character(v) || is.factor(v)) match(as.character(v), c_sort(v)) else v })
+  n = length(k[[1]])
+  if (n < 2) return(NULL)
+  tie = rep(TRUE, n - 1); sorted = TRUE
+  for (v in k) {
+    a = v[-n]; b = v[-1]
+    if (anyNA(v) || any(tie & a > b)) { sorted = FALSE; break }
+    tie = tie & a == b
+    if (!any(tie)) break
+  }
+  if (sorted) NULL else do.call(order, c(k, list(method = "radix")))
+}
+
+# a features table with one row per cell x region, its rows sorted by both
+sort_long = function(d) { i = row_order(d, c("cell", "region")); if (is.null(i)) d else d[i] }
+
+# a features object (`scn_features` or `clone_input`) with its cells (a table) in the order `to`, a permutation of
+# them: the rows of `cells`, the votes, whose `cell` is the row of `cells` (rows by cell, atom, phase set), and the
+# columns of the window depth matrices
+order_cells = function(features, to) {
+  ids = as.character(features[["cells"]]$cell)
+  if (length(to) != length(ids)) return(features)    # duplicated cells: left to the checks of the caller
+  o = match(to, ids)
+  if (is.unsorted(o)) {
+    features$cells = as.data.table(features[["cells"]])[o]
+    if (!is.null(features[["votes"]])) {
+      v = copy(features[["votes"]])
+      set(v, j = "cell", value = match(v$cell, o))
+      features$votes = v
+    }
+  }
+  v = features[["votes"]]
+  i = if (is.null(v)) NULL else row_order(v, c("cell", "atom", "ps", "nA", "nB"))
+  if (!is.null(i)) features$votes = v[i]
+  w = features[["win"]]
+  if (is.list(w) && !is.data.frame(w) && is.matrix(w$x)) {
+    cn = colnames(w$x)
+    j = if (!is.null(cn)) order(match(cn, to)) else if (ncol(w$x) == length(o)) o else seq_len(ncol(w$x))
+    if (is.unsorted(j)) { w$x = w$x[, j, drop = FALSE]; w$e = w$e[, j, drop = FALSE]; features$win = w }
+  }
+  features
+}
+
+# a features object in the order the caller works in: cells sorted by name (order_cells()), the rows of the long table by
+# cell and region, the windows of the window depth by position
+sort_features = function(features) {
+  features = order_cells(features, c_sort(features[["cells"]]$cell))
+  for (nm in intersect(c("long", "features"), names(features))) if (is.data.frame(features[[nm]])) {
+    d = as.data.table(features[[nm]])
+    i = row_order(d, c("cell", "region"))
+    if (!is.null(i)) features[[nm]] = d[i]
+  }
+  w = features[["win"]]
+  if (is.list(w) && !is.data.frame(w) && is.matrix(w$x) && is.data.frame(w$windows)) {
+    i = row_order(data.frame(r = chrom_rank(w$windows$chrom), s = w$windows$start), c("r", "s"))
+    if (!is.null(i)) {
+      w$windows = as.data.table(w$windows)[i]; w$x = w$x[i, , drop = FALSE]; w$e = w$e[i, , drop = FALSE]
+      features$win = w
+    }
+  }
+  features
+}
+
+# the per-cell parts of a select_null_cells() result in the order of `cells`
+order_selection = function(sel, cells) {
+  for (nm in c("null_cells", "previous")) sel[[nm]] = sel[[nm]][order(match(sel[[nm]], cells))]
+  sel$calls = sel$calls[order(match(sel$calls$cell, cells))]
+  sel
+}
+
+# the tables of a caller result with one row per cell (or per cell x region) in the order given: `cells` = the cells in
+# the order of the input, `rows` = the cell and region columns of its long table when the result's tables follow them
+# (normal mode: scores and per-cell calls). Everything else stays in the order the caller writes it: the rows of pools and
+# clones, the events, and the calls of tumour mode (per-cell rows by cell name and region)
+restore_order = function(res, cells, rows = NULL) {
+  cells = unique(as.character(cells))
+  by_cell = function(d) if (is.null(d) || !nrow(d)) d else {
+    i = order(match(as.character(d$cell), cells))
+    if (!is.unsorted(i)) return(d)
+    ll = attr(d, "ll")
+    d = d[i]
+    if (is.matrix(ll) && nrow(ll) == length(i)) setattr(d, "ll", ll[i, , drop = FALSE])
+    d
+  }
+  vec = function(x) { i = order(match(if (is.null(names(x))) x else names(x), cells)); if (is.unsorted(i)) x[i] else x }
+  res$cells = by_cell(res$cells)
+  if (!is.null(res$assignments)) res$assignments = by_cell(res$assignments)
+  if (identical(res$mode, "tumour")) {
+    cl = res$null_fit$clones
+    if (!is.null(cl)) {
+      for (nm in intersect(c("leaves", "merged"), names(cl))) if (!is.null(cl[[nm]])) cl[[nm]] = vec(cl[[nm]])
+      if (!is.null(cl$assignments_pre_split)) cl$assignments_pre_split = by_cell(cl$assignments_pre_split)
+      res$null_fit$clones = cl
+    }
+    return(res)
+  }
+  if (!is.null(res$null_fit$null_cells)) res$null_fit$null_cells = vec(res$null_fit$null_cells)
+  sel = res$null_fit$selection
+  if (!is.null(sel)) {
+    res$null_fit$selection = order_selection(sel, cells)
+  }
+  if (!is.null(rows)) {
+    rows = as.data.table(rows)
+    # position of the rows of `d` in the input; the cell rows of the calls come first, the other levels stay behind them
+    by_row = function(d, cell_rows = rep(TRUE, nrow(d))) {
+      pos = rows[d[, .(cell = as.character(cell), region = as.character(region))], on = c("cell", "region"), which = TRUE, mult = "first"]
+      i = order(!cell_rows, fifelse(cell_rows, pos, seq_len(nrow(d))))
+      if (is.unsorted(i)) d[i] else d
+    }
+    if (!is.null(res$scores) && nrow(res$scores)) res$scores = by_row(res$scores)
+    if (!is.null(res$calls) && nrow(res$calls)) res$calls = by_row(res$calls, res$calls$level == "cell")
+  }
+  res
+}
+
 # ---- top level ---------------------------------------------------------------------------------------------
 
 # the sample reader of the caller: the bins file (bins_file(): bins_100kb.h5ad, else the one bins_<tag>.h5ad;
@@ -1030,6 +1158,10 @@ apply_cell_meta = function(meta, cell_meta) {
 #' autosomal and chrX features are unchanged; the regions and the long table get a `ploidy` column (1 on chrX /
 #' chrY). `use_y` in the result marks the added chrY bins. TRUE is ignored with a note for females and for `model`;
 #' the value used (TRUE / FALSE) is recorded as `params$haploid_model` of the result.
+#'
+#' The features are computed on the cells sorted by name (an order that does not depend on the locale), so they do not
+#' depend on the order of the cells in the extraction or in `cells`; `cells`, the votes' cell index and the columns of
+#' `win` are in the order of the extraction.
 #' @param dir extraction directory (bins file `bins_<tag>.h5ad`, by default `bins_100kb.h5ad`: [bins_file()]; fragments.tsv.gz + .tbi, cells_qc.tsv)
 #' @param cells NULL (QC-pass cells) or the cells to use (no QC)
 #' @param cell_meta NULL or a data.table with `cell` and optional `qc_pass, cell_type, flat, fold, group, stratum,
@@ -1038,7 +1170,8 @@ apply_cell_meta = function(meta, cell_meta) {
 #'   used, and with a `qc_pass` column (e.g. [make_cell_meta()]) only those with `qc_pass` TRUE that also pass
 #'   [cell_qc()] with the `qc` arguments
 #' @param method depth normalisation, "celltype" or "model" (any [normalise_depth()] method is accepted)
-#' @param ref_cells reference cells of the normalisation (selector; NULL = all)
+#' @param ref_cells reference cells of the normalisation: names, or positions / a logical vector over the cells used, in the
+#'   order of the extraction (NULL = all)
 #' @param min_cells_type celltype: minimal reference cells of a type
 #' @param use NULL or a logical bin filter
 #' @param sex "female" / "male" (case-insensitive, or "F" / "M"; any other value stops; NULL: the cells' `sex` column, whose
@@ -1104,13 +1237,17 @@ cell_features = function(dir, cells = NULL, cell_meta = NULL, method = c("cellty
                        "are sums of whole bins): extract with smaller bins"), format(bw / 1e6)), call. = FALSE)
   qct = do.call(cell_qc, c(list(scn), qc, list(params = params)))
   sel = feature_cells(scn$cells$cell, qct, cells, cell_meta)
-  keep = sel$keep
-  if (!length(keep)) stop("cell_features: no cells")
+  if (!length(sel$keep)) stop("cell_features: no cells")
+  # computed on the cells sorted by name, returned in the order of the extraction
+  keep = c_sort(sel$keep)
+  ord = match(keep, sel$keep)                        # the position of each cell in the order given
   note(sprintf("cells: %d of %d (%s)", length(keep), nrow(scn$cells), sel$how))
   sex = sex %||% (if ("sex" %in% names(scn$cells)) cells_sex(scn$cells$sex[match(keep, scn$cells$cell)]) else NULL)
   if (is.null(sex) || is.na(sex)) stop("cell_features: `sex` is needed")
   sex = check_sex(sex, "cell_features")
   scn = subset_scn(scn, cells = keep)
+  if (is.unsorted(ord) && !is.null(ref_cells) && !is.character(ref_cells))   # a selector by position: of the order given
+    ref_cells = sel$keep[if (is.logical(ref_cells)) which(ref_cells) else as.integer(ref_cells)]
 
   # cell metadata: QC defaults, cell_meta used as-is
   meta = qct[match(keep, cell), .(cell, n_frag, stratum)]
@@ -1185,6 +1322,7 @@ cell_features = function(dir, cells = NULL, cell_meta = NULL, method = c("cellty
   if (!is.null(g)) {
     if (is.character(g) && length(g) == 1 && g %in% names(meta)) g = meta[[g]]
     else if (!is.null(names(g))) g = unname(g[keep])
+    else if (length(g) == length(keep)) g = g[ord]   # one label per cell, in the order given
     if (length(g) != length(keep)) stop("cell_features: `groups` must give one label per cell")
   }
   al = allelic_features(votes, atoms, ra, orientation = orientation, groups = g, params = params, exclude_atoms = exclude_atoms)
@@ -1236,6 +1374,7 @@ cell_features = function(dir, cells = NULL, cell_meta = NULL, method = c("cellty
              phasing_chrom = pbc, win_allelic = wa_info)
   if (!is.null(use_y)) out$use_y = use_y
   if (!is.null(cen_source)) out$centromeres = cen_source
+  if (is.unsorted(ord)) out = order_cells(out, sel$keep)
   structure(out, class = "scn_features")
 }
 

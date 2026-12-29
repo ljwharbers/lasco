@@ -371,7 +371,7 @@ window_matrices = function(scn, norm, size = 1e6) {
 #' @return features long table: cell, region, x, e, class, sd_class, chrom, log2ratio, sd_null, z, n_frag, stratum
 #' @export
 region_features = function(feat, regs, cells = NULL, sd_floor = caller_defaults()$sd_floor) {
-  inp = clone_input(feat)
+  inp = clone_input(feat, null_fit = FALSE)          # depth only: no input null needed
   win = inp$win
   if (is.null(win)) stop("region_features: input lacks the 1 Mb window depth `win`")
   rg = as.data.table(regs)

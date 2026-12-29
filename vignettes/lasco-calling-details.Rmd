@@ -447,16 +447,16 @@ When a run flags no normal cells (like the example run in [Tumour mode](lasco.ht
 fitted on the cells that `tumour_null_fit()` finds without a call on the null rows, the run warns that flagged cells
 give a better null, and its run notes say which null was used. Those cells are the normal cells only when the sample has
 some and the null rows separate them from the tumour: in a tumour whose cells share clonal events on the null rows, the
-selection can settle on tumour cells. A selection of more than two thirds of the cells has therefore two possible
-causes: the sample is mostly normal, and its null is right, or the selection has kept the tumour, and the null takes the
-tumour's events for noise. The allelic rho of the selected cells separates them in most cases: normal cells had at most
-0.09 in seven samples, a cell line called without normal cells 0.35 to 0.39. Above `null_max_rho` (0.1) the run stops:
-flag normal cells, call the sample jointly with a normal one, or go on anyway with `allow_null_share: true` in the
-caller parameters (`--allow-null-share`). Below it the run goes on with a warning and a caution in the run notes. Read
-the caution when the phase sets are long and not cut (`phase_span: "off"`): switch errors then hide a tumour's
-imbalances, and its rho is low as well. When no
-stable set exists the null is fitted on all cells, tumour cells included, so it absorbs the tumour's events (a note says
-so). When you know the normal cells (e.g. from a matched RNA annotation), flag them as `flat`.
+selection can settle on tumour cells, with or without the normal ones. When no stable set exists, the null is fitted on
+all cells, tumour cells included. In both cases the null takes the tumour's events for noise. The allelic rho of the
+null shows it in most cases: normal cells had at most 0.09 in seven samples, a cell line called with no or few normal
+cells 0.32 to 0.39. Above `null_max_rho` (0.1) the run stops, whatever share of the cells the null is fitted on: flag
+normal cells, call the sample jointly with a normal one, or go on anyway with `allow_null_share: true` in the caller
+parameters (`--allow-null-share`), which leaves a warning and a caution in the run notes. A selection of more than two
+thirds of the cells with a lower rho, as in a sample of mostly normal cells, also goes on with a caution. Read it when
+the phase sets are long and not cut (`phase_span: "off"`): switch errors then hide a tumour's imbalances, and its rho is
+low as well. Whether the selection finds the normal cells depends on their number and on chance: in a cell line mixed
+with 400 normal cells (11 %), one of three draws gave a null of normal cells only, and the other two are stopped. When you know the normal cells (e.g. from a matched RNA annotation), flag them as `flat`.
 
 ## The depth re-pass and its guard (tumour mode)
 

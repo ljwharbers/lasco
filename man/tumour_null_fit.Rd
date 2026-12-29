@@ -19,8 +19,8 @@ tumour_null_fit(
 \item{long}{features long table (\code{\link[=cell_features]{cell_features()}} \code{long}: cell, region, class, sd_class, chrom, stratum, z,
 sd_null, nA, n_hap, null_region, eligible, null_cell)}
 
-\item{params}{\code{\link[=caller_defaults]{caller_defaults()}}; \code{allow_null_share} = TRUE goes on where a selected set of a sample without flagged
-null cells holds more than \code{max_share} of the candidates and has a rho above \code{null_max_rho} (default FALSE: an error)}
+\item{params}{\code{\link[=caller_defaults]{caller_defaults()}}; \code{allow_null_share} = TRUE goes on where the null of a sample without flagged null
+cells has a rho above \code{null_max_rho} (default FALSE: an error)}
 
 \item{exclude}{cells never selected (e.g. multiplets)}
 
@@ -32,14 +32,15 @@ null cells holds more than \code{max_share} of the candidates and has a rho abov
 
 \item{min_jaccard}{minimal Jaccard index of the selection's last iteration}
 
-\item{max_share}{share of the candidate cells above which a selected set gets a \code{caution} or, with a rho above
-\code{params$null_max_rho}, stops the run (2 / 3); the fit is not changed}
+\item{max_share}{share of the candidate cells above which a selected set gets a \code{caution} also with a rho below
+\code{params$null_max_rho} (2 / 3); the fit is not changed}
 }
 \value{
 NULL without null rows (of the flagged cells); else list(tpar, rho, source = "flagged" / "selected" /
 "all", null_cells (the cells fitted), selection (the \code{\link[=select_null_cells]{select_null_cells()}} log; NULL for flagged cells), share
-(selected cells / candidate cells; NA for flagged cells), caution (NULL, or one line when a selected set holds more
-than \code{max_share} of the candidates), note (one line for the run notes))
+(cells without a call in the last two iterations / candidate cells; NA for flagged cells), caution (NULL, or one
+line when the cells were not flagged and the rho is above \code{params$null_max_rho} or a selected set holds more than
+\code{max_share} of the candidates), note (one line for the run notes))
 }
 \description{
 The depth Student-t null (\code{\link[=fit_depth_null]{fit_depth_null()}}, completed by class) and the beta-binomial rho
@@ -56,24 +57,26 @@ iterations. They are used when there are at least \code{min_cells} of them and t
 cells that the null rows separate from the tumour, these are mostly the normal cells; tumour cells whose events
 all lie outside the null rows or are too weak to call per cell pass as well; without such cells the selection
 usually does not settle;
-\item \code{"all"}: otherwise all cells (no stable selection). The fit then absorbs the tumour's events on the null
-rows (inflated rho, heavy depth tails), as every tumour-mode run without flagged cells did before.
+\item \code{"all"}: otherwise all cells (no stable selection). The fit then absorbs the events of any tumour cells on the
+null rows (inflated rho, heavy depth tails); with a rho above \code{params$null_max_rho} it stops (below).
 }
 }
 \details{
 A fit on all cells is wrong whenever tumour cells carry events on the null rows: rho and the t tails take up the
 events, which weakens assignment and per-cell confirmation. Flagged copy-number-normal cells (e.g. from a matched
 assay) remain the better null: a stable selection does not show that the selected cells are copy-number neutral.
-In a tumour in which almost every cell carries the same clonal events on the null rows, the selection fits its null
-to those events and then keeps most of the cells. When it keeps more than \code{max_share} of the candidate cells
-(all cells minus \code{exclude}, guarded cells included), there are two possible causes: a sample of mostly normal cells,
-whose selected null is right, or a selection that has kept the tumour. The fitted rho tells them apart: when it is
-above \code{params$null_max_rho} (0.1), the cells' haplotype fractions on the null rows spread more than those of normal
-cells do, rho and the depth tails hold the tumour's events, and everything built on them (doublet hypotheses,
-memberships, confirmation thresholds) is off. In a sample without a flagged null cell the function then stops, unless
-\code{params$allow_null_share} is TRUE. In all other cases (a plausible rho, that opt-in, or some cells flagged and the
-selection asked for with \code{select = TRUE}) the result carries a \code{caution} and the note says so; \code{\link[=call_scn]{call_scn()}} then
-warns. A low rho does not prove normal cells: phase sets with switch errors that are not cut hide a tumour's
-imbalances as well. The note also gives the rho of all cells next to the fitted one: a
-selected null whose rho is close to the all-cell rho is a set of tumour cells that carry the same events.
+In a tumour in which many cells carry the same clonal events on the null rows, the selection can fit its null to
+those events and keep these cells, alone or with the normal ones; or it does not settle, and all cells are used. The
+fitted rho shows it: when it is above \code{params$null_max_rho} (0.1), the cells' haplotype fractions on the null rows
+spread more than those of normal cells do, rho and the depth tails hold the tumour's events, and everything built on
+them (doublet hypotheses, memberships, confirmation thresholds) is off. In a sample without a flagged null cell the
+function then stops, whatever share of the cells the null is fitted on, unless \code{params$allow_null_share} is TRUE; the
+message says which case it is (a selection of most cells, a smaller one, or no stable selection). With that opt-in,
+and with some cells flagged and the selection asked for (\code{select = TRUE}), it goes on and the result carries a
+\code{caution}, which the note repeats; \code{\link[=call_scn]{call_scn()}} then warns. A selection of more than \code{max_share} of the candidate
+cells (all cells minus \code{exclude}, guarded cells included) with a plausible rho carries a \code{caution} as well: it is
+what a sample of mostly normal cells gives, but a low rho does not prove normal cells, since phase sets with switch
+errors that are not cut hide a tumour's imbalances. The note also gives the rho of all cells next to the
+fitted one: a selected null whose rho is close to the all-cell rho is a set of tumour cells that carry the same
+events.
 }

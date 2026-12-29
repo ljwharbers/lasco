@@ -399,39 +399,42 @@ memberless_note = function(clones, n, min_size = 20) {
 #'     cells that the null rows separate from the tumour, these are mostly the normal cells; tumour cells whose events
 #'     all lie outside the null rows or are too weak to call per cell pass as well; without such cells the selection
 #'     usually does not settle;
-#'   * `"all"`: otherwise all cells (no stable selection). The fit then absorbs the tumour's events on the null
-#'     rows (inflated rho, heavy depth tails), as every tumour-mode run without flagged cells did before.
+#'   * `"all"`: otherwise all cells (no stable selection). The fit then absorbs the events of any tumour cells on the
+#'     null rows (inflated rho, heavy depth tails); with a rho above `params$null_max_rho` it stops (below).
 #'
 #' A fit on all cells is wrong whenever tumour cells carry events on the null rows: rho and the t tails take up the
 #' events, which weakens assignment and per-cell confirmation. Flagged copy-number-normal cells (e.g. from a matched
 #' assay) remain the better null: a stable selection does not show that the selected cells are copy-number neutral.
-#' In a tumour in which almost every cell carries the same clonal events on the null rows, the selection fits its null
-#' to those events and then keeps most of the cells. When it keeps more than `max_share` of the candidate cells
-#' (all cells minus `exclude`, guarded cells included), there are two possible causes: a sample of mostly normal cells,
-#' whose selected null is right, or a selection that has kept the tumour. The fitted rho tells them apart: when it is
-#' above `params$null_max_rho` (0.1), the cells' haplotype fractions on the null rows spread more than those of normal
-#' cells do, rho and the depth tails hold the tumour's events, and everything built on them (doublet hypotheses,
-#' memberships, confirmation thresholds) is off. In a sample without a flagged null cell the function then stops, unless
-#' `params$allow_null_share` is TRUE. In all other cases (a plausible rho, that opt-in, or some cells flagged and the
-#' selection asked for with `select = TRUE`) the result carries a `caution` and the note says so; [call_scn()] then
-#' warns. A low rho does not prove normal cells: phase sets with switch errors that are not cut hide a tumour's
-#' imbalances as well. The note also gives the rho of all cells next to the fitted one: a
-#' selected null whose rho is close to the all-cell rho is a set of tumour cells that carry the same events.
+#' In a tumour in which many cells carry the same clonal events on the null rows, the selection can fit its null to
+#' those events and keep these cells, alone or with the normal ones; or it does not settle, and all cells are used. The
+#' fitted rho shows it: when it is above `params$null_max_rho` (0.1), the cells' haplotype fractions on the null rows
+#' spread more than those of normal cells do, rho and the depth tails hold the tumour's events, and everything built on
+#' them (doublet hypotheses, memberships, confirmation thresholds) is off. In a sample without a flagged null cell the
+#' function then stops, whatever share of the cells the null is fitted on, unless `params$allow_null_share` is TRUE; the
+#' message says which case it is (a selection of most cells, a smaller one, or no stable selection). With that opt-in,
+#' and with some cells flagged and the selection asked for (`select = TRUE`), it goes on and the result carries a
+#' `caution`, which the note repeats; [call_scn()] then warns. A selection of more than `max_share` of the candidate
+#' cells (all cells minus `exclude`, guarded cells included) with a plausible rho carries a `caution` as well: it is
+#' what a sample of mostly normal cells gives, but a low rho does not prove normal cells, since phase sets with switch
+#' errors that are not cut hide a tumour's imbalances. The note also gives the rho of all cells next to the
+#' fitted one: a selected null whose rho is close to the all-cell rho is a set of tumour cells that carry the same
+#' events.
 #' @param long features long table ([cell_features()] `long`: cell, region, class, sd_class, chrom, stratum, z,
 #'   sd_null, nA, n_hap, null_region, eligible, null_cell)
-#' @param params [caller_defaults()]; `allow_null_share` = TRUE goes on where a selected set of a sample without flagged
-#'   null cells holds more than `max_share` of the candidates and has a rho above `null_max_rho` (default FALSE: an error)
+#' @param params [caller_defaults()]; `allow_null_share` = TRUE goes on where the null of a sample without flagged null
+#'   cells has a rho above `null_max_rho` (default FALSE: an error)
 #' @param exclude cells never selected (e.g. multiplets)
 #' @param select TRUE: select the cells even when some are flagged
 #' @param n_iter iterations of the selection (>= 2)
 #' @param min_cells minimal number of selected cells
 #' @param min_jaccard minimal Jaccard index of the selection's last iteration
-#' @param max_share share of the candidate cells above which a selected set gets a `caution` or, with a rho above
-#'   `params$null_max_rho`, stops the run (2 / 3); the fit is not changed
+#' @param max_share share of the candidate cells above which a selected set gets a `caution` also with a rho below
+#'   `params$null_max_rho` (2 / 3); the fit is not changed
 #' @return NULL without null rows (of the flagged cells); else list(tpar, rho, source = "flagged" / "selected" /
 #'   "all", null_cells (the cells fitted), selection (the [select_null_cells()] log; NULL for flagged cells), share
-#'   (selected cells / candidate cells; NA for flagged cells), caution (NULL, or one line when a selected set holds more
-#'   than `max_share` of the candidates), note (one line for the run notes))
+#'   (cells without a call in the last two iterations / candidate cells; NA for flagged cells), caution (NULL, or one
+#'   line when the cells were not flagged and the rho is above `params$null_max_rho` or a selected set holds more than
+#'   `max_share` of the candidates), note (one line for the run notes))
 #' @export
 tumour_null_fit = function(long, params = caller_defaults(), exclude = NULL, select = FALSE, n_iter = 5, min_cells = 5,
                            min_jaccard = 0.7, max_share = 2 / 3) {
@@ -464,28 +467,6 @@ tumour_null_fit = function(long, params = caller_defaults(), exclude = NULL, sel
       nr = nr & long$cell %in% keep
       note = sprintf("tumour input null (depth t, allelic rho): %s; fitted on the %d cells without a call on the null rows (%s)",
                      what, length(keep), why)
-      # without votes on the null rows (rho NA) the tumour mode stops on that instead (caller_tumour())
-      rho_sel = null_arm_rho(long, nr)
-      rho_max = params$null_max_rho %||% 0.1
-      high = is.finite(rho_sel) && rho_sel > rho_max
-      if (share > max_share && high && !flagged && !isTRUE(params$allow_null_share))
-        stop(sprintf(paste("tumour mode without flagged null cells: the selection of null cells keeps %d of %d cells (%.0f %%, more than",
-                           "%.0f %%), and their haplotype fractions spread more than those of normal cells do (allelic rho %s, above",
-                           "null_max_rho %s). Most likely the selection has kept tumour cells, which share clonal events on the null",
-                           "rows; the other possible cause is a sample of mostly normal cells with noisy or wrongly phased alleles.",
-                           "Either way the input null fitted on them takes imbalances for noise: cells are then called doublet-like,",
-                           "few are assigned to a clone and the per-cell thresholds are too high. Flag copy-number-normal cells",
-                           "(`flat` in `cell_meta`, or `null_cells`), or call the sample together with a normal sample whose cells are",
-                           "flagged. To run on this null anyway: params$allow_null_share = TRUE",
-                           "(caller yaml: `allow_null_share: true`; call_scn.R: --allow-null-share)"),
-                     length(keep), n_cand, 100 * share, 100 * max_share, signif(rho_sel, 3), format(rho_max)), call. = FALSE)
-      if (share > max_share)
-        caution = sprintf(paste("the selection keeps %.0f %% of the cells (more than %.0f %%): a stable selection does not show",
-                                "that they are copy-number neutral (cells that share clonal events on the null rows pass it too); %s"),
-                          100 * share, 100 * max_share,
-                          if (high) sprintf("their rho is above that of normal cells (null_max_rho %s), so this has probably happened", format(rho_max))
-                          else sprintf(paste("their rho is within the range of normal cells (null_max_rho %s), as in a sample of mostly normal",
-                                             "cells, but also when the phasing hides the tumour's events"), format(rho_max)))
     } else {
       src = "all"
       note = sprintf(paste("tumour input null (depth t, allelic rho): %s; no stable set of at least %d cells without a call on",
@@ -493,8 +474,17 @@ tumour_null_fit = function(long, params = caller_defaults(), exclude = NULL, sel
                            "null rows"), what, min_cells, why)
     }
   }
-  tpar = complete_tpar(long, fit_depth_null(long[nr]))
   rho = null_arm_rho(long, nr)
+  if (src != "flagged") {
+    # a null that holds the tumour's events, whatever its share of the cells. Without votes on the null rows (rho NA) the
+    # tumour mode stops on that instead (caller_tumour())
+    rho_max = params$null_max_rho %||% 0.1
+    high = is.finite(rho) && rho > rho_max
+    if (high && !flagged && !isTRUE(params$allow_null_share))
+      stop(null_rho_stop(src, length(keep), n_cand, share, max_share, min_cells, why, rho, rho_max), call. = FALSE)
+    caution = null_rho_caution(src, share, max_share, high, rho_max)
+  }
+  tpar = complete_tpar(long, fit_depth_null(long[nr]))
   note = paste0(note, sprintf("; rho %s", signif(rho, 3)))
   if (src == "selected") {
     a0 = !is.na(long$null_region) & long$null_region & !is.na(long$eligible) & long$eligible & long$class == "arm" & long$n_hap > 0
@@ -503,6 +493,53 @@ tumour_null_fit = function(long, params = caller_defaults(), exclude = NULL, sel
   if (!is.null(caution)) note = paste0(note, "; caution: ", caution)
   list(tpar = tpar, rho = rho, source = src, null_cells = unique(long$cell[nr]), selection = sel, share = share,
        caution = caution, note = note)
+}
+
+# message of tumour_null_fit()'s stop: the null of a sample without flagged null cells has a rho above that of normal cells.
+# Three cases: a selection of more than `max_share` of the `n_cand` candidates, a smaller selection, no stable selection
+# (`src` "all": the null would be fitted on all cells)
+null_rho_stop = function(src, n_keep, n_cand, share, max_share, min_cells, why, rho, rho_max) {
+  spread = sprintf("their haplotype fractions spread more than those of normal cells do (allelic rho %s, above null_max_rho %s)",
+                   signif(rho, 3), format(rho_max))
+  what = if (src == "all")
+    sprintf(paste("no stable set of at least %d cells without a call on the null rows (%s), so the input null would be fitted on",
+                  "all %d cells, and %s. Most likely many of them are tumour cells with events on the null rows; the other",
+                  "possible cause is a sample of normal cells with noisy or wrongly phased alleles."),
+            as.integer(min_cells), why, n_cand, spread)
+  else if (share > max_share)
+    sprintf(paste("the selection of null cells keeps %d of %d cells (%.0f %%, more than %.0f %%), and %s. Most likely the",
+                  "selection has kept tumour cells, which share clonal events on the null rows; the other possible cause is",
+                  "a sample of mostly normal cells with noisy or wrongly phased alleles."),
+            n_keep, n_cand, 100 * share, 100 * max_share, spread)
+  else
+    sprintf(paste("the selection of null cells keeps %d of %d cells (%.0f %%), and %s. Most likely tumour cells that share",
+                  "clonal events on the null rows are among the selected cells; the other possible cause is normal cells with",
+                  "noisy or wrongly phased alleles."),
+            n_keep, n_cand, 100 * share, spread)
+  paste("tumour mode without flagged null cells:", what,
+        "Either way the input null fitted on them takes imbalances for noise: cells are then called doublet-like,",
+        "few are assigned to a clone and the per-cell thresholds are too high. Flag copy-number-normal cells",
+        "(`flat` in `cell_meta`, or `null_cells`), or call the sample together with a normal sample whose cells are",
+        "flagged. To run on this null anyway: params$allow_null_share = TRUE",
+        "(caller yaml: `allow_null_share: true`; call_scn.R: --allow-null-share)")
+}
+
+# caution of tumour_null_fit() on a null of cells that were not flagged: a selection of most cells (either side of
+# null_max_rho), or any null with a rho above it (`high`); NULL otherwise
+null_rho_caution = function(src, share, max_share, high, rho_max) {
+  if (src == "selected" && share > max_share)
+    return(sprintf(paste("the selection keeps %.0f %% of the cells (more than %.0f %%): a stable selection does not show",
+                         "that they are copy-number neutral (cells that share clonal events on the null rows pass it too); %s"),
+                   100 * share, 100 * max_share,
+                   if (high) sprintf("their rho is above that of normal cells (null_max_rho %s), so this has probably happened", format(rho_max))
+                   else sprintf(paste("their rho is within the range of normal cells (null_max_rho %s), as in a sample of mostly normal",
+                                      "cells, but also when the phasing hides the tumour's events"), format(rho_max))))
+  if (!high) return(NULL)
+  if (src == "all")
+    sprintf(paste("the rho of all cells is above that of normal cells (null_max_rho %s), so the null has probably taken up a",
+                  "tumour's events"), format(rho_max))
+  else sprintf(paste("the selection keeps %.0f %% of the cells, but their rho is above that of normal cells (null_max_rho %s):",
+                     "tumour cells that share clonal events on the null rows are probably among them"), 100 * share, format(rho_max))
 }
 
 # allelic rho of tumour_null_fit(): the arm rows with votes among the rows `nr` of the features long table

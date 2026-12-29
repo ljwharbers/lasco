@@ -1,5 +1,14 @@
 # lasco (development version)
 
+* **Tumour mode without flagged null cells: a contaminated input null stops the run whatever its share of the cells.**
+  The input null (depth t, allelic rho) comes from a selection of null cells, or from all cells when no selection is
+  stable. The run stopped on a rho above `null_max_rho` (0.1) only when a stable selection kept more than 2/3 of the
+  cells, so a smaller selection of tumour cells, or a fit on all cells of a tumour, went on with a null that holds the
+  tumour's events and a loss of small clones and events. Now a rho above `null_max_rho` stops the run in each of these
+  cases, and the message says which one it is. `allow_null_share = TRUE` (`--allow-null-share`) goes on with a caution
+  in the notes, as before; samples with flagged null cells (`flat` in `cell_meta`, `null_cells`) never stop here. The
+  same holds for `tumour_null_fit()` and for `caller_tumour()` on features without a null fit.
+
 # lasco 0.3.0
 
 * **Normal mode: overlapping calls of one cell and state are one event (new caller parameter `event_min_overlap`,

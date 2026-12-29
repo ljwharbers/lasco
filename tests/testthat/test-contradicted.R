@@ -3,7 +3,8 @@
 #       columns alt_state, alt_llr, contradicted of the tumour calls and contradicted_share of the segments).
 # Why: "confirmed" compares the clone's state with neutral only; these columns must say when another state fits better,
 #      without changing any column that was there, at the null rate they claim, and leave it NA where they cannot say.
-# Inputs: hand-made scored rows; sim_tum2 (helper-caller.R); a simulation with cells that differ from their clone.
+# Inputs: hand-made scored rows; sim_tum2 (helper-caller.R; every cell has its clone's states); contra_dev_sim() below,
+#         a clone with ten cells of another state on one segment.
 # Outputs: none.
 
 contra_rows = function(nA, nB, log2, f, n = 200, sd = 0.15, c = 0.9, base = 2, ploidy = 2L) {
@@ -74,14 +75,56 @@ contra_input = function() clone_cached("contra_input", function() clone_sim_inpu
 contra_run = function() clone_cached("contra_run", function()
   caller_tumour(contra_input(), params = modifyList(caller_defaults(), list(null_q = 0.99)), opts = list(control_min_len = 5e6), verbose = FALSE))
 
+# 60 normal cells and a clone of 100 (chr2 and chr8 2:1, chr21 1:0, chr22 2:0), of which on chr2 cells 61-65 are 1:1 and
+# cells 66-70 1:2 (the other homolog in excess). One nucleus per cell, so the events name the cells ("nucleus:")
+contra_dev = data.table(cell = sprintf("cell_%04d", 61:70), chrom = "chr2", alt = rep(c("1:1", "1:2"), each = 5))
+contra_dev_input = function() clone_cached("contra_dev_input", function() {
+  nu = function(i) paste0("nucleus:", paste(i, collapse = ","))
+  sim = simulate_scn(
+    n_cells = 160, sex = "male", cell_types = c(tissue = 1), depth = c(meanlog = log(8000), sdlog = 0.35),
+    genome = sim_genome(c(chr1 = 60e6, chr2 = 40e6, chr3 = 40e6, chr8 = 30e6, chr21 = 20e6, chr22 = 20e6, chrX = 40e6)),
+    events = data.table(chrom = c("chr2", "chr8", "chr21", "chr22", "chr2", "chr2"), start = 0, end = NA,
+                        cnA = c(2L, 2L, 1L, 2L, 1L, 1L), cnB = c(1L, 1L, 0L, 0L, 1L, 2L),
+                        type = c(rep(nu(61:160), 4), nu(61:65), nu(66:70))),
+    multiplet_rate = 0, phase_block_mean = 2e5, block_flip_prob = 0.5, seed = 1)
+  sim$scn$cells[, cell_type := rep(c("normal", "tumour"), c(60, 100))]               # the null cells of clone_sim_input()
+  clone_sim_input(sim)
+})
+contra_dev_call = function() caller_tumour(contra_dev_input(), params = modifyList(caller_defaults(), list(null_q = 0.99)),
+                                           opts = list(control_min_len = 5e6), verbose = FALSE)
+contra_dev_run = function() clone_cached("contra_dev_run", contra_dev_call)
+
+test_that("caller_tumour flags the cells that differ from their clone, on that segment only", {
+  r = contra_dev_run()
+  # one clone holds all 100 cells, the ten included, and has the simulated states
+  expect_identical(r$assignments[cell %in% sprintf("cell_%04d", 61:160), unique(clone)], "C1"); expect_true(all(r$assignments$assigned))
+  expect_identical(r$segments[label != "neutral"][order(chrom), paste(chrom, state)], c("chr2 2:1", "chr21 1:0", "chr22 2:0", "chr8 2:1"))
+  x = r$calls[level == "cell"]; expect_equal(nrow(x), 400)
+  # exactly these ten (cell, segment) rows, with the state the cells have; the other 390 rows, 30 of them of the same
+  # cells, are not flagged
+  fl = x[contradicted == TRUE][order(cell), .(cell, chrom, alt = alt_state)]
+  expect_equal(fl, contra_dev)
+  expect_equal(x[cell %in% contra_dev$cell & chrom != "chr2", .N], 30)
+  expect_false(anyNA(x$contradicted)); expect_identical(x$contradicted, x$alt_llr > 5)    # every cut-off is the floor here
+  expect_true(all(lasco:::null_fit_table(r$null_fit)[kind == "contradiction_thr", thr] == 5))
+  expect_equal(r$segments[label != "neutral"][order(chrom), contradicted_share], c(0.1, 0, 0, 0))
+})
+
+test_that("caller_tumour attaches the comparison by cell and segment, not by row order", {
+  own = lasco:::contra_calls
+  local_mocked_bindings(contra_calls = function(...) { o = own(...); o$calls = o$calls[rev(seq_len(.N))]; o }, .package = "lasco")
+  r = contra_dev_call()
+  expect_identical(r$calls, contra_dev_run()$calls)
+  expect_identical(r$segments, contra_dev_run()$segments)
+})
+
 test_that("caller_tumour: the columns come last, NA on clone rows, and change nothing else", {
   r = contra_run()
   expect_identical(tail(names(r$calls), 3), c("alt_state", "alt_llr", "contradicted"))
   expect_true(r$calls[level == "clone", all(is.na(alt_state) & is.na(alt_llr) & is.na(contradicted))])
   x = r$calls[level == "cell"]
   expect_false(anyNA(x$alt_llr)); expect_false(anyNA(x$contradicted))
-  expect_true(x[contradicted == TRUE, all(alt_llr > 5)])
-  # singlets of a clone rarely contradict it
+  # singlets of a clone rarely contradict it (that cells of another state do: contra_dev_run() above)
   tr = sim_truth(sim_tum2); ok = r$assignments[assigned == TRUE & cell %in% tr[mult == FALSE, cell], cell]
   expect_lt(x[cell %in% ok, mean(contradicted)], 0.03)
   # the same run without the comparison: every other column and table is the same
@@ -97,13 +140,14 @@ test_that("caller_tumour: the columns come last, NA on clone rows, and change no
 })
 
 test_that("the share per segment, the null table and the files", {
-  r = contra_run()
+  r = contra_dev_run()
   a = r$assignments[assigned == TRUE]
   sg = r$segments[label != "neutral"]
   for (i in seq_len(nrow(sg))) {
     y = r$calls[level == "cell" & cell %in% a[clone == sg$clone[i], cell] & chrom == sg$chrom[i] & start == sg$start[i]]
     expect_equal(sg$contradicted_share[i], mean(y$contradicted))
   }
+  expect_gt(max(sg$contradicted_share), 0)
   expect_true(all(is.na(r$segments[label == "neutral", contradicted_share])))
   nt = lasco:::null_fit_table(r$null_fit)[kind == "contradiction_thr"]
   expect_setequal(nt$class, unique(sg$state)); expect_true(all(nt$thr >= 5))

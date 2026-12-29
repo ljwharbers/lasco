@@ -874,7 +874,7 @@ matched_null_confirm = function(sc, nrows, tpar, rho, params, sided = "two") {
                        use.names = TRUE)
   list(sc = sc, bt = rbindlist(bt), bw = rbindlist(bw), null_confirm = null_confirm, n_null = n_null)
 }
-utils::globalVariables(c("hyp", "kind", "call_s_comb", "n_called"))
+utils::globalVariables(c("hyp", "kind", "call_s_comb", "n_called", "i.alt_state", "i.alt_llr", "i.contradicted"))
 
 #' Tumour-mode copy-number caller
 #'
@@ -1487,7 +1487,7 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
     # columns only: the other state that fits the cell best, and whether the cell contradicts the clone's state
     contra = contra_calls(inp, ev, ev_reg, sc, asg, members, par, ref_pool, st$ref, tpar_c, rho_c, params, opts)
     notes = c(notes, contra$note)
-    calls[, c("alt_state", "alt_llr", "contradicted") := contra$calls[, .(alt_state, alt_llr, contradicted)]]
+    calls[contra$calls, `:=`(alt_state = i.alt_state, alt_llr = i.alt_llr, contradicted = i.contradicted), on = .(cell, region)]
     clone_rows = ev[, .(cell = clone, region, class = "segment", chrom, start, end, state = label, score = llr, thr = opts$min_llr,
                         called = llr > opts$min_llr, level = "clone", source = "cell", reportable = confident, confident = TRUE)]
     calls = rbind(clone_rows, calls, fill = TRUE)

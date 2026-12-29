@@ -61,9 +61,25 @@ score under the clone state (depth + allele LLR vs neutral; allele term two-side
 votes with \code{opts$confirm_sided = "one"}) is above the threshold of the tumour null and above 0 (\code{score > max(thr, 0)}: a negative null threshold never confirms a row on which neutral is at least as likely):
 reference-pool cells x all pieces + all cells x control pieces, scored as the best of the loss / gain /
 CN-LOH / amp states (type-7 \code{null_q} quantile per stratum, strict \code{>}; pooled over strata below
-\code{min_null_rows}).
+\code{min_null_rows}). \code{confirmed} means that the cell is not neutral, in the direction of the clone's state; it does not
+mean that this exact state holds in the cell, whose depth can lie a copy off. \code{inherited} covers cells without enough
+evidence and cells whose data speak against the state.
 }
 \details{
+Cells that contradict the clone's state (columns \code{alt_state}, \code{alt_llr} and \code{contradicted} of the per-cell calls; NA on
+clone rows): each per-cell row is also scored under 1:0, 1:1, 2:0, 2:1, 2:2, 3:0 and the states one copy away from the
+clone's, with the clone's baseline, depth contrast and attenuation, each unbalanced state in both orientations (the
+votes are oriented by the clone: \code{1:2} in a 2:1 clone is an excess of the other homolog). \code{alt_state} is the best of
+them other than the clone's state and \code{alt_llr} its log-likelihood minus that of the clone's state (positive: the other
+state fits better). Without allele votes (haploid chromosomes, chrX / chrY, regions without votes) the comparison is by
+depth only, over states of another total copy number (one per copy number, the most balanced; \code{n:0} on a haploid
+chromosome). \code{contradicted} = \code{alt_llr} above a cut-off: the larger one of the \code{null_q} quantile over reference-pool
+cells moved to the clone's state (their depth residual on the depth of the state, their minor-haplotype votes turned at
+random to its haplotype fraction; per state and depth stratum) and \code{opts$contra_min_llr} (5). About 1 in 1,000 cells of the clone's state or
+fewer are flagged. NA without a reference pool of \code{opts$min_ref} cells. The cut-offs and held-out rates are in
+\code{null_fit$clones$contradiction}; \code{segments} has the share of the clone's assigned cells that contradict each segment
+(\code{contradicted_share}). No other column depends on these.
+
 The cells are sorted by name (an order that does not depend on the locale) before anything is drawn, so the result does
 not depend on the order of the cells in \code{feat} nor on that of the rows of its long, votes and window tables; the
 \code{cells} and \code{assignments} of the result are in the order of \code{feat}, the per-cell rows of \code{calls} and \code{events} in that of

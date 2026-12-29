@@ -138,6 +138,9 @@ all clones and a run note gives the counts; \code{mirror_share} and \code{mirror
 fewer than 5 testable \code{N0} segments, this control is not available and the flag is given unchecked: \code{TRUE} can then be
 such noise. The tests of all segments, before this control, are in \code{null_fit$clones$mirror}.
 
+Cells that contradict their clone's state: \code{contra_min_llr} (5) = the smallest cut-off of \code{contradicted} in the per-cell
+calls, the log-likelihood by which another state must fit the cell better than the clone's (\code{\link[=caller_tumour]{caller_tumour()}}).
+
 \code{checkpoint} (resume cache, "" = off): an .rds path. When the file does not exist the global discovery
 (leaves, merged clones) and the first EM round (with the candidate baselines of \code{ploidy = "fit"} as that round left
 them, and its run notes) are saved there; when it exists they are read from it and the run continues from the

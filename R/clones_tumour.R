@@ -158,6 +158,9 @@ utils::globalVariables(c(
 #' fewer than 5 testable `N0` segments, this control is not available and the flag is given unchecked: `TRUE` can then be
 #' such noise. The tests of all segments, before this control, are in `null_fit$clones$mirror`.
 #'
+#' Cells that contradict their clone's state: `contra_min_llr` (5) = the smallest cut-off of `contradicted` in the per-cell
+#' calls, the log-likelihood by which another state must fit the cell better than the clone's ([caller_tumour()]).
+#'
 #' `checkpoint` (resume cache, "" = off): an .rds path. When the file does not exist the global discovery
 #' (leaves, merged clones) and the first EM round (with the candidate baselines of `ploidy = "fit"` as that round left
 #' them, and its run notes) are saved there; when it exists they are read from it and the run continues from the
@@ -202,7 +205,7 @@ clone_defaults = function() {
        normal_min_event = 1e7, ref_null = "none", confirm_null = "matched", confirm_sided = "two",
        ploidy = "fit", ploidy_tol = 0.01, max_cn = 8, baseline_rule = "refined",
        mirror_min_cells = 20, mirror_min_votes = 20, mirror_min_share = 0.1, mirror_min_llr = 10,
-       mirror_depth_tol = 0.5, mirror_group_tol = 0.25, mirror_min_blocks = 10)
+       mirror_depth_tol = 0.5, mirror_group_tol = 0.25, mirror_min_blocks = 10, contra_min_llr = 5)
 }
 
 # tumour options: clone_defaults() updated from `opts`; unknown keys stop with an error, option values are checked
@@ -276,7 +279,7 @@ check_clone_opts = function(opts) {
   chk("max_cn", function(v) whole(v) & v >= 5 & v <= 20, "in [5, 20]", noun = "whole number")   # total copies of the state grid
   chk(c("depth_delta", "disp_min", "imb_min", "depth_w", "split_sep", "split_min_df", "split_min_excess", "min_llr", "mix_margin",
         "mix_rel", "mix_min_dist", "same_dist", "doublet_delta", "normal_min_event",
-        "repass_max_doublet", "mirror_min_llr", "mirror_depth_tol", "mirror_group_tol",
+        "repass_max_doublet", "contra_min_llr", "mirror_min_llr", "mirror_depth_tol", "mirror_group_tol",
         "mirror_min_blocks"), function(v) v >= 0, ">= 0")
   for (k in c("split_depth", "repass", "normal_hypothesis")) {
     v = opts[[k]]
@@ -909,7 +912,7 @@ matched_null_confirm = function(sc, nrows, tpar, rho, params, sided = "two") {
                        use.names = TRUE)
   list(sc = sc, bt = rbindlist(bt), bw = rbindlist(bw), null_confirm = null_confirm, n_null = n_null)
 }
-utils::globalVariables(c("hyp", "kind", "call_s_comb", "n_called"))
+utils::globalVariables(c("hyp", "kind", "call_s_comb", "n_called", "i.alt_state", "i.alt_llr", "i.contradicted"))
 
 #' Tumour-mode copy-number caller
 #'
@@ -928,7 +931,23 @@ utils::globalVariables(c("hyp", "kind", "call_s_comb", "n_called"))
 #' 0)`: a negative null threshold never confirms a row on which neutral is at least as likely):
 #' reference-pool cells x all pieces + all cells x control pieces, scored as the best of the loss / gain /
 #' CN-LOH / amp states (type-7 `null_q` quantile per stratum, strict `>`; pooled over strata below
-#' `min_null_rows`).
+#' `min_null_rows`). `confirmed` means that the cell is not neutral, in the direction of the clone's state; it does not
+#' mean that this exact state holds in the cell, whose depth can lie a copy off. `inherited` covers cells without enough
+#' evidence and cells whose data speak against the state.
+#'
+#' Cells that contradict the clone's state (columns `alt_state`, `alt_llr` and `contradicted` of the per-cell calls; NA on
+#' clone rows): each per-cell row is also scored under 1:0, 1:1, 2:0, 2:1, 2:2, 3:0 and the states one copy away from the
+#' clone's, with the clone's baseline, depth contrast and attenuation, each unbalanced state in both orientations (the
+#' votes are oriented by the clone: `1:2` in a 2:1 clone is an excess of the other homolog). `alt_state` is the best of
+#' them other than the clone's state and `alt_llr` its log-likelihood minus that of the clone's state (positive: the other
+#' state fits better). Without allele votes (haploid chromosomes, chrX / chrY, regions without votes) the comparison is by
+#' depth only, over states of another total copy number (one per copy number, the most balanced; `n:0` on a haploid
+#' chromosome). `contradicted` = `alt_llr` above a cut-off: the larger one of the `null_q` quantile over reference-pool
+#' cells moved to the clone's state (their depth residual on the depth of the state, their minor-haplotype votes turned at
+#' random to its haplotype fraction; per state and depth stratum) and `opts$contra_min_llr` (5). About 1 in 1,000 cells of the clone's state or
+#' fewer are flagged. NA without a reference pool of `opts$min_ref` cells. The cut-offs and held-out rates are in
+#' `null_fit$clones$contradiction`; `segments` has the share of the clone's assigned cells that contradict each segment
+#' (`contradicted_share`). No other column depends on these.
 #'
 #' The cells are sorted by name (an order that does not depend on the locale) before anything is drawn, so the result does
 #' not depend on the order of the cells in `feat` nor on that of the rows of its long, votes and window tables; the
@@ -1366,6 +1385,7 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
   if (!nrow(ctl)) notes = c(notes, "no automatic control regions (no piece neutral in every clone)")
   ev = sg[label != "neutral"]
   calls = NULL
+  contra = NULL                          # cut-offs and null rates of `contradicted` (contra_calls())
   thr_tab = NULL
   if (nrow(ev)) {
     ev_reg = seg_regions(ev[, .(clone, chrom, start, end)], inp$regions)
@@ -1514,9 +1534,13 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
                    reportable = ev$confident[match(region, ev$region)])]
     # every cell has calls from its likelihood-best clone; `confident` = the cell's clone membership is confident
     calls[, confident := asg$confident[match(cell, asg$cell)] %in% TRUE]
+    # columns only: the other state that fits the cell best, and whether the cell contradicts the clone's state
+    contra = contra_calls(inp, ev, ev_reg, sc, asg, members, par, ref_pool, st$ref, tpar_c, rho_c, params, opts)
+    notes = c(notes, contra$note)
+    calls[contra$calls, `:=`(alt_state = i.alt_state, alt_llr = i.alt_llr, contradicted = i.contradicted), on = .(cell, region)]
     clone_rows = ev[, .(cell = clone, region, class = "segment", chrom, start, end, state = label, score = llr, thr = opts$min_llr,
                         called = llr > opts$min_llr, level = "clone", source = "cell", reportable = confident, confident = TRUE)]
-    calls = rbind(clone_rows, calls)
+    calls = rbind(clone_rows, calls, fill = TRUE)
     all_regions = rbind(inp$regions, pieces, ctl, ev_reg, fill = TRUE)
   } else all_regions = rbind(inp$regions, segment_pieces(sg, inp$regions), fill = TRUE)
   all_regions = unique(all_regions, by = "region")
@@ -1567,6 +1591,8 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
   sg = mirror_flags(inp, sg, members, st$fit$par, opts, params$seed)
   notes = c(notes, mirror_note(sg))
   mirror_tests = attr(sg, "tests"); setattr(sg, "tests", NULL); setattr(sg, "control", NULL)
+  sg = contra_share(sg, calls, asg)
+  notes = c(notes, contra_note(sg, calls, contra, params$null_q, asg))
   # events: the called (confirmed) reportable calls consolidated per cell / clone, an empty table otherwise
   events = consolidate_calls(if (is.null(calls)) data.table(cell = character(), region = character(), class = character(),
                                chrom = character(), start = numeric(), end = numeric(), state = character(), score = numeric(),
@@ -1578,6 +1604,7 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
                               clones = list(leaves = disc$leaves, merged = mc$clones, tests = mc$tests, par = st$fit$par, reference = cr$table,
                                             doublet_clones = doublet_ids, doublet_log = doublet_log,
                                             repass = list(table = repass_tab, kept = repass_kept), mirror = mirror_tests,
+                                            contradiction = if (is.null(contra$thr)) NULL else contra[c("thr", "rate")],
                                             trunks = r$trunks, trunk_discovery = trunk_info, state_distance = r$dist,
                                             trunk_distance = r$trunk_dist, baseline_scan = final_baseline_scan(st),
                                             split_tests = split_tests, assignments_pre_split = asg_pre_split)),

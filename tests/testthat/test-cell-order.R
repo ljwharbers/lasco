@@ -11,8 +11,10 @@ permute_features = function(f, seed = 5) {
   v = copy(f$votes)
   v[, cell := match(cell, o)]
   f$votes = v[sample(.N)]
-  f$long = copy(f$long)[sample(.N)]
-  setattr(f$long, "sorted", NULL)
+  for (nm in intersect(c("long", "features"), names(f))) {               # the long table (clone_sim_input(): `features`)
+    f[[nm]] = copy(f[[nm]])[sample(.N)]
+    setattr(f[[nm]], "sorted", NULL)
+  }
   if (!is.null(f$win)) {
     i = sample(nrow(f$win$x)); j = sample(n)
     f$win$windows = f$win$windows[i]; f$win$x = f$win$x[i, j]; f$win$e = f$win$e[i, j]
@@ -115,6 +117,25 @@ test_that("tumour mode: permuted input gives the same clones, assignments, segme
   expect_identical(as.character(r$cells$cell), as.character(p$cells$cell))
   expect_identical(as.character(r$features$cell), p$long$cell)
   expect_identical(as.character(r$features$region), p$long$region)
+})
+
+test_that("tumour mode: permuted input gives the same alternative states and contradicted cells", {
+  # sim_tum2 above has too few null rows for the cut-offs and no cell that differs from its clone. Without the floor
+  # (contra_min_llr 0) the cut-offs are the quantiles of the null rows, whose votes are drawn at random
+  p = permute_features(contra_dev_input())
+  expect_false(identical(p$cells$cell, contra_dev_input()$cells$cell))
+  a = contra_dev_call(contra_min_llr = 0)
+  b = contra_dev_call(p, contra_min_llr = 0)
+  x = a$calls[level == "cell"]
+  expect_false(anyNA(x$contradicted)); expect_true(all(contra_dev$cell %in% x[contradicted == TRUE & chrom == "chr2", cell]))
+  y = b$calls[level == "cell"][x[, .(cell, region)], on = c("cell", "region")]
+  for (nm in c("alt_state", "alt_llr", "contradicted")) expect_identical(y[[nm]], x[[nm]], info = nm)
+  expect_identical(b$segments$contradicted_share, a$segments$contradicted_share); expect_gt(max(a$segments$contradicted_share, na.rm = TRUE), 0)
+  cu = a$null_fit$clones$contradiction
+  expect_gt(max(cu$thr$thr), 0)
+  expect_equal(b$null_fit$clones$contradiction, cu, tolerance = 0)
+  expect_same(a$calls, b$calls, "calls"); expect_same(a$segments, b$segments, "segments")
+  expect_identical(b$notes, a$notes)
 })
 
 test_that("normal mode: permuted input gives the same null cells, thresholds, calls and events, in the order given", {

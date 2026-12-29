@@ -5,6 +5,8 @@
 #         states (diploid, or at a clone baseline B).
 #       - tum3_input(), tum3_inflated(), tum3_run(): the caller input of sim_tum3 (helper-caller.R) with its input rho
 #         inflated 10x, and cached caller_tumour() runs on it.
+#       - contra_dev, contra_dev_input(), contra_dev_call(): a clone with ten cells of another state on one segment
+#         (test-contradicted.R, test-cell-order.R).
 # Why: the two files were split from one so that CI can run them in parallel shards, and they share these definitions
 #      and cached results. Nothing is built at load time: a file run on its own builds what it needs, files run in one
 #      process (R CMD check, a testthat worker) build each result once.
@@ -89,3 +91,22 @@ tri_states = function() {
   s[120 + 31:40] = "4:0"    # chr4 30-40 Mb
   s
 }
+
+# 60 normal cells and a clone of 100 (chr2 and chr8 2:1, chr21 1:0, chr22 2:0), of which on chr2 cells 61-65 are 1:1 and
+# cells 66-70 1:2 (the other homolog in excess). One nucleus per cell, so the events name the cells ("nucleus:")
+contra_dev = data.table(cell = sprintf("cell_%04d", 61:70), chrom = "chr2", alt = rep(c("1:1", "1:2"), each = 5))
+contra_dev_input = function() clone_cached("contra_dev_input", function() {
+  nu = function(i) paste0("nucleus:", paste(i, collapse = ","))
+  sim = simulate_scn(
+    n_cells = 160, sex = "male", cell_types = c(tissue = 1), depth = c(meanlog = log(8000), sdlog = 0.35),
+    genome = sim_genome(c(chr1 = 60e6, chr2 = 40e6, chr3 = 40e6, chr8 = 30e6, chr21 = 20e6, chr22 = 20e6, chrX = 40e6)),
+    events = data.table(chrom = c("chr2", "chr8", "chr21", "chr22", "chr2", "chr2"), start = 0, end = NA,
+                        cnA = c(2L, 2L, 1L, 2L, 1L, 1L), cnB = c(1L, 1L, 0L, 0L, 1L, 2L),
+                        type = c(rep(nu(61:160), 4), nu(61:65), nu(66:70))),
+    multiplet_rate = 0, phase_block_mean = 2e5, block_flip_prob = 0.5, seed = 1)
+  sim$scn$cells[, cell_type := rep(c("normal", "tumour"), c(60, 100))]               # the null cells of clone_sim_input()
+  clone_sim_input(sim)
+})
+# null_q 0.99: 4 segments x ~55 pool cells give too few null rows for 0.999
+contra_dev_call = function(input = contra_dev_input(), ...) caller_tumour(
+  input, params = modifyList(caller_defaults(), list(null_q = 0.99)), opts = list(control_min_len = 5e6, ...), verbose = FALSE)

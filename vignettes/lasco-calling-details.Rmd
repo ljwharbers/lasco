@@ -40,6 +40,29 @@ on real data. On the other side, a true loss whose z is not below `label_z_dn` (
 a highly aneuploid cell, or a weak depth contrast) is labelled CN-LOH. The run notes count the relabelled rows per
 direction.
 
+### Cells with many LOH regions
+
+The depth of a cell is relative to its own total, i.e. to its mean copy number. A cell that lost one copy of many
+chromosomes has a mean near one copy, so its losses have a z only a little below 0 and would be labelled CN-LOH, while
+the chromosomes that kept both homologs lie well above 0. With `loh_label_centre: "balanced"` (the default) the labels
+of such a cell are relative to its balanced arms (`?balanced_centre`). Among its autosomal arms, an LOH arm has a
+windowed LOH LLR (`wal_f980`) above `win_min`; a balanced arm has a negative one and at least 15 votes. In a cell with
+more than 5 LOH arms and at least 10 balanced arms, the median log2 depth ratio of the balanced arms (`depth_offset` in
+`cells.tsv`) is subtracted and the spread of the cell's balanced regions takes the place of its null spread; the bounds
+are those above. `label_z_dn` and `label_z_up` are written on the scale of `z`, so `z < label_z_dn` still reads as
+loss.
+
+The cell keeps its total as the centre when the offset cannot be a shift of the centre by copy number (more than 1.5 in
+size) or when the balanced arms scatter by more than the loss shift (0.98), so that they give no centre. Such cells,
+and cells with 5 or fewer LOH arms, are labelled as in 0.3.0. The rule needs the windowed allele term: with block-only
+phasing no cell is re-centred, and a run note says so.
+
+Only labels of LOH rows use this centre. Scores, thresholds and gain calls stay relative to the total, so in a
+re-centred cell a chromosome at the depth of the balanced arms can be called as a gain, also a CN-LOH chromosome, which
+the window gain rule then reports as `3:0`; the run note counts the reportable gain rows that do not lie above the
+balanced arms. "Balanced" is taken as two copies: in a genome-doubled nucleus the labels are relative to 2:2, and a 2:0
+region reads as loss. `loh_label_centre: "total"` gives the labels of 0.3.0.
+
 ### Label inheritance of nested rows
 
 Each row is labelled on its own z, so the nested rows of one event could disagree: the z of a small region is noisier
@@ -447,16 +470,28 @@ When a run flags no normal cells (like the example run in [Tumour mode](lasco.ht
 fitted on the cells that `tumour_null_fit()` finds without a call on the null rows, the run warns that flagged cells
 give a better null, and its run notes say which null was used. Those cells are the normal cells only when the sample has
 some and the null rows separate them from the tumour: in a tumour whose cells share clonal events on the null rows, the
-selection can settle on tumour cells. A selection of more than two thirds of the cells has therefore two possible
-causes: the sample is mostly normal, and its null is right, or the selection has kept the tumour, and the null takes the
-tumour's events for noise. The allelic rho of the selected cells separates them in most cases: normal cells had at most
-0.09 in seven samples, a cell line called without normal cells 0.35 to 0.39. Above `null_max_rho` (0.1) the run stops:
-flag normal cells, call the sample jointly with a normal one, or go on anyway with `allow_null_share: true` in the
-caller parameters (`--allow-null-share`). Below it the run goes on with a warning and a caution in the run notes. Read
-the caution when the phase sets are long and not cut (`phase_span: "off"`): switch errors then hide a tumour's
-imbalances, and its rho is low as well. When no
-stable set exists the null is fitted on all cells, tumour cells included, so it absorbs the tumour's events (a note says
-so). When you know the normal cells (e.g. from a matched RNA annotation), flag them as `flat`.
+selection can settle on tumour cells, with or without the normal ones. When no stable set exists, the null is fitted on
+all cells, tumour cells included. In both cases the null takes the tumour's events for noise. The allelic rho of the
+null shows it in most cases: normal cells had at most 0.09 in seven samples, a cell line called with no or few normal
+cells 0.32 to 0.39. Above `null_max_rho` (0.1) the run stops, whatever share of the cells the null is fitted on: flag
+normal cells, call the sample jointly with a normal one, or go on anyway with `allow_null_share: true` in the caller
+parameters (`--allow-null-share`), which leaves a warning and a caution in the run notes. A selection of more than two
+thirds of the cells with a lower rho, as in a sample of mostly normal cells, also goes on with a caution. Read it when
+the phase sets are long and not cut (`phase_span: "off"`): switch errors then hide a tumour's imbalances, and its rho is
+low as well. Whether the selection finds the normal cells depends on their number and on chance: in a cell line mixed
+with 400 normal cells (11 %), one of three draws gave a null of normal cells only, and the other two are stopped. When you know the normal cells (e.g. from a matched RNA annotation), flag them as `flat`.
+
+## Seed and cell order
+
+Both modes sort the cells by name before anything is drawn, so a run gives the same result whatever the order of the
+cells in the extraction or in precomputed features, e.g. for two ways to combine the same libraries. The tables of cells
+and assignments keep the order given (in normal mode also the scores and the per-cell calls); the events, and the
+per-cell calls of tumour mode, are in the order of the cell names. Results still vary with the seed (`seed`, 1 by default). In tumour mode the halves of the
+votes and of the window depth, the permutations of the split tests and the folds are random draws: the
+copy numbers of the large clones are stable, but how finely a group of cells is split into clones, small clones, and
+cells that fit two clones about equally well can come out differently. To see how much of
+a result rests on the draw, run it with a few seeds and compare the assignments (`clone_ami()`). Renamed cells sort
+differently and act like another seed.
 
 ## The depth re-pass and its guard (tumour mode)
 

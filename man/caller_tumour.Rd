@@ -34,7 +34,8 @@ confirmation null and of the reference cleaning, \code{\link[=clean_reference]{c
 }
 \value{
 \code{lasco} (mode tumour) with clones, assignments, segments, profiles, calls (plus \code{extra}:
-intermediate results in \code{null_fit$clones}). \code{clones} has one row per clone and one row per doublet clone of the
+intermediate results in \code{null_fit$clones}). \code{cells} is the cells table of \code{feat} with \code{input_null}: whether the
+input null was fitted on the cell (NA when \code{feat} carries its own null fit). \code{clones} has one row per clone and one row per doublet clone of the
 final clone ids (\code{doublet} TRUE: flagged by an EM round since the clone ids were last numbered, and dissolved, so it
 has no segments, profiles or assigned cells); every clone id in it is unique. Every doublet flag of the run, with
 the round, the clone id at that time, the best pair, its members and its id set (\code{ids}: \code{global}, \code{trunk} or
@@ -78,6 +79,13 @@ random to its haplotype fraction; per state and depth stratum) and \code{opts$co
 fewer are flagged. NA without a reference pool of \code{opts$min_ref} cells. The cut-offs and held-out rates are in
 \code{null_fit$clones$contradiction}; \code{segments} has the share of the clone's assigned cells that contradict each segment
 (\code{contradicted_share}). No other column depends on these.
+
+The cells are sorted by name (an order that does not depend on the locale) before anything is drawn, so the result does
+not depend on the order of the cells in \code{feat} nor on that of the rows of its long, votes and window tables; the
+\code{cells} and \code{assignments} of the result are in the order of \code{feat}, the per-cell rows of \code{calls} and \code{events} in that of
+the cell names. It does depend on the seed (\code{params$seed}): the vote and
+window halves, the permutations and the folds are random draws, and small clones and cells between two clones can
+come out differently with another one. It also depends on the cells' names, through the sorting.
 
 Input \code{feat} (the feature step's \code{scn_features}, or an equivalent list): \code{features} (long table),
 \code{regions}, \code{votes}, \code{atoms}, \code{cells} (data.table with \code{cell}, in vote index order; \code{n_frag} / \code{stratum}),

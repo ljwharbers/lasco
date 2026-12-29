@@ -14,6 +14,45 @@
   a run note gives the counts. Calls, scores, thresholds, sources, events and plots do not change. See "Cells that
   contradict their clone" in the calling-details vignette.
 
+* **Normal mode: in cells with many LOH regions, loss and CN-LOH are told apart by the depth relative to the cell's
+  balanced arms (new caller parameter `loh_label_centre`, default `"balanced"`; new columns `depth_offset` and
+  `label_recentred` in `cells.tsv`).** The depth of a cell is relative to its own total, i.e. to its mean copy number.
+  A cell that lost one copy of many chromosomes has a mean near one copy, so its losses lie only a little below the
+  centre and were labelled CN-LOH. In a cell with more than 5 LOH arms (windowed LOH LLR above `win_min`) and at least
+  10 balanced arms, the depth labels (`loh_label: "z"`) now use the median depth of the balanced arms as two copies and
+  the spread of the cell's balanced regions as its noise, with the bounds of `loh_label_q` as before (`label_z_dn` and
+  `label_z_up` stay on the scale of `z`). A cell whose balanced arms give no plausible centre (an offset above 1.5, or
+  a spread above the loss shift) is labelled as before. Labels only: calls, scores and thresholds do not change; the
+  configurations, the labels of nested rows, events, retained homologs and the counts by state follow the labels. The
+  gain calls of these cells stay relative to the total; a run note gives the re-centred cells, the changed labels and
+  the gains that do not lie above the balanced arms. Input without the windowed allele term (block-only phasing) is
+  labelled as before. `loh_label_centre: "total"` (`normal:` block of `caller.yaml`, argument of `caller_normal()`)
+  gives the labels of 0.3.0.
+
+* **Tumour mode without flagged null cells: a contaminated input null stops the run whatever its share of the cells.**
+  The input null (depth t, allelic rho) comes from a selection of null cells, or from all cells when no selection is
+  stable. The run stopped on a rho above `null_max_rho` (0.1) only when a stable selection kept more than 2/3 of the
+  cells, so a smaller selection of tumour cells, or a fit on all cells of a tumour, went on with a null that holds the
+  tumour's events and a loss of small clones and events. Now a rho above `null_max_rho` stops the run in each of these
+  cases, and the message says which one it is. `allow_null_share = TRUE` (`--allow-null-share`) goes on with a caution
+  in the notes, as before; samples with flagged null cells (`flat` in `cell_meta`, `null_cells`) never stop here. The
+  same holds for `tumour_null_fit()`, and for `caller_tumour()` and `clean_reference()` on features without a null fit;
+  `clean_reference()` has a new last argument `params` for the opt-in.
+
+* **Tumour mode: `cells.tsv` lists the cells the input null was fitted on.** New last column `input_null` (TRUE for the
+  flagged, the selected or all cells, whichever the null was fitted on; NA when the features bring their own null fit)
+  and a new row `input_null_cells` in `summary.tsv` with their number. `null_cell` keeps its meaning (the cells flagged
+  by the user). `caller_tumour()` adds the column too when it fits the null itself.
+
+* **Results do not depend on the order of the input cells.** The random halves of the votes and window depth, the folds,
+  the pools and the start vector of the embedding are drawn by position, so the same cells in another order (e.g. two
+  libraries combined in two ways) gave another result, like another seed. `cell_features()`, `caller_tumour()`,
+  `caller_normal()`, `call_scn()`, `scn_embedding()`, `select_null_cells()` and `tumour_null_fit()` now work on the cells
+  sorted by name (in an order that does not depend on the locale) and return their tables with one row per cell
+  (cells, assignments, features; in normal mode also the scores and the per-cell calls) in the order given. The per-cell
+  rows of the events, and of the calls of tumour mode, are in the order of the cell names. Results of an extraction whose cells are sorted by name already, as a single library is, do not change; those of a combined
+  extraction can, as with another seed. Results still depend on `seed`.
+
 # lasco 0.3.0
 
 * **Normal mode: overlapping calls of one cell and state are one event (new caller parameter `event_min_overlap`,

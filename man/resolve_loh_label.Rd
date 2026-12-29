@@ -9,7 +9,8 @@ resolve_loh_label(
   scores = NULL,
   q = 0.95,
   tpar = NULL,
-  params = caller_defaults()
+  params = caller_defaults(),
+  centre = NULL
 )
 }
 \arguments{
@@ -23,6 +24,8 @@ resolve_loh_label(
 \item{tpar}{Student-t fits per class x stratum (\code{\link[=fit_depth_null]{fit_depth_null()}}, completed as in \code{\link[=caller_normal]{caller_normal()}}); NULL = N(0, 1)}
 
 \item{params}{\code{\link[=caller_defaults]{caller_defaults()}} (\code{shifts}, \code{sd_floor})}
+
+\item{centre}{NULL (depth relative to the cell's total) or the \code{centre} table of \code{\link[=balanced_centre]{balanced_centre()}}}
 }
 \value{
 \code{calls} with the new label in \code{state}, \code{resolved} (\code{"label <old> > <new>"} on a changed row, appended with
@@ -57,5 +60,9 @@ uncalled rows, other states, depth-only rows (\code{allelic_ok} FALSE: male chrX
 A class x stratum without a fit takes the fit of its \code{sd_class} (\code{\link[=resolve_nested]{resolve_nested()}}); without one it stops.
 \code{\link[=caller_normal]{caller_normal()}} applies it by default (\code{loh_label = "z"}, at \code{loh_label_q = 0.80}); this function's own default
 \code{q} stays 0.95.
+
+With \code{centre} the rows of its cells are labelled by their depth relative to the cell's balanced arms
+(\code{\link[=balanced_centre]{balanced_centre()}}) with the same rule; the bounds are given on the scale of the row's z, so \code{z > label_z_up} and
+\code{z < label_z_dn} hold for these rows too.
 }
 \keyword{internal}

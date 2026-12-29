@@ -3,8 +3,8 @@
 #       columns alt_state, alt_llr, contradicted of the tumour calls and contradicted_share of the segments).
 # Why: "confirmed" compares the clone's state with neutral only; these columns must say when another state fits better,
 #      without changing any column that was there, at the null rate they claim, and leave it NA where they cannot say.
-# Inputs: hand-made scored rows; sim_tum2 (helper-caller.R; every cell has its clone's states); contra_dev_sim() below,
-#         a clone with ten cells of another state on one segment.
+# Inputs: hand-made scored rows; sim_tum2 (helper-caller.R; every cell has its clone's states); contra_dev_input()
+#         (helper-clones.R), a clone with ten cells of another state on one segment.
 # Outputs: none.
 
 contra_rows = function(nA, nB, log2, f, n = 200, sd = 0.15, c = 0.9, base = 2, ploidy = 2L) {
@@ -75,23 +75,6 @@ contra_input = function() clone_cached("contra_input", function() clone_sim_inpu
 contra_run = function() clone_cached("contra_run", function()
   caller_tumour(contra_input(), params = modifyList(caller_defaults(), list(null_q = 0.99)), opts = list(control_min_len = 5e6), verbose = FALSE))
 
-# 60 normal cells and a clone of 100 (chr2 and chr8 2:1, chr21 1:0, chr22 2:0), of which on chr2 cells 61-65 are 1:1 and
-# cells 66-70 1:2 (the other homolog in excess). One nucleus per cell, so the events name the cells ("nucleus:")
-contra_dev = data.table(cell = sprintf("cell_%04d", 61:70), chrom = "chr2", alt = rep(c("1:1", "1:2"), each = 5))
-contra_dev_input = function() clone_cached("contra_dev_input", function() {
-  nu = function(i) paste0("nucleus:", paste(i, collapse = ","))
-  sim = simulate_scn(
-    n_cells = 160, sex = "male", cell_types = c(tissue = 1), depth = c(meanlog = log(8000), sdlog = 0.35),
-    genome = sim_genome(c(chr1 = 60e6, chr2 = 40e6, chr3 = 40e6, chr8 = 30e6, chr21 = 20e6, chr22 = 20e6, chrX = 40e6)),
-    events = data.table(chrom = c("chr2", "chr8", "chr21", "chr22", "chr2", "chr2"), start = 0, end = NA,
-                        cnA = c(2L, 2L, 1L, 2L, 1L, 1L), cnB = c(1L, 1L, 0L, 0L, 1L, 2L),
-                        type = c(rep(nu(61:160), 4), nu(61:65), nu(66:70))),
-    multiplet_rate = 0, phase_block_mean = 2e5, block_flip_prob = 0.5, seed = 1)
-  sim$scn$cells[, cell_type := rep(c("normal", "tumour"), c(60, 100))]               # the null cells of clone_sim_input()
-  clone_sim_input(sim)
-})
-contra_dev_call = function() caller_tumour(contra_dev_input(), params = modifyList(caller_defaults(), list(null_q = 0.99)),
-                                           opts = list(control_min_len = 5e6), verbose = FALSE)
 contra_dev_run = function() clone_cached("contra_dev_run", contra_dev_call)
 
 test_that("caller_tumour flags the cells that differ from their clone, on that segment only", {

@@ -284,11 +284,11 @@ scn_embedding = function(dir, cells = NULL, use = NULL, n_pc = 20, hp_window = 2
   rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   scn = read_sample_depth(dir)
   if (missing(hp_window)) hp_window = hp_window_bins(scn$bins)
-  if (!is.null(cells)) {
-    miss = setdiff(cells, scn$cells$cell)
-    if (length(miss)) stop(sprintf("scn_embedding: %d cells not in %s", length(miss), dir))
-    scn = subset_scn(scn, cells = cells)
-  }
+  cells = if (is.null(cells)) scn$cells$cell else as.character(cells)
+  miss = setdiff(cells, scn$cells$cell)
+  if (length(miss)) stop(sprintf("scn_embedding: %d cells not in %s", length(miss), dir))
+  # computed on the cells sorted by name (the seeded start vector has one entry per cell), returned in the order given
+  scn = subset_scn(scn, cells = cells[cell_order(cells)])
   if (is.null(use)) use = bin_filter(scn$bins, scn$counts) & scn$bins$chrom %in% c(AUTOSOMES_CALLER, "chrX")
   if (length(use) != nrow(scn$bins)) stop("scn_embedding: `use` must have one value per bin")
   X = dense(scn$counts[use, , drop = FALSE])
@@ -296,7 +296,7 @@ scn_embedding = function(dir, cells = NULL, use = NULL, n_pc = 20, hp_window = 2
   set.seed(seed)                                   # irlba starts from a random vector: seed it for reproducible kNN pools
   emb = chromatin_embedding(X, s, scn$bins[use], hp_window = hp_window, n_pc = n_pc)
   rownames(emb) = scn$cells$cell
-  emb
+  if (identical(rownames(emb), cells)) emb else emb[match(cells, rownames(emb)), , drop = FALSE]
 }
 
 # The default high-pass window of scn_embedding() in bins: 2.1 Mb over the median bin width, odd, at least 3 (21 at
@@ -563,9 +563,9 @@ utils::globalVariables(c("depth_noise", "noisy_depth"))
 #'   the null rows that [tumour_null_fit()] selects (on all cells when no stable set of such cells exists, e.g. a
 #'   sample without normal cells). The run warns when no cell is flagged, and says so when the selected
 #'   cells are more than two thirds of the cells: a stable selection does not show that they are copy-number neutral
-#'   (a tumour whose cells share clonal events on the null rows passes it too). When none is flagged and the selected
-#'   cells' allelic rho is also above `params$null_max_rho` (0.1, more than normal cells have), the run stops;
-#'   `params$allow_null_share = TRUE` goes on, with the warning. The run notes say which null was used. Flagged copy-number-normal cells give the better null
+#'   (a tumour whose cells share clonal events on the null rows passes it too). When none is flagged and the allelic
+#'   rho of the null, of selected or of all cells, is above `params$null_max_rho` (0.1, more than normal cells have), the
+#'   run stops; `params$allow_null_share = TRUE` goes on, with the warning. The run notes say which null was used. Flagged copy-number-normal cells give the better null
 #' @param multiplets NULL or multiplet flags ([multiplet_table()] forms); normal mode: cells with prob > 0.5
 #'   are never null cells and never pooled; tumour mode: cells with prob > 0.5 are left out of the input null fit
 #'   ([tumour_null_fit()]), and `caller_tumour()` sets aside the cells above its `multiplet_prob` option (default 0.9)
@@ -776,6 +776,13 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
               call. = FALSE)
     if (!is.null(cells) && mode == "normal") features = subset_features(features, cells)
   }
+  # the run works on the features with their cells sorted by name, so that it does not depend on their order; the tables
+  # restore_order() names are put back in the order given at the end
+  given = as.character(features$cells$cell)
+  given_rows = NULL
+  if (!is.null(row_order(features$long, c("cell", "region")))) given_rows = as.data.table(features$long)[, .(cell = as.character(cell), region = as.character(region))]
+  if (!is.null(grp) && is.null(names(grp)) && length(grp) == length(given)) grp = setNames(grp, given)
+  features = sort_features(features)
   # the centromere table the features were built on (cell_features(); absent for the hg38 default and older features)
   cen_f = if (is.list(features)) features[["centromeres"]]
   if (is.character(cen_f) && length(cen_f) == 1 && !is.na(cen_f)) inputs = c(inputs, sprintf("centromeres: %s", cen_f))
@@ -978,7 +985,7 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
       say("rebuilding 1 Mb window depth (model) for the clone pseudobulks")
       features$win = feature_windows(dir, features, "model")
     }
-    null_note = NULL
+    null_note = NULL; fitted_on = NULL
     own_nf = !is.null(features$null_fit)   # recorded before the fit below fills features$null_fit
     if (!own_nf) {
       # depth t null and allelic rho on the null rows of the flagged null cells; without any (or with
@@ -988,6 +995,7 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
       if (!is.null(nf)) {
         features$null_fit = list(tpar = nf$tpar, rho = nf$rho)
         null_note = nf$note
+        fitted_on = nf$null_cells            # the cells table's `input_null`
         say(null_note)
         flagged = any(long$null_cell %in% TRUE)
         if (!flagged || nf$source == "all" || !is.null(nf$caution))
@@ -1011,6 +1019,7 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
     say("caller_tumour")
     res = do.call(caller_tumour, c(args, caller_args))
     res$notes = c(null_note, res$notes)
+    if (!is.null(fitted_on)) res$cells[, input_null := cell %in% fitted_on]
     res$embedding = NULL
   }
   res$notes = c(res$notes, span_note, mixed_note, phase_note, gain_f_note)
@@ -1047,6 +1056,7 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
   }
   lead = intersect(c("cell", "qc", "stratum", "fold", "null_cell", "n_calls", "n_events", "clone", "posterior", "doublet_like", "ref_pool"), names(ct))
   setcolorder(ct, lead)
+  if ("input_null" %in% names(ct)) setcolorder(ct, c(setdiff(names(ct), "input_null"), "input_null"))    # added last
   # normal mode: the cell's arm-level depth noise and its flag relative to its depth stratum (last columns; no call changes)
   if (mode == "normal") {
     dn = cell_depth_noise(long, ct$cell, if ("stratum" %in% names(ct)) ct$stratum else NULL, params)
@@ -1054,6 +1064,12 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
     res$notes = c(res$notes, depth_noise_note(ct, params))
   }
   res$cells = ct
+  # (normal mode lists the cells as its long table does)
+  res = if (mode == "tumour") restore_order(res, given) else
+    restore_order(res, if (is.null(given_rows)) c_sort(given) else given_rows$cell, given_rows)
+  if (!is.null(given_rows)) long = long[given_rows, on = c("cell", "region"), nomatch = NULL]
+  if (!identical(as.character(ftab$cell), given)) ftab = ftab[match(given, as.character(ftab$cell))]
+  if (isTRUE(embedding) && !is.null(res$embedding)) res$embedding = res$embedding[match(given, rownames(res$embedding)), , drop = FALSE]
 
   res$features = long
   res$feature_info = list(path = feat_path, file = feat_file, cells = ftab, phasing = features$phasing, phasing_chrom = features$phasing_chrom,
@@ -1185,7 +1201,7 @@ utils::globalVariables("part")
 #' Write a caller result to a directory
 #'
 #' Flat tables: `cells.tsv` (cell, qc, stratum, fold, null_cell, n_calls, n_events, clone / posterior /
-#' doublet_like / ref_pool when present; normal mode also depth_noise and noisy_depth, [cell_depth_noise()]), `calls.tsv` (cell- and clone-level calls: called rows in normal mode,
+#' doublet_like / ref_pool when present; tumour mode also `input_null`, the cells the input null was fitted on; normal mode also depth_noise and noisy_depth, [cell_depth_noise()]), `calls.tsv` (cell- and clone-level calls: called rows in normal mode,
 #' all inherited / confirmed rows in tumour mode), `pooled_calls.tsv` (called pool rows), `events.tsv`,
 #' `thresholds.tsv`, `null_fit.tsv` (depth t rows + rho; normal mode with the windowed allele term also
 #' `allelic_rho_window`; tumour mode also `reference_thr`, the threshold of [clean_reference()], and the confirmation
@@ -1380,7 +1396,8 @@ read_lasco = function(out) {
 #'
 #' @param obj `lasco`
 #' @return data.table section, item, value, n (denominator or count), note. Sections: `cells` (cells, null
-#'   cells, multiplets, cells with a reportable call / event), `calls` (called cell / pool / clone rows per
+#'   cells, multiplets, cells with a reportable call / event; tumour mode: `input_null_cells`, the cells the input null
+#'   was fitted on, NA when the features brought their own null fit), `calls` (called cell / pool / clone rows per
 #'   level, class and state; `n` = reportable among them), `false_calls` (null false calls per 1,000 per class
 #'   over all strata; `n` = null rows; with the window gain rule also `<class>|window_gain_per_1000`, the null rows
 #'   passing it), `false_events` (false autosomal arm calls per null cell, any state and
@@ -1402,6 +1419,9 @@ lasco_summary = function(obj) {
   nc = nrow(ct)
   add("cells", "cells", nc)
   if ("null_cell" %in% names(ct)) add("cells", "null_cells", sum(ct$null_cell %in% TRUE), nc)
+  if ("input_null" %in% names(ct))
+    add("cells", "input_null_cells", if (all(is.na(ct$input_null))) NA else sum(ct$input_null %in% TRUE), nc,
+        "cells the input null (depth t, allelic rho) was fitted on; NA: the features' own null fit")
   if ("multiplet" %in% names(ct)) add("cells", "multiplets", sum(ct$multiplet %in% TRUE), nc)
   if ("n_calls" %in% names(ct)) add("cells", "cells_with_reportable_call", sum(ct$n_calls > 0, na.rm = TRUE), nc)
   if ("n_events" %in% names(ct)) add("cells", "cells_with_event", sum(ct$n_events > 0, na.rm = TRUE), nc)

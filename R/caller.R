@@ -1112,6 +1112,8 @@ select_null_cells = function(feat_long, states = caller_states("normal", params)
     d = d[ch %in% chroms]
   }
   if (nrow(d) == 0) stop("select_null_cells: no rows of classes ", paste(classes, collapse = ", "), if (!is.null(chroms)) " on the given chromosomes")
+  given = unique(d$cell)
+  d = sort_long(d)                                             # the seeded steps draw by position
   if (!"null_region" %in% names(d)) d[, null_region := TRUE]
   if (!"eligible" %in% names(d)) d[, eligible := TRUE]
   if (!"fold" %in% names(d) || anyNA(d$fold)) d[, fold := assign_folds(cell, params$n_folds, params$seed, if ("origin" %in% names(d)) origin else NULL)]
@@ -1165,7 +1167,8 @@ select_null_cells = function(feat_long, states = caller_states("normal", params)
   if (is.null(nc)) nc = data.table(cell = cand, n_calls = NA_integer_)   # no iteration ran: every candidate guarded
   nc[, win_guard := cell %in% guard_win]
   nc[, null := cell %in% cur]
-  list(null_cells = cur, previous = prev, log = rbindlist(log), calls = nc[], tpar = tpar, rho = rho, thresholds = thr)
+  order_selection(list(null_cells = cur, previous = prev, log = rbindlist(log), calls = nc[], tpar = tpar, rho = rho, thresholds = thr),
+                  given)
 }
 
 # ---- calling policy, calls, events -------------------------------------------------------------------
@@ -1556,8 +1559,12 @@ gain_gate_z = function(rows, scores, gate_q, tpar, params) {
 # stratum that tpar has no fit for (a named event: no null rows) takes the fit of the row's sd_class in that stratum,
 # as complete_tpar() does for score_cells; without one it stops (match_depth_null). One-copy rows of the one-copy model
 # (`ploidy` 1 with params$haploid_model) are on the scale score_cells() scores them on: z / z_scale and the per-row
-# one-copy shifts of params$haploid_shifts (one_copy_shift()) over pmax(sd_null, sd_floor) x z_scale
-depth_null_bounds = function(rows, scores, gate_q, tpar, params, what = "resolve_nested: gate 'z'") {
+# one-copy shifts of params$haploid_shifts (one_copy_shift()) over pmax(sd_null, sd_floor) x z_scale.
+# `centre` (balanced_centre(); the LOH label steps only): on the rows of its cells the bounds are those of the depth
+# relative to the cell's balanced arms, (log2ratio - offset) / pmax(sd, sd_floor) with the offset and the spread `sd`
+# of the row's sd_class in `centre`, written back on the scale of the row's own z, so that z > up / z < dn is the
+# re-centred test. One-copy rows are never re-centred
+depth_null_bounds = function(rows, scores, gate_q, tpar, params, what = "resolve_nested: gate 'z'", centre = NULL) {
   rows = as.data.table(rows)
   need = c("z", "sd_null", if (!is.null(tpar)) c("class", "stratum"))
   src = if (!is.null(scores)) {
@@ -1573,6 +1580,14 @@ depth_null_bounds = function(rows, scores, gate_q, tpar, params, what = "resolve
   }
   z = as.numeric(src$z)
   sdp = pmax(fifelse(is.na(src$sd_null), 1, as.numeric(src$sd_null)), params$sd_floor)
+  sd0 = sdp; off = rep(0, length(z)); rc = integer()
+  if (NROW(centre)) {
+    cl = as.character(src[["sd_class"]] %||% src[["class"]] %||% rows$class)
+    kc = match(paste(rows$cell, cl, sep = "\r"), paste(centre$cell, centre$sd_class, sep = "\r"))
+    rc = setdiff(which(!is.na(kc)), one_copy_rows(src, params))
+    sdp[rc] = pmax(centre$sd[kc[rc]], params$sd_floor)
+    off[rc] = centre$offset[kc[rc]]
+  }
   mu = params$shifts[["gain"]] / sdp
   mu_l = params$shifts[["loss"]] / sdp
   # one-copy rows of the one-copy model (`ploidy` 1 with params$haploid_model): their gain / loss are the one-copy
@@ -1604,8 +1619,90 @@ depth_null_bounds = function(rows, scores, gate_q, tpar, params, what = "resolve
       m[ok] = tp$t_m; s[ok] = tp$t_s; q[ok] = stats::qt(gate_q, tp$t_df)
     }
   }
-  list(z = z, up = pmax(m + mu / 2, m + s * q), dn = pmin(m + mu_l / 2, m - s * q))
+  up = pmax(m + mu / 2, m + s * q); dn = pmin(m + mu_l / 2, m - s * q)
+  if (length(rc)) {                                              # back to the scale of the row's z
+    up[rc] = (up[rc] * sdp[rc] + off[rc]) / sd0[rc]
+    dn[rc] = (dn[rc] * sdp[rc] + off[rc]) / sd0[rc]
+  }
+  list(z = z, up = up, dn = dn)
 }
+
+# balanced_centre(): fewest votes of a balanced region, the number of LOH arms a cell must exceed, its fewest balanced
+# arms and the largest plausible |offset| (log2)
+LABEL_CENTRE_VOTES = 15
+LABEL_CENTRE_LOH = 5
+LABEL_CENTRE_BALANCED = 10
+LABEL_CENTRE_MAX_OFFSET = 1.5
+
+#' The depth of a cell's balanced arms, the centre of the LOH labels (normal mode)
+#'
+#' The expected depth of a cell is scaled to the cell's own total, so its log2 depth ratios are relative to its mean copy
+#' number. In a cell that lost one copy of many chromosomes that mean is near one copy: the losses lie only a little
+#' below 0 and [resolve_loh_label()] labels them CN-LOH, while the arms that kept both homologs lie well above 0
+#' (`-log2(1 - s / 2)` when a share `s` of the genome lost one copy: 0.1 at 1/8, 0.7 at 3/4).
+#' `caller_normal(loh_label_centre = "balanced")` (the default) labels the LOH rows of such a cell relative to its
+#' balanced arms instead. This function finds these cells and their centre from the scored rows.
+#'
+#' Per cell, over its eligible autosomal arms with the allele channel, with W the windowed LOH LLR at `1 - eps`
+#' (`wal_f980`, [window_allelic_features()]): an **LOH arm** has W above `win_min` (the bound above which the per-cell
+#' scores use the windowed term); a **balanced arm** has W below 0 (the votes favour two homologs) and at least 15
+#' votes. The offset is the median log2 depth ratio of the balanced arms. The labels of a cell are re-centred when
+#'   * it has more than 5 LOH arms: up to 5 lost arms of about 39 move the centre by only about 0.1;
+#'   * it has at least 10 balanced arms (else there is no offset);
+#'   * the offset is plausible, at most 1.5 in size: losses of one copy, however many, shift the centre by less than 1
+#'     (two copies against one), and 1.5 (halfway to a second doubling) leaves room for noise and for chromosomes without
+#'     any copy. A larger one is no copy-number shift of the centre (e.g. "balanced" arms that are nearly without reads);
+#'   * the balanced arms agree: their spread (`mad()`) is at most the loss shift (0.98). Otherwise arms with the same
+#'     number of copies differ by more than one copy and give no centre.
+#' Other cells keep their total as the centre.
+#'
+#' For the null cells the two centres agree (nearly all their arms are balanced) and `sd_null` is the spread of balanced
+#' regions, so the re-centred depth in units of the spread of the cell's balanced regions is on the scale of the depth
+#' null (`tpar`), and `depth_null_bounds()` applies unchanged. That spread is the `mad()` over the balanced regions of
+#' the row's `sd_class`; for chromosomes (few balanced ones in such a cell) and for classes with fewer than 10 balanced
+#' regions it is that of the arms. "Balanced" is an allelic statement: balanced arms are taken to have two copies, so
+#' in a genome-doubled nucleus (2:2) the labels are relative to four copies.
+#' @param scores scored rows ([score_cells()]): `cell`, `class`, `chrom`, `z`, `sd_null`, `n_hap` and the window column
+#'   of `1 - eps`; `sd_class`, `eligible` and `allelic_ok` when present
+#' @param params [caller_defaults()] (`eps`, `win_min`, `sd_floor`, `shifts`)
+#' @return NULL when the scores have no window column of `1 - eps` (e.g. block-phased input: no re-centring), else a
+#'   list: `cells` (one row per cell: `cell`, `n_loh_arms`, `n_balanced_arms`, `offset` (NA with fewer than 10 balanced
+#'   arms), `spread`, `status`: `"recentred"`, or why not: `"few LOH arms"`, `"few balanced arms"`, `"offset"`,
+#'   `"spread"`) and `centre` (`cell`, `sd_class`, `offset`, `sd` of the re-centred cells)
+#' @keywords internal
+balanced_centre = function(scores, params = caller_defaults()) {
+  sc = as.data.table(scores)
+  wl = win_col(1 - params$eps)
+  if (!wl %in% names(sc)) return(NULL)
+  ok = sc$chrom %in% AUTOSOMES_CALLER & sc$class != "event"
+  if ("eligible" %in% names(sc)) ok = ok & sc$eligible %in% TRUE
+  if ("allelic_ok" %in% names(sc)) ok = ok & !(sc$allelic_ok %in% FALSE)
+  d = data.table(cell = as.character(sc$cell), class = as.character(sc$class),
+                 sd_class = as.character(sc[["sd_class"]] %||% sc$class), w = as.numeric(sc[[wl]]), n_hap = sc$n_hap,
+                 lr = sc$z * pmax(fifelse(is.na(sc$sd_null), 1, as.numeric(sc$sd_null)), params$sd_floor))[ok]
+  d[, bal := (is.finite(lr) & w < 0 & n_hap >= LABEL_CENTRE_VOTES) %in% TRUE]
+  wmin = params$win_min %||% caller_defaults()$win_min
+  a = d[class == "arm", .(n_loh_arms = sum(w > wmin, na.rm = TRUE), n_balanced_arms = sum(bal), offset = median(lr[bal]),
+                          spread = stats::mad(lr[bal])), by = cell]
+  cells = a[match(unique(as.character(sc$cell)), cell)]
+  cells[, cell := unique(as.character(sc$cell))]
+  cells[is.na(n_loh_arms), `:=`(n_loh_arms = 0L, n_balanced_arms = 0L)]
+  cells[n_balanced_arms < LABEL_CENTRE_BALANCED, `:=`(offset = NA_real_, spread = NA_real_)]
+  cells[, status := fcase(n_loh_arms <= LABEL_CENTRE_LOH, "few LOH arms",
+                          n_balanced_arms < LABEL_CENTRE_BALANCED, "few balanced arms",
+                          abs(offset) > LABEL_CENTRE_MAX_OFFSET, "offset",
+                          spread > abs(params$shifts[["loss"]]), "spread",
+                          default = "recentred")]
+  u = cells[status == "recentred"]
+  centre = CJ(cell = u$cell, sd_class = unique(as.character(sc[["sd_class"]] %||% sc$class)), sorted = FALSE)
+  s = d[cell %in% u$cell & bal == TRUE & sd_class != "chrom", .(n = .N, sd = stats::mad(lr)), by = .(cell, sd_class)]
+  s = s[n >= LABEL_CENTRE_BALANCED]
+  centre[, `:=`(offset = u$offset[match(cell, u$cell)],
+                sd = s$sd[match(paste(cell, sd_class, sep = "\r"), paste(s$cell, s$sd_class, sep = "\r"))])]
+  centre[is.na(sd), sd := u$spread[match(cell, u$cell)]]
+  list(cells = cells[], centre = centre[])
+}
+utils::globalVariables(c("bal", "lr", "w", "n_loh_arms", "n_balanced_arms", "offset", "spread", "status"))
 
 #' Depth-consistent labels of called LOH rows (normal mode)
 #'
@@ -1633,17 +1730,22 @@ depth_null_bounds = function(rows, scores, gate_q, tpar, params, what = "resolve
 #' A class x stratum without a fit takes the fit of its `sd_class` ([resolve_nested()]); without one it stops.
 #' [caller_normal()] applies it by default (`loh_label = "z"`, at `loh_label_q = 0.80`); this function's own default
 #' `q` stays 0.95.
+#'
+#' With `centre` the rows of its cells are labelled by their depth relative to the cell's balanced arms
+#' ([balanced_centre()]) with the same rule; the bounds are given on the scale of the row's z, so `z > label_z_up` and
+#' `z < label_z_dn` hold for these rows too.
 #' @param calls cell-level calls table ([call_table()], after [resolve_nested()])
 #' @param scores scored rows (`cell`, `region`, `z`, `sd_null`; with `tpar` also `class`, `stratum`; `n_hap` and
 #'   `allelic_ok` when present); NULL when `calls` has these columns
 #' @param q null quantile of the depth bounds (0.95)
 #' @param tpar Student-t fits per class x stratum ([fit_depth_null()], completed as in [caller_normal()]); NULL = N(0, 1)
 #' @param params [caller_defaults()] (`shifts`, `sd_floor`)
+#' @param centre NULL (depth relative to the cell's total) or the `centre` table of [balanced_centre()]
 #' @return `calls` with the new label in `state`, `resolved` (`"label <old> > <new>"` on a changed row, appended with
 #'   `"; "` to an existing text; NA = unchanged) and the bounds used, `label_z_dn` and `label_z_up` (NA on rows the
 #'   step did not look at)
 #' @keywords internal
-resolve_loh_label = function(calls, scores = NULL, q = 0.95, tpar = NULL, params = caller_defaults()) {
+resolve_loh_label = function(calls, scores = NULL, q = 0.95, tpar = NULL, params = caller_defaults(), centre = NULL) {
   if (!is.numeric(q) || length(q) != 1 || is.na(q) || q <= 0 || q >= 1) stop("resolve_loh_label: q must be one number in (0, 1)")
   x = copy(as.data.table(calls))
   if (!"resolved" %in% names(x)) x[, resolved := NA_character_]
@@ -1651,7 +1753,7 @@ resolve_loh_label = function(calls, scores = NULL, q = 0.95, tpar = NULL, params
   lv = if ("level" %in% names(x)) x$level else rep("cell", nrow(x))
   i = which(lv == "cell" & x$called %in% TRUE & x$state %in% c("loss", "cnloh"))
   if (!length(i)) return(x[])
-  lb = loh_label_rows(x[i], scores, q, tpar, params)
+  lb = loh_label_rows(x[i], scores, q, tpar, params, centre)
   i = i[lb$use]
   if (!length(i)) return(x[])
   set(x, i = i, j = "label_z_dn", value = lb$dn)
@@ -1671,7 +1773,7 @@ resolve_loh_label = function(calls, scores = NULL, q = 0.95, tpar = NULL, params
 # looks at (allele channel: allelic_ok not FALSE and n_hap > 0, from `scores` when given, else the rows' own columns;
 # without these columns a row counts as allelic), and for the rows in use the bounds `dn`, `up` (depth_null_bounds())
 # and the label `state` (`gain` above up, `loss` below dn, else `cnloh`; NA z or bounds: the row's own state)
-loh_label_rows = function(rows, scores, q, tpar, params) {
+loh_label_rows = function(rows, scores, q, tpar, params, centre = NULL) {
   rows = as.data.table(rows)
   src = if (is.null(scores)) rows else {
     sc = as.data.table(scores)
@@ -1681,7 +1783,7 @@ loh_label_rows = function(rows, scores, q, tpar, params) {
   use = rep(TRUE, nrow(rows))
   if ("allelic_ok" %in% names(src)) use = use & !(src$allelic_ok %in% FALSE)
   if ("n_hap" %in% names(src)) use = use & !is.na(src$n_hap) & src$n_hap > 0
-  b = depth_null_bounds(rows[use], scores, q, tpar, params, "resolve_loh_label")
+  b = depth_null_bounds(rows[use], scores, q, tpar, params, "resolve_loh_label", centre)
   st = fifelse(b$z > b$up, "gain", fifelse(b$z < b$dn, "loss", "cnloh"))
   old = as.character(rows$state[use])
   list(use = use, dn = b$dn, up = b$up, state = fifelse(is.na(st), old, st))
@@ -1768,15 +1870,18 @@ LABEL_DECISIVE_Q = 0.99
 #' @param tpar Student-t fits per class x stratum ([fit_depth_null()], completed as in [caller_normal()]); NULL = N(0, 1)
 #' @param params [caller_defaults()] (`shifts`, `sd_floor`)
 #' @param regions optional regions table to fill missing coordinates
+#' @param centre the `centre` table given to [resolve_loh_label()] (the decisive exception uses the same depth), or NULL
 #' @return `calls` with the inherited labels
 #' @keywords internal
-inherit_loh_label = function(calls, scores = NULL, q = 0.99, tpar = NULL, params = caller_defaults(), regions = NULL) {
-  inherit_loh_rows(calls, scores, q, tpar, params, regions)$calls
+inherit_loh_label = function(calls, scores = NULL, q = 0.99, tpar = NULL, params = caller_defaults(), regions = NULL,
+                             centre = NULL) {
+  inherit_loh_rows(calls, scores, q, tpar, params, regions, centre)$calls
 }
 
 # The work of inherit_loh_label(): list(calls, n_kept = the arm / 50 Mb rows that kept a decisive label against their
 # parent, for the run note)
-inherit_loh_rows = function(calls, scores = NULL, q = 0.99, tpar = NULL, params = caller_defaults(), regions = NULL) {
+inherit_loh_rows = function(calls, scores = NULL, q = 0.99, tpar = NULL, params = caller_defaults(), regions = NULL,
+                            centre = NULL) {
   if (!is.numeric(q) || length(q) != 1 || is.na(q) || q <= 0 || q >= 1) stop("inherit_loh_label: q must be one number in (0, 1)")
   x = copy(as.data.table(calls))
   out = function(n_kept = 0L) list(calls = x[], n_kept = as.integer(n_kept))
@@ -1808,7 +1913,7 @@ inherit_loh_rows = function(calls, scores = NULL, q = 0.99, tpar = NULL, params 
   dc = which(fr$class %in% LABEL_DECISIVE_CLASSES & fr$state %in% c("loss", "gain"))
   if (length(dc)) {
     rows = x[fr$row_[dc]]
-    b = depth_null_bounds(rows, scores, q, tpar, params, "inherit_loh_label")
+    b = depth_null_bounds(rows, scores, q, tpar, params, "inherit_loh_label", centre)
     set(fr, i = dc, j = "dec_", value = fifelse(fr$state[dc] == "gain", b$z > b$up, b$z < b$dn) %in% TRUE)
   }
   # per group, from the largest row down: the smallest containing reportable row (decided before) is the parent
@@ -2045,11 +2150,14 @@ resolve_window_gain = function(calls, scores, q = 0.99, w = 15, tpar = NULL, par
 #'   `window_gain` column, and the windowed gain LLR an arm needs to carry a second-tier chromosome gain (`Inf`, the
 #'   default here: second-tier gains are not narrowed; [caller_normal()] passes `gain_window_min2`, or `Inf` with
 #'   `gain_at_arm = FALSE`)
+#' @param labels NULL (the labels of `calls`) or `calls` as [resolve_loh_label()] labels it without a `centre` (same
+#'   rows): gains are called by the depth relative to the cell's total, so whether an arm labelled gain by its z carries
+#'   a depth gain is read from the labels relative to the total too ([caller_normal()] with re-centred cells)
 #' @return `calls` with `reportable` and `resolved` updated on the rows reported at an arm's extent, and the arm rows
 #'   that report a second-tier gain
 #' @keywords internal
 window_gain_extent = function(calls, scores, q = 0.99, w = 15, tpar = NULL, params = caller_defaults(), regions = NULL,
-                              w2 = Inf) {
+                              w2 = Inf, labels = NULL) {
   x = copy(as.data.table(calls))
   if (!nrow(x)) return(x[])
   if (!"resolved" %in% names(x)) x[, resolved := NA_character_]
@@ -2070,8 +2178,10 @@ window_gain_extent = function(calls, scores, q = 0.99, w = 15, tpar = NULL, para
   b = depth_null_bounds(sc[ar], NULL, q, tpar, params, "window_gain_extent")
   # an arm's called LOH row relabelled gain by its z (resolve_loh_label()) carries a depth gain as well
   ka = match(key(sc$cell[ar], sc$region[ar]), xk)
-  zlab = if ("label_z_up" %in% names(x)) !is.na(ka) & x$called[ka] %in% TRUE & x$state[ka] %in% "gain" & !is.na(x$label_z_up[ka]) else
-    rep(FALSE, length(ar))
+  lx = if (is.null(labels)) x else as.data.table(labels)
+  zlab = rep(FALSE, length(ar))
+  if ("label_z_up" %in% names(lx))
+    zlab = !is.na(ka) & lx$called[ka] %in% TRUE & lx$state[ka] %in% "gain" & !is.na(lx$label_z_up[ka])
   # second-tier chromosome gains: an arm carries one with the per-region tier-2 conditions (depth, windowed gain LLR
   # above w2); the arms' windowed gain LLR and its fraction from the scores (window_gain_rows() when they lack them)
   t2 = rep(FALSE, nrow(x))
@@ -2880,7 +2990,14 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #' About `1 - loh_label_q` of true CN-LOH rows with null depth are labelled gain (and as many loss), so the default
 #' `loh_label_q = 0.80` trades labels of null-depth CN-LOH rows for the labels of real 3:0 gains and losses with a weak
 #' depth contrast (benchmarked on real data); a true loss whose z is not beyond the lower bound (a noisy cell, a weak
-#' depth contrast) is labelled CN-LOH.
+#' depth contrast) is labelled CN-LOH. The depth of a cell is relative to its own total, i.e. to its mean copy number,
+#' which is near one copy in a cell that lost one copy of many chromosomes; with `loh_label_centre = "balanced"` (the
+#' default) the labels of cells with more than 5 LOH arms are relative to the depth of the cell's balanced arms
+#' ([balanced_centre()]; cells without a plausible centre keep the total). This needs the windowed allele term
+#' (`wal_f<fff>`, chromosome-scale phasing): without it (block-phased input) no cell is re-centred and a run note says
+#' so. Only the labels of LOH rows, and what follows from them, use this centre: scores, thresholds and the gain calls
+#' stay relative to the total, and a run note counts the reportable gains of the re-centred cells that do not lie above
+#' their balanced arms.
 #' The calls then carry `label_z_dn`, `label_z_up` (the bounds used) and `config`, the nominal copy-number
 #' configuration of the label of each called per-cell row: `1:0` loss, `2:0` cnloh, `3:0` a gain relabelled from an
 #' LOH row (complete LOH with raised depth: three or more copies of one haplotype), and for other gains the gain row
@@ -2896,7 +3013,9 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #' ([window_gain_extent()]: after the LOH labels, so that an arm labelled gain by its z counts as carrying the gain),
 #' the configurations (`label_config()`) and the label inheritance ([inherit_loh_label()]). The inheritance changes
 #' no `reportable` flag and its parents must be reportable, so a chromosome gain reported at arm level passes no label
-#' on and the inheritance cannot undo the extent rule; the extent rule changes no label. The extent rule and the
+#' on and the inheritance cannot undo the extent rule; the extent rule changes no label. In the cells re-centred by
+#' `loh_label_centre` the extent rule reads the labels relative to the total, as the gains are, so the centre changes no
+#' `reportable` flag either. The extent rule and the
 #' inheritance decide per cell x chromosome on sorted rows, so their result does not depend on the row order.
 #'
 #' Per-cell gains (`gain_rule`): with the score rule (`"score"`, the rule of earlier versions) a per-cell gain is a row
@@ -2936,6 +3055,10 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #' Results of earlier versions: `loh_label = "score"`, `gain_rule = "score"` and features built with
 #' `params$win_f_gain = numeric()` (yaml: `loh_label: "score"` and `gain_rule: "score"` in the `normal:` block,
 #' `win_f_gain: []`) give the calls, events, thresholds, null cells and scores of the version before these defaults.
+#'
+#' The rows are sorted by cell and region name (an order that does not depend on the locale) before anything is drawn, so
+#' the result does not depend on the order of the cells or rows of `feat`; the cells, scores and per-cell calls are
+#' returned in the order of `feat`, the events in that of the cell names. It does depend on the seed (`params$seed`: folds, pools, null simulations).
 #' @param feat features long table (`vignette("lasco-outputs", package = "lasco")`)
 #' @param params [caller_defaults()]; a partial list is completed with the defaults (keys it lacks take their default);
 #'   `haploid_model = "auto"` (the default) uses the one-copy model when the features carry one-copy rows (`ploidy` 1)
@@ -2986,6 +3109,9 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #' @param gain_at_arm report a second-tier chromosome gain that one arm carries at that arm ([window_gain_extent()];
 #'   default `TRUE`). `FALSE` leaves it a gain of the whole chromosome, as in lasco 0.2.2; the second tier itself and
 #'   the extent of the gains with a passing arm do not depend on it
+#' @param loh_label_centre the depth that `loh_label = "z"` takes as two copies: `"balanced"` (default: in cells with
+#'   many LOH arms the median depth of the balanced arms, [balanced_centre()]; needs the windowed allele term) or
+#'   `"total"` (the depth relative to the cell's total in every cell, the rule of lasco 0.3.0)
 #' @return `lasco` (mode normal) with `scores`, `thresholds` (column `level`:
 #'   cell (folds 0 to `n_folds`), pool_type, pool_knn (fold 0 only)), `calls` (cell and pool level; `resolved`
 #'   for gains changed by [resolve_nested()]; with `gain_gate = "z"` also its `gate_z`, `gate_thr`; with
@@ -2995,7 +3121,9 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #'   `pools`, `null_fit = list(tpar, rho, null_cells, selection, state_set, pool_scale, sex,
 #'   vote_bins, rho_chrom)` (`vote_bins`: the [vote_bins()] table with `params$calib = "votes"`; `rho_chrom`: the
 #'   [rho_by_chrom()] table with `params$calib_rho = "chrom"`; with `loh_label = "z"` also
-#'   `loh_label = list(rule, q)`; with the window gain rule applied also `gain_rule = list(rule, q, w, f, gain_gate, w2)`;
+#'   `loh_label = list(rule, q)`, and with `loh_label_centre = "balanced"` and the windowed allele term
+#'   `loh_label_centre`, the [balanced_centre()] list, and the cells table `depth_offset` and `label_recentred`; with
+#'   the window gain rule applied also `gain_rule = list(rule, q, w, f, gain_gate, w2)`;
 #'   with `gain_rule = "auto"` also `resolved_gain_rule = list(requested, rule, reason)`)
 #' @export
 caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, multiplets = NULL, regions = NULL, embedding = NULL,
@@ -3004,7 +3132,7 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
                          sex = NULL, resolve_gains = TRUE, gain_min_dl = 0, gain_gate = "dl", gain_gate_q = 0.95,
                          pool_loo = TRUE, pool_standardize = TRUE, null_chroms = paste0("chr", 1:22), phasing = NULL,
                          loh_label = "z", loh_label_q = 0.80, gain_rule = "auto", gain_window_q = 0.99,
-                         gain_window_min = 15, gain_window_min2 = 3, gain_at_arm = TRUE) {
+                         gain_window_min = 15, gain_window_min2 = 3, gain_at_arm = TRUE, loh_label_centre = "balanced") {
   rng = rng_save(); on.exit(rng_restore(rng), add = TRUE)
   params = fill_params(params)                                 # a partial list means the defaults for the rest
   check_params(params, "caller_normal")
@@ -3041,6 +3169,9 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
     stop("caller_normal: gain_window_min2 must be one number >= 0 (Inf: no second tier)", call. = FALSE)
   if (gain_rule != "score" && (!is.logical(gain_at_arm) || length(gain_at_arm) != 1 || is.na(gain_at_arm)))
     stop("caller_normal: gain_at_arm must be TRUE or FALSE", call. = FALSE)
+  if (loh_label == "z" && (!identical(length(loh_label_centre), 1L) || !loh_label_centre %in% c("balanced", "total")))
+    stop("caller_normal: loh_label_centre must be 'balanced' or 'total', not '", paste(loh_label_centre, collapse = ", "), "'",
+         call. = FALSE)
   # state set (params$states_normal): validated before any work; "auto" needs to know whether there are votes
   ss = normal_state_set(params, phasing, votes = any(as.data.table(feat)$n_hap > 0, na.rm = TRUE))
   states = caller_states(ss$set, params)
@@ -3052,6 +3183,10 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
   # factor columns (e.g. a features table read with stringsAsFactors) as character, as the schema has them
   for (cn in intersect(c("region", "class", "sd_class", "chrom", "stratum"), names(d)))
     if (is.factor(d[[cn]])) set(d, j = cn, value = as.character(d[[cn]]))
+  # rows sorted by cell and region: the seeded steps draw by position (the result's tables are put back in the order given)
+  i_ = row_order(d, c("cell", "region"))
+  given = if (is.null(i_)) NULL else d[, .(cell, region)]
+  if (!is.null(i_)) d = d[i_]
   if (!"sd_class" %in% names(d)) d[, sd_class := class]
   if (!"null_region" %in% names(d)) d[, null_region := TRUE]
   if (!"eligible" %in% names(d)) d[, eligible := TRUE]
@@ -3237,25 +3372,31 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
   }
   # loh_label "z" (default): labels of the called per-cell LOH rows by their depth z (no call added or removed), and the nominal
   # configuration of every called per-cell row (also with the window gain rule)
-  label_note = NULL
+  label_note = NULL; lcen = NULL; own = NULL; tot = NULL
   if (loh_label == "z") {
-    calls = resolve_loh_label(calls, sc, q = loh_label_q, tpar = tpar, params = params)
+    # cells with many LOH arms: the labels relative to the depth of the cell's balanced arms, not to its total
+    if (loh_label_centre == "balanced") lcen = balanced_centre(sc, params)
+    if (NROW(lcen$centre)) tot = resolve_loh_label(calls, sc, q = loh_label_q, tpar = tpar, params = params)
+    calls = own = resolve_loh_label(calls, sc, q = loh_label_q, tpar = tpar, params = params, centre = lcen$centre)
     label_note = loh_label_note(calls, loh_label_q)
   }
   # window gain rule: chromosome gains with one passing arm reported at the arm's extent (after the LOH labels, which
   # can show a depth gain of the other arm)
   if (gain_win) {
     calls = window_gain_extent(calls, sc, q = gain_window_q, w = gain_window_min, tpar = tpar, params = params,
-                               regions = regions, w2 = if (gain_at_arm) gain_window_min2 else Inf)
+                               regions = regions, w2 = if (gain_at_arm) gain_window_min2 else Inf, labels = tot)
     gain_note = window_gain_note(pre, calls, gain_window_q, gain_window_min, gf, gain_window_min2, gain_at_arm)
   }
   if (loh_label == "z" || gain_win) calls = label_config(calls, sc, states, if (has_win) win_score else "none", params)
   # with loh_label "z": nested rows of the LOH family take the label of the larger called row they lie in
   inherit_note = NULL
   if (loh_label == "z") {
-    ih = inherit_loh_rows(calls, sc, q = LABEL_DECISIVE_Q, tpar = tpar, params = params, regions = regions)
+    ih = inherit_loh_rows(calls, sc, q = LABEL_DECISIVE_Q, tpar = tpar, params = params, regions = regions,
+                          centre = lcen$centre)
     calls = ih$calls
     inherit_note = inherit_label_note(calls, LABEL_DECISIVE_Q, ih$n_kept)
+    if (loh_label_centre == "balanced")
+      inherit_note = c(label_centre_note(calls, own, tot, sc, lcen, loh_label_q, tpar, params), inherit_note)
   }
   thr[, level := "cell"]
   # 6. pools
@@ -3389,7 +3530,11 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
   }
   cells = d[, .(cell_type = cell_type[1], stratum = stratum[1], fold = fold[1], null_cell = null_cell[1]), by = cell]
   cells[, multiplet := cell %in% multiplets]
-  new_lasco("normal", cells = cells, regions = regions, scores = sc,
+  if (!is.null(lcen)) {                                          # the depth of the balanced arms and where the labels use it
+    lk = match(cells$cell, lcen$cells$cell)
+    cells[, `:=`(depth_offset = lcen$cells$offset[lk], label_recentred = lcen$cells$status[lk] == "recentred")]
+  }
+  res = new_lasco("normal", cells = cells, regions = regions, scores = sc,
               thresholds = rbindlist(c(list(thr), pthr), fill = TRUE), calls = all_calls, events = events,
               pools = rbindlist(lapply(names(pools), function(k) pools[[k]][, kind := k]), fill = TRUE),
               null_fit = c(list(tpar = tpar, rho = rho, null_cells = cells[null_cell == TRUE, cell], selection = sel, state_set = ss$set,
@@ -3397,6 +3542,8 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
                                 vote_bins = vbins, rho_chrom = rho_tab),
                            # the LOH label rule (event_fdr() reads it); no element with loh_label "score"
                            if (loh_label == "z") list(loh_label = list(rule = "z", q = loh_label_q)),
+                           # the re-centred cells of the labels (balanced_centre(); event_fdr() reads `centre`)
+                           if (!is.null(lcen)) list(loh_label_centre = lcen),
                            # the window gain rule as applied (event_fdr() and null_false_calls() read it)
                            if (!is.null(gain_fit)) list(gain_rule = gain_fit),
                            # gain_rule "auto": the rule it resolved to and why (null_fit$gain_rule is set only when the
@@ -3430,6 +3577,7 @@ caller_normal = function(feat, params = caller_defaults(), cell_meta = NULL, mul
                           paste("pooled calls of named events (pool_events, experimental): standardised with the class-median",
                                 "scale of their sd_class and thresholded with its pooled threshold, not calibrated per event"),
                         nothr_note, few_note, ptype_note, knn_note))
+  if (is.null(given)) res else restore_order(res, given$cell, given)
 }
 
 # run note of resolve_loh_label() in caller_normal(): the rule and the relabelled called per-cell rows by direction
@@ -3441,6 +3589,38 @@ loh_label_note = function(calls, q) {
   sprintf(paste("LOH labels by depth (loh_label \"z\", per cell): called loss / CN-LOH rows relabelled by z against the %g",
                 "null quantile and the midpoints of the depth null: %d rows relabelled%s"), q, length(m),
           if (length(tab)) paste0(" (", paste(sprintf("%s: %d", names(tab), as.integer(tab)), collapse = ", "), ")") else "")
+}
+
+# run note of loh_label_centre "balanced" in caller_normal(): the re-centred cells, the labels that differ from those
+# relative to the cell's total, the cells left alone, and the reportable gains of the re-centred cells that are not
+# above the gain bound relative to the balanced arms (gains are called relative to the total and are not changed).
+# `calls`: the final cell-level calls; `own`, `tot`: the calls after resolve_loh_label() with and without the centre
+label_centre_note = function(calls, own, tot, scores, lc, q, tpar, params) {
+  if (is.null(lc))
+    return(sprintf(paste("LOH label centre: the cell's total in every cell (loh_label_centre \"balanced\" needs the windowed",
+                         "allele term, column %s, which these features do not have)"), win_col(1 - params$eps)))
+  n = function(s) sum(lc$cells$status == s)
+  u = lc$cells[status == "recentred"]
+  txt = ""
+  if (nrow(u)) {
+    ch = which(tot$state != own$state)
+    tab = table(paste(tot$state[ch], ">", own$state[ch]))
+    g = calls[level == "cell" & called %in% TRUE & reportable %in% TRUE & state == "gain" & is.na(label_z_up) &
+                cell %in% u$cell & chrom %in% AUTOSOMES_CALLER]
+    b = depth_null_bounds(g, scores, q, tpar, params, "resolve_loh_label", lc$centre)
+    txt = sprintf(paste("; offsets %.2f to %.2f; %d called rows labelled by their own depth differently than relative to the",
+                        "cell's total%s; %d of the %d reportable gain rows of these cells are not above the gain bound",
+                        "relative to the balanced arms (gain calls are relative to the total and are not changed)"),
+                  min(u$offset), max(u$offset), length(ch),
+                  if (length(tab)) paste0(" (", paste(sprintf("%s: %d", names(tab), as.integer(tab)), collapse = ", "), ")") else "",
+                  sum(!((b$z > b$up) %in% TRUE)), nrow(g))
+  }
+  sprintf(paste("LOH label centre (loh_label_centre \"balanced\"): %d of %d cells have more than %d LOH arms; %d are labelled relative",
+                "to the median depth of their balanced arms, %d keep the cell's total as the centre (fewer than %d balanced arms %d,",
+                "implausible offset %d, balanced arms too scattered %d)%s"),
+          sum(lc$cells$n_loh_arms > LABEL_CENTRE_LOH), nrow(lc$cells), LABEL_CENTRE_LOH, nrow(u),
+          n("few balanced arms") + n("offset") + n("spread"), LABEL_CENTRE_BALANCED, n("few balanced arms"), n("offset"),
+          n("spread"), txt)
 }
 
 # The run note (and warning) of per-cell thresholds taken from few null rows: the type-7 `q` quantile of fewer than

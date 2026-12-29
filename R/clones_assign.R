@@ -601,13 +601,16 @@ utils::globalVariables(c("best_pair", "ll_self", "ll_mix", "delta_ll", "doublet"
 #' @param control optional control regions (default [control_regions()] with min_len 5 Mb)
 #' @param f_grid major-haplotype fractions of the one-sided allelic score
 #' @param null "max" or "region" (see above)
+#' @param params NULL ([caller_defaults()]) or caller parameters for the input null, which is fitted here when `feat` carries
+#'   no `rho` / `null_fit` ([tumour_null_fit()]: without flagged null cells it stops on a null with the rho of tumour cells
+#'   unless `params$allow_null_share` is TRUE); not used otherwise
 #' @return list(pool = cell names, table = per-cell event / control max score and flag, thr, normal = normal clones)
 #' @export
 clean_reference = function(feat, assign, segments, thr = NULL, par = NULL, members = NULL, min_post = 0.9,
                            min_event = 1e7, q = 0.999, control = NULL, f_grid = c(0.6, 2 / 3, 0.75, 0.85, 0.95),
-                           null = c("max", "region")) {
+                           null = c("max", "region"), params = NULL) {
   null = match.arg(null)
-  inp = clone_input(feat)
+  inp = clone_input(feat, params = params)
   sg = as.data.table(segments)
   asg = as.data.table(assign)
   ab = sg[label != "neutral" & (end - start) >= min_event, unique(clone)]

@@ -78,9 +78,11 @@ test_that("tumour_null_fit: without flagged cells the null comes from the cells 
   expect_gt(all$rho / nf$rho, 100)
   expect_match(nf$note, "no flagged null cells; fitted on the [0-9]+ cells without a call on the null rows")
   expect_false(grepl("neutral|normal cells", nf$note))                   # the selection does not show neutrality
-  # tumour cells only: no stable selection, so all cells (the old fit), and the note says so
+  # tumour cells only: no stable selection, so all cells (the old fit), and the note says so. This null holds the tumour's
+  # events (rho about 0.25), so it needs the opt-in
   lt = long[!cell %in% sim_tum2$scn$cells$cell[sim_tum2$scn$cells$cell_type == "normal"]]
-  nt = tumour_null_fit(lt)
+  expect_error(tumour_null_fit(lt), "no stable set of at least 5 cells")
+  nt = tumour_null_fit(lt, params = modifyList(caller_defaults(), list(allow_null_share = TRUE)))
   expect_identical(nt$source, "all")
   expect_identical(nt[c("tpar", "rho")], old_tumour_null(lt))
   expect_match(nt$note, "so fitted on all cells: rho and the depth tails absorb the tumour's events")
@@ -176,6 +178,96 @@ test_that("tumour_null_fit / call_scn: a selection of most cells with the rho of
   n2 = tumour_null_fit(ls, params = with_p(null_max_rho = Inf))
   expect_identical(n2[c("tpar", "rho", "null_cells", "share")], n1[c("tpar", "rho", "null_cells", "share")])
   for (bad in list(0, -1, NA_real_, "a", c(0.1, 0.2))) expect_error(check_params(with_p(null_max_rho = bad), "call_scn"), "null_max_rho")
+})
+
+test_that("tumour_null_fit / call_scn: without a stable selection a null of all cells with the rho of tumour cells stops; the opt-in goes on", {
+  feat = tum2_features()
+  # clones A and B without normal cells: they do not share their events, so the selection does not settle
+  tc = sim_tum2$scn$cells$cell[sim_tum2$scn$cells$cell_type != "normal" & !sim_tum2$truth$cells$multiplet]
+  ls = feat$long[cell %in% tc]
+  err = paste0("no stable set of at least 5 cells without a call on the null rows \\(.*would be fitted on all ", length(tc),
+               " cells.*allelic rho 0\\.2[0-9]*, above null_max_rho 0\\.1.*Most likely many of them are tumour cells.*`flat` in `cell_meta`.*",
+               "allow_null_share = TRUE.*--allow-null-share")
+  expect_error(tumour_null_fit(ls), err)
+  fs = subset_features(feat, tc); fs$null_fit = NULL
+  expect_error(suppressWarnings(call_scn(sim_dir("sim_tum2"), "tumour", features = fs, verbose = FALSE)), err)
+  expect_error(caller_tumour(fs, verbose = FALSE), err)
+  # flagged cells: never this stop, whatever the rho, also not with a selection asked for
+  lf = copy(ls)[, null_cell := cell %in% tc[1:10]]
+  nf = tumour_null_fit(lf)
+  expect_identical(nf$source, "flagged")
+  expect_gt(nf$rho, 0.1)
+  expect_identical(tumour_null_fit(lf, select = TRUE)$source, "all")
+  # the opt-in goes on with a caution, in the notes and the warning; every cell is listed as an input null cell
+  pa = modifyList(caller_defaults(), list(allow_null_share = TRUE))
+  n1 = tumour_null_fit(ls, params = pa)
+  expect_identical(n1$source, "all")
+  expect_match(n1$caution, "above that of normal cells (null_max_rho 0.1)", fixed = TRUE)
+  x = call_w(sim_dir("sim_tum2"), "tumour", features = fs, params = pa, verbose = FALSE)
+  expect_true(any(grepl("above that of normal cells (null_max_rho 0.1)", x$w, fixed = TRUE)))
+  expect_true(any(grepl("; caution: .*above that of normal cells", x$r$notes)))
+  expect_true(all(x$r$cells$input_null))
+  # clean_reference() on features without a null fit: the same stop, and the same opt-in through `params`. Twenty cells
+  # stand in for a normal clone, so that there are candidates to score with the fitted rho
+  sg = as.data.table(x$r$segments)
+  k = sg[label != "neutral" & (end - start) >= 1e7, clone[1]]
+  sg = rbind(sg[clone == k], sg[clone == k][1][, `:=`(clone = "N9", label = "neutral", state = "1:1")])
+  asg = copy(x$r$assignments)[, `:=`(clone = k, posterior = 1, doublet_like = FALSE, pair = NA_character_, assigned = TRUE)]
+  asg[cell %in% tc[1:20], clone := "N9"]
+  expect_error(clean_reference(fs, asg, sg), err)
+  cr = clean_reference(fs, asg, sg, params = pa)
+  expect_setequal(cr$table$cell, tc[1:20])
+  expect_true(any(cr$table$score != 0))
+  fn = fs; fn$null_fit = n1[c("tpar", "rho")]
+  expect_identical(cr, clean_reference(fn, asg, sg))                     # features with that null fit: no `params` needed
+})
+
+test_that("tumour_null_fit: a selection below max_share with the rho of tumour cells stops; the opt-in goes on", {
+  feat = tum2_features()
+  # clone B alone with 30 of its 72 cells kept out by the windowed allele term (an imbalance private to the cell): the
+  # selection keeps the other tumour cells, less than 2/3 of all
+  tc = sim_tum2$scn$cells$cell[sim_tum2$scn$cells$cell_type == "cloneB" & !sim_tum2$truth$cells$multiplet]
+  ls = copy(feat$long[cell %in% tc])
+  for (cn in win_col(win_f_grid(caller_defaults()))) ls[, (cn) := fifelse(cell %in% tc[1:30] & class == "arm", 50, 0)]
+  err = "keeps [0-9]+ of 72 cells \\([0-9]+ %\\).*allelic rho 0\\.[0-9]*, above null_max_rho 0\\.1.*Most likely tumour cells that share.*allow_null_share = TRUE"
+  expect_error(tumour_null_fit(ls), err)
+  n1 = tumour_null_fit(ls, params = modifyList(caller_defaults(), list(allow_null_share = TRUE)))
+  expect_identical(n1$source, "selected")
+  expect_lt(n1$share, 2 / 3)
+  expect_gt(n1$rho, 0.1)
+  expect_match(n1$caution, "above that of normal cells (null_max_rho 0.1)", fixed = TRUE)
+  expect_false(any(tc[1:30] %in% n1$null_cells))
+})
+
+test_that("cells table: input_null lists the cells the input null was fitted on; the summary counts them", {
+  feat = tum2_features()
+  d = sim_dir("sim_tum2")
+  nn = tum2_normal_cells()
+  n_in = function(r) lasco_summary(r)[item == "input_null_cells", value]
+  # selected
+  r = suppressWarnings(call_scn(d, "tumour", features = feat, verbose = FALSE))
+  nf = tumour_null_fit(feat$long)
+  expect_identical(tail(names(r$cells), 1), "input_null")
+  expect_type(r$cells$input_null, "logical")
+  expect_setequal(r$cells[input_null == TRUE, cell], nf$null_cells)
+  expect_false(any(r$cells$null_cell %in% TRUE))                         # no cell was flagged: null_cell keeps its meaning
+  expect_equal(as.numeric(n_in(r)), length(nf$null_cells))
+  out = file.path(tempdir(), "callscn_input_null")
+  write_lasco(r, out)
+  expect_identical(fread(file.path(out, "cells.tsv"))$input_null, r$cells$input_null)
+  expect_equal(as.numeric(fread(file.path(out, "summary.tsv"))[item == "input_null_cells", value]), length(nf$null_cells))
+  # flagged
+  rf = call_scn(d, "tumour", features = feat, null_cells = nn, verbose = FALSE)
+  expect_setequal(rf$cells[input_null == TRUE, cell], nn)
+  expect_identical(rf$cells$input_null, rf$cells$null_cell)
+  # the features' own null fit: not known
+  f0 = feat; f0$null_fit = nf[c("tpar", "rho")]
+  r0 = suppressWarnings(call_scn(d, "tumour", features = f0, verbose = FALSE))
+  expect_true(all(is.na(r0$cells$input_null)))
+  expect_true(is.na(n_in(r0)))
+  # a direct caller_tumour() call: the same column
+  f0$null_fit = NULL
+  expect_setequal(caller_tumour(f0, verbose = FALSE)$cells[input_null == TRUE, cell], nf$null_cells)
 })
 
 test_that("call_scn.R --allow-null-share FALSE overrides the caller config's true", {

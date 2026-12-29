@@ -31,7 +31,8 @@ caller_normal(
   gain_window_q = 0.99,
   gain_window_min = 15,
   gain_window_min2 = 3,
-  gain_at_arm = TRUE
+  gain_at_arm = TRUE,
+  loh_label_centre = "balanced"
 )
 }
 \arguments{
@@ -111,6 +112,10 @@ stricter setting. \code{gain_window_min} or more, or \code{Inf}, switches the ti
 \item{gain_at_arm}{report a second-tier chromosome gain that one arm carries at that arm (\code{\link[=window_gain_extent]{window_gain_extent()}};
 default \code{TRUE}). \code{FALSE} leaves it a gain of the whole chromosome, as in lasco 0.2.2; the second tier itself and
 the extent of the gains with a passing arm do not depend on it}
+
+\item{loh_label_centre}{the depth that \code{loh_label = "z"} takes as two copies: \code{"balanced"} (default: in cells with
+many LOH arms the median depth of the balanced arms, \code{\link[=balanced_centre]{balanced_centre()}}; needs the windowed allele term) or
+\code{"total"} (the depth relative to the cell's total in every cell, the rule of lasco 0.3.0)}
 }
 \value{
 \code{lasco} (mode normal) with \code{scores}, \code{thresholds} (column \code{level}:
@@ -121,7 +126,9 @@ the window gain rule ran also \code{wg}, \code{wg_f}, \code{gate_z}, \code{gate_
 (with \code{loh_label = "z"} or the window gain rule also \code{config}),
 \code{pools}, \code{null_fit = list(tpar, rho, null_cells, selection, state_set, pool_scale, sex, vote_bins, rho_chrom)} (\code{vote_bins}: the \code{\link[=vote_bins]{vote_bins()}} table with \code{params$calib = "votes"}; \code{rho_chrom}: the
 \code{\link[=rho_by_chrom]{rho_by_chrom()}} table with \code{params$calib_rho = "chrom"}; with \code{loh_label = "z"} also
-\code{loh_label = list(rule, q)}; with the window gain rule applied also \code{gain_rule = list(rule, q, w, f, gain_gate, w2)};
+\code{loh_label = list(rule, q)}, and with \code{loh_label_centre = "balanced"} and the windowed allele term
+\code{loh_label_centre}, the \code{\link[=balanced_centre]{balanced_centre()}} list, and the cells table \code{depth_offset} and \code{label_recentred}; with
+the window gain rule applied also \code{gain_rule = list(rule, q, w, f, gain_gate, w2)};
 with \code{gain_rule = "auto"} also \code{resolved_gain_rule = list(requested, rule, reason)})
 }
 \description{
@@ -193,7 +200,14 @@ scores, thresholds, \code{called} and \code{reportable} stay as they are; pools 
 About \code{1 - loh_label_q} of true CN-LOH rows with null depth are labelled gain (and as many loss), so the default
 \code{loh_label_q = 0.80} trades labels of null-depth CN-LOH rows for the labels of real 3:0 gains and losses with a weak
 depth contrast (benchmarked on real data); a true loss whose z is not beyond the lower bound (a noisy cell, a weak
-depth contrast) is labelled CN-LOH.
+depth contrast) is labelled CN-LOH. The depth of a cell is relative to its own total, i.e. to its mean copy number,
+which is near one copy in a cell that lost one copy of many chromosomes; with \code{loh_label_centre = "balanced"} (the
+default) the labels of cells with more than 5 LOH arms are relative to the depth of the cell's balanced arms
+(\code{\link[=balanced_centre]{balanced_centre()}}; cells without a plausible centre keep the total). This needs the windowed allele term
+(\verb{wal_f<fff>}, chromosome-scale phasing): without it (block-phased input) no cell is re-centred and a run note says
+so. Only the labels of LOH rows, and what follows from them, use this centre: scores, thresholds and the gain calls
+stay relative to the total, and a run note counts the reportable gains of the re-centred cells that do not lie above
+their balanced arms.
 The calls then carry \code{label_z_dn}, \code{label_z_up} (the bounds used) and \code{config}, the nominal copy-number
 configuration of the label of each called per-cell row: \code{1:0} loss, \code{2:0} cnloh, \code{3:0} a gain relabelled from an
 LOH row (complete LOH with raised depth: three or more copies of one haplotype), and for other gains the gain row
@@ -209,7 +223,9 @@ Order of the per-cell steps (each step only with its option): \code{\link[=resol
 (\code{\link[=window_gain_extent]{window_gain_extent()}}: after the LOH labels, so that an arm labelled gain by its z counts as carrying the gain),
 the configurations (\code{label_config()}) and the label inheritance (\code{\link[=inherit_loh_label]{inherit_loh_label()}}). The inheritance changes
 no \code{reportable} flag and its parents must be reportable, so a chromosome gain reported at arm level passes no label
-on and the inheritance cannot undo the extent rule; the extent rule changes no label. The extent rule and the
+on and the inheritance cannot undo the extent rule; the extent rule changes no label. In the cells re-centred by
+\code{loh_label_centre} the extent rule reads the labels relative to the total, as the gains are, so the centre changes no
+\code{reportable} flag either. The extent rule and the
 inheritance decide per cell x chromosome on sorted rows, so their result does not depend on the row order.
 
 Per-cell gains (\code{gain_rule}): with the score rule (\code{"score"}, the rule of earlier versions) a per-cell gain is a row

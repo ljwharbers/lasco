@@ -442,7 +442,8 @@ test_that("gain_rule 'auto': window rule on chromosome orientation, score rule o
 
 test_that("gain_window_min2: default 3 in the code and caller.yaml; Inf round-trips through the yaml readers and params.yaml", {
   expect_identical(formals(caller_normal)$gain_window_min2, 3)
-  expect_identical(utils::tail(names(formals(caller_normal)), 1), "gain_at_arm")
+  # later arguments come after the earlier ones (0.3.0: gain_at_arm; then loh_label_centre)
+  expect_identical(utils::tail(names(formals(caller_normal)), 2), c("gain_at_arm", "loh_label_centre"))
   expect_identical(caller_params()$normal$gain_window_min2, 3)
   expect_identical(normal_arg_defaults()$gain_window_min2, 3)
   tf = tempfile(fileext = ".yaml")

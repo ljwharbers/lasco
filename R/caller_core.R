@@ -185,12 +185,12 @@ utils::globalVariables(c("z", "t_m", "t_s", "t_df", "snp1", "rho", "n_rows", "nA
 #'     `events.tsv`, [call_scn()]): the haplotype with more votes in the event's top region is named only when the
 #'     two-sided beta-binomial p-value of its vote count against a balanced fraction of 0.5 (with the run's allelic
 #'     rho) is below this value (0.01);
-#'   * `null_max_rho`, `allow_null_share` tumour mode without flagged null cells, when the selection of null cells keeps
-#'     more than two thirds of the cells ([tumour_null_fit()]): a rho of the selected cells above `null_max_rho` (0.1) is
-#'     not one of normal cells, and the run stops, because the selection has most likely kept the tumour. 0.1 is a
+#'   * `null_max_rho`, `allow_null_share` tumour mode without flagged null cells ([tumour_null_fit()]): a rho of the
+#'     input null above `null_max_rho` (0.1) is not one of normal cells, and the run stops, because the cells the null is
+#'     fitted on (the selected ones, or all cells when no selection is stable) most likely include the tumour. 0.1 is a
 #'     standard deviation of the haplotype fraction of 0.16, about the shift of one extra copy (1/6) in every cell; in
-#'     stored runs the normal cells of seven samples gave rho 0.0003 to 0.09, a cell line called without normal cells 0.35
-#'     to 0.39. `Inf` = never
+#'     stored runs the normal cells of seven samples gave rho 0.0003 to 0.09, a cell line called with no or up to 11 %
+#'     unflagged normal cells 0.32 to 0.39 (unless the selection found the normal cells: 0.0015). `Inf` = never
 #'     stop. `allow_null_share` TRUE (default FALSE) goes on in that case, with a warning and a caution in the run notes.
 #'     Normal mode ignores both.
 #'
@@ -381,10 +381,10 @@ check_params = function(params, where = "caller") {
   flag = function(v) is.logical(v) && length(v) == 1L && !is.na(v)
   rule("haploid_model", function(v) flag(v) || identical(v, "auto"),
        "TRUE, FALSE or \"auto\": the one-copy model of male chrX / chrY in normal mode (\"auto\": on for a male sample)")
-  rule("allow_null_share", flag, paste("TRUE or FALSE: tumour mode goes on when the selection of null cells keeps most cells of a sample",
-                                       "without flagged null cells and their rho is above null_max_rho (FALSE)"))
+  rule("allow_null_share", flag, paste("TRUE or FALSE: tumour mode goes on when the input null of a sample without flagged null cells",
+                                       "has a rho above null_max_rho (FALSE)"))
   rule("null_max_rho", function(v) is.numeric(v) && length(v) == 1L && !is.na(v) && v > 0,
-       "one number > 0: the largest allelic rho that a selected null of normal cells can have (0.1; Inf = no limit)")
+       "one number > 0: the largest allelic rho that an input null of normal cells can have (0.1; Inf = no limit)")
   rule("haploid_shifts", function(v) is.numeric(v) && all(c("loss", "gain") %in% names(v)) && all(is.finite(v[c("loss", "gain")])) &&
          v[["loss"]] < 0 && v[["gain"]] > 0,
        "a numeric vector named loss and gain with loss < 0 < gain: the log2 depth shifts of a one-copy region (loss -6.16, gain 0.98)")

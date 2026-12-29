@@ -501,6 +501,37 @@ test_that("event_fdr labels borrowed null rows with the centre of the run (expec
   expect_identical(nt, c(0L, nb[1], 0L))
 })
 
+test_that("loh_label_centre: permuted input gives the same centres, labels and events, in the order given", {
+  skip_on_cran()
+  s = lc_sim_run()
+  set.seed(4); long = copy(s$fe$long)[sample(.N)]
+  a = s$bal
+  b = suppressWarnings(caller_normal(long, params = s$fe$params, regions = s$fe$regions, phasing = s$fe$phasing, n_draws = 200,
+                                     pool_classes = character(), gain_rule = "score"))
+  plain = function(d) { d = as.data.table(d)[]; setattr(d, "sorted", NULL); setattr(d, "index", NULL); d }
+  same = function(x, y, by, info) {
+    if (length(by)) y = y[x[, by, with = FALSE], on = by]
+    expect_equal(plain(x), plain(y), tolerance = 0, info = info)
+  }
+  ord = unique(as.character(long$cell))
+  expect_false(identical(ord, as.character(a$cells$cell)))
+  # the cells table: each cell keeps its own offset and flag, the rows are in the order given
+  expect_identical(as.character(b$cells$cell), ord)
+  expect_setequal(b$cells[label_recentred == TRUE, cell], s$cells$many)
+  same(a$cells, b$cells, "cell", "cells")
+  # the centres of null_fit
+  ca = a$null_fit$loh_label_centre; cb = b$null_fit$loh_label_centre
+  expect_identical(cb$cells$cell, ord)
+  expect_identical(unique(cb$centre$cell), ord[ord %in% s$cells$many])
+  same(ca$cells, cb$cells, "cell", "centre cells"); same(ca$centre, cb$centre, c("cell", "sd_class"), "centre")
+  # labels, events, notes and the expected false calls by state
+  expect_false(identical(b$calls$region, a$calls$region))
+  same(a$calls, b$calls, c("cell", "region"), "calls")
+  same(a$events, b$events, character(), "events")
+  expect_identical(a$notes, b$notes)
+  same(event_fdr(a)$expected_false, event_fdr(b)$expected_false, character(), "expected_false")
+})
+
 test_that("loh_label_centre \"total\" is the rule of 0.3.0, also without the windowed term and with loh_label \"score\"", {
   skip_on_cran()
   s = lc_sim_run()

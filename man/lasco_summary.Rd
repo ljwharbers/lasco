@@ -11,7 +11,8 @@ lasco_summary(obj)
 }
 \value{
 data.table section, item, value, n (denominator or count), note. Sections: \code{cells} (cells, null
-cells, multiplets, cells with a reportable call / event), \code{calls} (called cell / pool / clone rows per
+cells, multiplets, cells with a reportable call / event; tumour mode: \code{input_null_cells}, the cells the input null
+was fitted on, NA when the features brought their own null fit), \code{calls} (called cell / pool / clone rows per
 level, class and state; \code{n} = reportable among them), \code{false_calls} (null false calls per 1,000 per class
 over all strata; \code{n} = null rows; with the window gain rule also \verb{<class>|window_gain_per_1000}, the null rows
 passing it), \code{false_events} (false autosomal arm calls per null cell, any state and

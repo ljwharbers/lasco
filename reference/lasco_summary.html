@@ -63,7 +63,8 @@
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>data.table section, item, value, n (denominator or count), note. Sections: <code>cells</code> (cells, null
-cells, multiplets, cells with a reportable call / event), <code>calls</code> (called cell / pool / clone rows per
+cells, multiplets, cells with a reportable call / event; tumour mode: <code>input_null_cells</code>, the cells the input null
+was fitted on, NA when the features brought their own null fit), <code>calls</code> (called cell / pool / clone rows per
 level, class and state; <code>n</code> = reportable among them), <code>false_calls</code> (null false calls per 1,000 per class
 over all strata; <code>n</code> = null rows; with the window gain rule also <code>&lt;class&gt;|window_gain_per_1000</code>, the null rows
 passing it), <code>false_events</code> (false autosomal arm calls per null cell, any state and

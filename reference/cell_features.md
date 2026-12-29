@@ -82,7 +82,9 @@ cell_features(
 
 - ref_cells:
 
-  reference cells of the normalisation (selector; NULL = all)
+  reference cells of the normalisation: names, or positions / a logical
+  vector over the cells used, in the order of the extraction (NULL =
+  all)
 
 - min_cells_type:
 
@@ -205,3 +207,8 @@ regions and the long table get a `ploidy` column (1 on chrX / chrY).
 `use_y` in the result marks the added chrY bins. TRUE is ignored with a
 note for females and for `model`; the value used (TRUE / FALSE) is
 recorded as `params$haploid_model` of the result.
+
+The features are computed on the cells sorted by name (an order that
+does not depend on the locale), so they do not depend on the order of
+the cells in the extraction or in `cells`; `cells`, the votes' cell
+index and the columns of `win` are in the order of the extraction.

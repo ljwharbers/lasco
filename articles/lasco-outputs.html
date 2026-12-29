@@ -258,19 +258,28 @@ mode: one of the given <code>null_cells</code>, else flagged
 </td>
 </tr>
 <tr class="even">
+<td><code>input_null</code></td>
+<td>tumour mode (last column): the input null (depth t, allelic rho) was
+fitted on this cell: the flagged null cells, else the selected ones,
+else every cell with null rows (<a href="lasco-calling-details.html#depth-reference-and-null-of-tumour-mode">how</a>).
+NA when the features brought their own null fit. Their number is
+<code>input_null_cells</code> in <code>summary.tsv</code>
+</td>
+</tr>
+<tr class="odd">
 <td>
 <code>n_calls</code>, <code>n_events</code>
 </td>
 <td>the cell’s reportable called cell-level rows and its cell-level
 events</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>multiplet</code></td>
 <td>normal mode always; tumour mode when <code>multiplets</code> are
 given: the cells above its <code>multiplet_prob</code>
 </td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>depth_noise</code></td>
 <td>normal mode: the cell’s arm-level depth noise, its
 <code>sd_null</code> of the arm class (1.4826 x the MAD of its log2
@@ -280,7 +289,7 @@ small z (and are labelled CN-LOH) and whole-chromosome calls are less
 reliable; a cell with many allelic calls but even depth has a low value
 (<code><a href="../reference/cell_depth_noise.html">?cell_depth_noise</a></code>)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>noisy_depth</code></td>
 <td>normal mode: <code>log(depth_noise)</code> above the median + 3 MADs
 of the log over the cells of the same depth stratum
@@ -289,7 +298,7 @@ of the log over the cells of the same depth stratum
 run; NA in a run with fewer such cells). A flag only: the cell keeps its
 calls</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>
 <code>clone</code>, <code>posterior</code>,
 <code>doublet_like</code>, <code>ref_pool</code>,
@@ -297,12 +306,12 @@ calls</td>
 </td>
 <td>tumour mode: as in <code>assignments.tsv</code> (<a href="#clone-tables-tumour-mode">Clone tables</a>)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>group</code></td>
 <td>tumour mode: the <code>group</code> column of <code>cell_meta</code>
 (NA without one)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>flat</code></td>
 <td>tumour mode: the <code>flat</code> column of <code>cell_meta</code>
 (with <code>null_cells</code> given: whether the cell is one of them);

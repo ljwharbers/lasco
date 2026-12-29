@@ -134,9 +134,9 @@ itself). Without flagged null cells, or with "select", the input null is fitted 
 the null rows that <code><a href="tumour_null_fit.html">tumour_null_fit()</a></code> selects (on all cells when no stable set of such cells exists, e.g. a
 sample without normal cells). The run warns when no cell is flagged, and says so when the selected
 cells are more than two thirds of the cells: a stable selection does not show that they are copy-number neutral
-(a tumour whose cells share clonal events on the null rows passes it too). When none is flagged and the selected
-cells' allelic rho is also above <code>params$null_max_rho</code> (0.1, more than normal cells have), the run stops;
-<code>params$allow_null_share = TRUE</code> goes on, with the warning. The run notes say which null was used. Flagged copy-number-normal cells give the better null</p></dd>
+(a tumour whose cells share clonal events on the null rows passes it too). When none is flagged and the allelic
+rho of the null, of selected or of all cells, is above <code>params$null_max_rho</code> (0.1, more than normal cells have), the
+run stops; <code>params$allow_null_share = TRUE</code> goes on, with the warning. The run notes say which null was used. Flagged copy-number-normal cells give the better null</p></dd>
 
 
 <dt id="arg-multiplets">multiplets<a class="anchor" aria-label="anchor" href="#arg-multiplets"></a></dt>

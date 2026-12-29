@@ -373,6 +373,9 @@ window rule ran). <code>"window"</code> asked for explicitly falls back to the s
 <p>Results of earlier versions: <code>loh_label = "score"</code>, <code>gain_rule = "score"</code> and features built with
 <code>params$win_f_gain = numeric()</code> (yaml: <code>loh_label: "score"</code> and <code>gain_rule: "score"</code> in the <code>normal:</code> block,
 <code>win_f_gain: []</code>) give the calls, events, thresholds, null cells and scores of the version before these defaults.</p>
+<p>The rows are sorted by cell and region name (an order that does not depend on the locale) before anything is drawn, so
+the result does not depend on the order of the cells or rows of <code>feat</code>; the cells, scores and per-cell calls are
+returned in the order of <code>feat</code>, the events in that of the cell names. It does depend on the seed (<code>params$seed</code>: folds, pools, null simulations).</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

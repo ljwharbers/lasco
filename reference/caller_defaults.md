@@ -368,18 +368,19 @@ named list:
   value (0.01);
 
 - `null_max_rho`, `allow_null_share` tumour mode without flagged null
-  cells, when the selection of null cells keeps more than two thirds of
-  the cells
+  cells
   ([`tumour_null_fit()`](https://ljwharbers.github.io/lasco/reference/tumour_null_fit.md)):
-  a rho of the selected cells above `null_max_rho` (0.1) is not one of
-  normal cells, and the run stops, because the selection has most likely
-  kept the tumour. 0.1 is a standard deviation of the haplotype fraction
-  of 0.16, about the shift of one extra copy (1/6) in every cell; in
-  stored runs the normal cells of seven samples gave rho 0.0003 to 0.09,
-  a cell line called without normal cells 0.35 to 0.39. `Inf` = never
-  stop. `allow_null_share` TRUE (default FALSE) goes on in that case,
-  with a warning and a caution in the run notes. Normal mode ignores
-  both.
+  a rho of the input null above `null_max_rho` (0.1) is not one of
+  normal cells, and the run stops, because the cells the null is fitted
+  on (the selected ones, or all cells when no selection is stable) most
+  likely include the tumour. 0.1 is a standard deviation of the
+  haplotype fraction of 0.16, about the shift of one extra copy (1/6) in
+  every cell; in stored runs the normal cells of seven samples gave rho
+  0.0003 to 0.09, a cell line called with no or up to 11 % unflagged
+  normal cells 0.32 to 0.39 (unless the selection found the normal
+  cells: 0.0015). `Inf` = never stop. `allow_null_share` TRUE (default
+  FALSE) goes on in that case, with a warning and a caution in the run
+  notes. Normal mode ignores both.
 
 The guard bound (about 9.2) is below `win_min` (15), so the windowed
 term never raises a selected null cell's chromosome or arm row: the

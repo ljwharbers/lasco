@@ -95,7 +95,9 @@ caller_tumour(
 ## Value
 
 `lasco` (mode tumour) with clones, assignments, segments, profiles,
-calls (plus `extra`: intermediate results in `null_fit$clones`).
+calls (plus `extra`: intermediate results in `null_fit$clones`). `cells`
+is the cells table of `feat` with `input_null`: whether the input null
+was fitted on the cell (NA when `feat` carries its own null fit).
 `clones` has one row per clone and one row per doublet clone of the
 final clone ids (`doublet` TRUE: flagged by an EM round since the clone
 ids were last numbered, and dissolved, so it has no segments, profiles
@@ -114,6 +116,16 @@ attenuation at the scan's best point), `n_cells`, `n_win` and `c_fit`
 at the clone's `baseline` it is the `c` of `clones`)
 
 ## Details
+
+The cells are sorted by name (an order that does not depend on the
+locale) before anything is drawn, so the result does not depend on the
+order of the cells in `feat` nor on that of the rows of its long, votes
+and window tables; the `cells` and `assignments` of the result are in
+the order of `feat`, the per-cell rows of `calls` and `events` in that
+of the cell names. It does depend on the seed (`params$seed`): the vote
+and window halves, the permutations and the folds are random draws, and
+small clones and cells between two clones can come out differently with
+another one. It also depends on the cells' names, through the sorting.
 
 Input `feat` (the feature step's `scn_features`, or an equivalent list):
 `features` (long table), `regions`, `votes`, `atoms`, `cells`

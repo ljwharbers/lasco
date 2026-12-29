@@ -820,23 +820,45 @@ the null rows, the run warns that flagged cells give a better null, and
 its run notes say which null was used. Those cells are the normal cells
 only when the sample has some and the null rows separate them from the
 tumour: in a tumour whose cells share clonal events on the null rows,
-the selection can settle on tumour cells. A selection of more than two
-thirds of the cells has therefore two possible causes: the sample is
-mostly normal, and its null is right, or the selection has kept the
-tumour, and the null takes the tumour’s events for noise. The allelic
-rho of the selected cells separates them in most cases: normal cells had
-at most 0.09 in seven samples, a cell line called without normal cells
-0.35 to 0.39. Above <code>null_max_rho</code> (0.1) the run stops: flag
-normal cells, call the sample jointly with a normal one, or go on anyway
-with <code>allow_null_share: true</code> in the caller parameters
-(<code>--allow-null-share</code>). Below it the run goes on with a
-warning and a caution in the run notes. Read the caution when the phase
-sets are long and not cut (<code>phase_span: "off"</code>): switch
-errors then hide a tumour’s imbalances, and its rho is low as well. When
-no stable set exists the null is fitted on all cells, tumour cells
-included, so it absorbs the tumour’s events (a note says so). When you
-know the normal cells (e.g. from a matched RNA annotation), flag them as
+the selection can settle on tumour cells, with or without the normal
+ones. When no stable set exists, the null is fitted on all cells, tumour
+cells included. In both cases the null takes the tumour’s events for
+noise. The allelic rho of the null shows it in most cases: normal cells
+had at most 0.09 in seven samples, a cell line called with no or few
+normal cells 0.32 to 0.39. Above <code>null_max_rho</code> (0.1) the run
+stops, whatever share of the cells the null is fitted on: flag normal
+cells, call the sample jointly with a normal one, or go on anyway with
+<code>allow_null_share: true</code> in the caller parameters
+(<code>--allow-null-share</code>), which leaves a warning and a caution
+in the run notes. A selection of more than two thirds of the cells with
+a lower rho, as in a sample of mostly normal cells, also goes on with a
+caution. Read it when the phase sets are long and not cut
+(<code>phase_span: "off"</code>): switch errors then hide a tumour’s
+imbalances, and its rho is low as well. Whether the selection finds the
+normal cells depends on their number and on chance: in a cell line mixed
+with 400 normal cells (11 %), one of three draws gave a null of normal
+cells only, and the other two are stopped. When you know the normal
+cells (e.g. from a matched RNA annotation), flag them as
 <code>flat</code>.</p>
+</div>
+<div class="section level2">
+<h2 id="seed-and-cell-order">Seed and cell order<a class="anchor" aria-label="anchor" href="#seed-and-cell-order"></a>
+</h2>
+<p>Both modes sort the cells by name before anything is drawn, so a run
+gives the same result whatever the order of the cells in the extraction
+or in precomputed features, e.g. for two ways to combine the same
+libraries. The tables of cells and assignments keep the order given (in
+normal mode also the scores and the per-cell calls); the events, and the
+per-cell calls of tumour mode, are in the order of the cell names.
+Results still vary with the seed (<code>seed</code>, 1 by default). In
+tumour mode the halves of the votes and of the window depth, the
+permutations of the split tests and the folds are random draws: the copy
+numbers of the large clones are stable, but how finely a group of cells
+is split into clones, small clones, and cells that fit two clones about
+equally well can come out differently. To see how much of a result rests
+on the draw, run it with a few seeds and compare the assignments
+(<code><a href="../reference/clone_ami.html">clone_ami()</a></code>). Renamed cells sort differently and act like
+another seed.</p>
 </div>
 <div class="section level2">
 <h2 id="the-depth-re-pass-and-its-guard-tumour-mode">The depth re-pass and its guard (tumour mode)<a class="anchor" aria-label="anchor" href="#the-depth-re-pass-and-its-guard-tumour-mode"></a>

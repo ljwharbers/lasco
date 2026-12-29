@@ -112,11 +112,12 @@ call_scn(
   and says so when the selected cells are more than two thirds of the
   cells: a stable selection does not show that they are copy-number
   neutral (a tumour whose cells share clonal events on the null rows
-  passes it too). When none is flagged and the selected cells' allelic
-  rho is also above `params$null_max_rho` (0.1, more than normal cells
-  have), the run stops; `params$allow_null_share = TRUE` goes on, with
-  the warning. The run notes say which null was used. Flagged
-  copy-number-normal cells give the better null
+  passes it too). When none is flagged and the allelic rho of the null,
+  of selected or of all cells, is above `params$null_max_rho` (0.1, more
+  than normal cells have), the run stops;
+  `params$allow_null_share = TRUE` goes on, with the warning. The run
+  notes say which null was used. Flagged copy-number-normal cells give
+  the better null
 
 - multiplets:
 

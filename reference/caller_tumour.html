@@ -138,7 +138,8 @@ confirmation null and of the reference cleaning, <code><a href="clean_reference.
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p><code>lasco</code> (mode tumour) with clones, assignments, segments, profiles, calls (plus <code>extra</code>:
-intermediate results in <code>null_fit$clones</code>). <code>clones</code> has one row per clone and one row per doublet clone of the
+intermediate results in <code>null_fit$clones</code>). <code>cells</code> is the cells table of <code>feat</code> with <code>input_null</code>: whether the
+input null was fitted on the cell (NA when <code>feat</code> carries its own null fit). <code>clones</code> has one row per clone and one row per doublet clone of the
 final clone ids (<code>doublet</code> TRUE: flagged by an EM round since the clone ids were last numbered, and dissolved, so it
 has no segments, profiles or assigned cells); every clone id in it is unique. Every doublet flag of the run, with
 the round, the clone id at that time, the best pair, its members and its id set (<code>ids</code>: <code>global</code>, <code>trunk</code> or
@@ -151,7 +152,13 @@ of the full fit, NA for candidates that were not fitted; at the clone's <code>ba
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>Input <code>feat</code> (the feature step's <code>scn_features</code>, or an equivalent list): <code>features</code> (long table),
+    <p>The cells are sorted by name (an order that does not depend on the locale) before anything is drawn, so the result does
+not depend on the order of the cells in <code>feat</code> nor on that of the rows of its long, votes and window tables; the
+<code>cells</code> and <code>assignments</code> of the result are in the order of <code>feat</code>, the per-cell rows of <code>calls</code> and <code>events</code> in that of
+the cell names. It does depend on the seed (<code>params$seed</code>): the vote and
+window halves, the permutations and the folds are random draws, and small clones and cells between two clones can
+come out differently with another one. It also depends on the cells' names, through the sorting.</p>
+<p>Input <code>feat</code> (the feature step's <code>scn_features</code>, or an equivalent list): <code>features</code> (long table),
 <code>regions</code>, <code>votes</code>, <code>atoms</code>, <code>cells</code> (data.table with <code>cell</code>, in vote index order; <code>n_frag</code> / <code>stratum</code>),
 <code>win</code> (1 Mb window depth: list(windows, x, e) with windows x cells matrices, or a long table cell, chrom,
 start, end, x, e) and <code>null_fit</code> (list with <code>tpar</code> = <code><a href="fit_depth_null.html">fit_depth_null()</a></code> table and <code>rho</code>; without it, or without its

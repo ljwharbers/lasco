@@ -452,3 +452,10 @@ Results of earlier versions: `loh_label = "score"`,
 `gain_rule: "score"` in the `normal:` block, `win_f_gain: []`) give the
 calls, events, thresholds, null cells and scores of the version before
 these defaults.
+
+The rows are sorted by cell and region name (an order that does not
+depend on the locale) before anything is drawn, so the result does not
+depend on the order of the cells or rows of `feat`; the cells, scores
+and per-cell calls are returned in the order of `feat`, the events in
+that of the cell names. It does depend on the seed (`params$seed`:
+folds, pools, null simulations).

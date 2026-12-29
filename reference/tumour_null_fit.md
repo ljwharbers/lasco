@@ -27,9 +27,9 @@ null rows (`null_region` and `eligible`) of a set of cells:
   well; without such cells the selection usually does not settle;
 
 - `"all"`: otherwise all cells (no stable selection). The fit then
-  absorbs the tumour's events on the null rows (inflated rho, heavy
-  depth tails), as every tumour-mode run without flagged cells did
-  before.
+  absorbs the events of any tumour cells on the null rows (inflated rho,
+  heavy depth tails); with a rho above `params$null_max_rho` it stops
+  (below).
 
 ## Usage
 
@@ -58,9 +58,8 @@ tumour_null_fit(
 - params:
 
   [`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md);
-  `allow_null_share` = TRUE goes on where a selected set of a sample
-  without flagged null cells holds more than `max_share` of the
-  candidates and has a rho above `null_max_rho` (default FALSE: an
+  `allow_null_share` = TRUE goes on where the null of a sample without
+  flagged null cells has a rho above `null_max_rho` (default FALSE: an
   error)
 
 - exclude:
@@ -86,8 +85,8 @@ tumour_null_fit(
 - max_share:
 
   share of the candidate cells above which a selected set gets a
-  `caution` or, with a rho above `params$null_max_rho`, stops the run (2
-  / 3); the fit is not changed
+  `caution` also with a rho below `params$null_max_rho` (2 / 3); the fit
+  is not changed
 
 ## Value
 
@@ -95,10 +94,11 @@ NULL without null rows (of the flagged cells); else list(tpar, rho,
 source = "flagged" / "selected" / "all", null_cells (the cells fitted),
 selection (the
 [`select_null_cells()`](https://ljwharbers.github.io/lasco/reference/select_null_cells.md)
-log; NULL for flagged cells), share (selected cells / candidate cells;
-NA for flagged cells), caution (NULL, or one line when a selected set
-holds more than `max_share` of the candidates), note (one line for the
-run notes))
+log; NULL for flagged cells), share (cells without a call in the last
+two iterations / candidate cells; NA for flagged cells), caution (NULL,
+or one line when the cells were not flagged and the rho is above
+`params$null_max_rho` or a selected set holds more than `max_share` of
+the candidates), note (one line for the run notes))
 
 ## Details
 
@@ -107,24 +107,26 @@ null rows: rho and the t tails take up the events, which weakens
 assignment and per-cell confirmation. Flagged copy-number-normal cells
 (e.g. from a matched assay) remain the better null: a stable selection
 does not show that the selected cells are copy-number neutral. In a
-tumour in which almost every cell carries the same clonal events on the
-null rows, the selection fits its null to those events and then keeps
-most of the cells. When it keeps more than `max_share` of the candidate
-cells (all cells minus `exclude`, guarded cells included), there are two
-possible causes: a sample of mostly normal cells, whose selected null is
-right, or a selection that has kept the tumour. The fitted rho tells
-them apart: when it is above `params$null_max_rho` (0.1), the cells'
-haplotype fractions on the null rows spread more than those of normal
-cells do, rho and the depth tails hold the tumour's events, and
-everything built on them (doublet hypotheses, memberships, confirmation
-thresholds) is off. In a sample without a flagged null cell the function
-then stops, unless `params$allow_null_share` is TRUE. In all other cases
-(a plausible rho, that opt-in, or some cells flagged and the selection
-asked for with `select = TRUE`) the result carries a `caution` and the
-note says so;
+tumour in which many cells carry the same clonal events on the null
+rows, the selection can fit its null to those events and keep these
+cells, alone or with the normal ones; or it does not settle, and all
+cells are used. The fitted rho shows it: when it is above
+`params$null_max_rho` (0.1), the cells' haplotype fractions on the null
+rows spread more than those of normal cells do, rho and the depth tails
+hold the tumour's events, and everything built on them (doublet
+hypotheses, memberships, confirmation thresholds) is off. In a sample
+without a flagged null cell the function then stops, whatever share of
+the cells the null is fitted on, unless `params$allow_null_share` is
+TRUE; the message says which case it is (a selection of most cells, a
+smaller one, or no stable selection). With that opt-in, and with some
+cells flagged and the selection asked for (`select = TRUE`), it goes on
+and the result carries a `caution`, which the note repeats;
 [`call_scn()`](https://ljwharbers.github.io/lasco/reference/call_scn.md)
-then warns. A low rho does not prove normal cells: phase sets with
-switch errors that are not cut hide a tumour's imbalances as well. The
-note also gives the rho of all cells next to the fitted one: a selected
-null whose rho is close to the all-cell rho is a set of tumour cells
-that carry the same events.
+then warns. A selection of more than `max_share` of the candidate cells
+(all cells minus `exclude`, guarded cells included) with a plausible rho
+carries a `caution` as well: it is what a sample of mostly normal cells
+gives, but a low rho does not prove normal cells, since phase sets with
+switch errors that are not cut hide a tumour's imbalances. The note also
+gives the rho of all cells next to the fitted one: a selected null whose
+rho is close to the all-cell rho is a set of tumour cells that carry the
+same events.

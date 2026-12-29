@@ -2,6 +2,7 @@
 
 Flat tables: `cells.tsv` (cell, qc, stratum, fold, null_cell, n_calls,
 n_events, clone / posterior / doublet_like / ref_pool when present;
+tumour mode also `input_null`, the cells the input null was fitted on;
 normal mode also depth_noise and noisy_depth,
 [`cell_depth_noise()`](https://ljwharbers.github.io/lasco/reference/cell_depth_noise.md)),
 `calls.tsv` (cell- and clone-level calls: called rows in normal mode,

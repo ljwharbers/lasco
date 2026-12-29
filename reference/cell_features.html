@@ -113,7 +113,8 @@ used, and with a <code>qc_pass</code> column (e.g. <code><a href="make_cell_meta
 
 
 <dt id="arg-ref-cells">ref_cells<a class="anchor" aria-label="anchor" href="#arg-ref-cells"></a></dt>
-<dd><p>reference cells of the normalisation (selector; NULL = all)</p></dd>
+<dd><p>reference cells of the normalisation: names, or positions / a logical vector over the cells used, in the
+order of the extraction (NULL = all)</p></dd>
 
 
 <dt id="arg-min-cells-type">min_cells_type<a class="anchor" aria-label="anchor" href="#arg-min-cells-type"></a></dt>
@@ -209,6 +210,9 @@ after the other bins, with the same reference cells and each cell's size factor 
 autosomal and chrX features are unchanged; the regions and the long table get a <code>ploidy</code> column (1 on chrX /
 chrY). <code>use_y</code> in the result marks the added chrY bins. TRUE is ignored with a note for females and for <code>model</code>;
 the value used (TRUE / FALSE) is recorded as <code>params$haploid_model</code> of the result.</p>
+<p>The features are computed on the cells sorted by name (an order that does not depend on the locale), so they do not
+depend on the order of the cells in the extraction or in <code>cells</code>; <code>cells</code>, the votes' cell index and the columns of
+<code>win</code> are in the order of the extraction.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

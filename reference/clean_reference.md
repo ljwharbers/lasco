@@ -36,7 +36,8 @@ clean_reference(
   q = 0.999,
   control = NULL,
   f_grid = c(0.6, 2/3, 0.75, 0.85, 0.95),
-  null = c("max", "region")
+  null = c("max", "region"),
+  params = NULL
 )
 ```
 
@@ -93,6 +94,16 @@ clean_reference(
 - null:
 
   "max" or "region" (see above)
+
+- params:
+
+  NULL
+  ([`caller_defaults()`](https://ljwharbers.github.io/lasco/reference/caller_defaults.md))
+  or caller parameters for the input null, which is fitted here when
+  `feat` carries no `rho` / `null_fit`
+  ([`tumour_null_fit()`](https://ljwharbers.github.io/lasco/reference/tumour_null_fit.md):
+  without flagged null cells it stops on a null with the rho of tumour
+  cells unless `params$allow_null_share` is TRUE); not used otherwise
 
 ## Value
 

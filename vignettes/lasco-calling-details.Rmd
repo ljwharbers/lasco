@@ -519,8 +519,8 @@ clone's and `alt_llr` its log-likelihood minus that of the clone's state. `contr
 the larger one of two cut-offs:
 
 - the `null_q` (0.999) quantile over cells that carry the clone's state. These are the cells of the reference pool, whose
-  true state is `1:1`, moved to the state: the depth residual of the cell is put on the depth of the state, and its votes
-  are thinned to the haplotype fraction of the state. Taken per state and depth stratum, since the neighbours of `2:2` lie
+  true state is `1:1`, moved to the state: the depth residual of the cell is put on the depth of the state, and votes on
+  the minor haplotype are turned at random until their expected fraction is that of the state. Taken per state and depth stratum, since the neighbours of `2:2` lie
   closer than those of `1:0`;
 - `contra_min_llr` (5). The pool cells do not show the errors of the clone's own fit (a segment whose depth is off its
   state in all cells of the clone, a depth contrast that is off). In simulated clones of known states the first cut-off
@@ -534,8 +534,8 @@ copy off in `2:1` and `2:0` segments, about 40 % of the cells at `2:1` in a `2:2
 
 - a cell's depth is relative to its own median, so a cell that gained or lost copies over most of its genome is not flagged
   there;
-- where the clone's state is balanced and the phase blocks are short, the blocks are not oriented against each other. The
-  cell's imbalance is then not seen: `alt_state` is a balanced state at the copy number of the depth;
+- where the clone's state is balanced and the phase blocks are short, the blocks are not oriented against each other. A
+  cell's imbalance is then seen only in part, and `alt_state` can be a balanced state at the copy number of the depth;
 - on haploid chromosomes, and wherever a cell has no votes, only the total copy number is compared;
 - the flag needs a reference pool of `min_ref` (30) cells and 1,000 null rows; without them it is NA.
 

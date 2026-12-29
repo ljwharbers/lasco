@@ -73,8 +73,8 @@ them other than the clone's state and \code{alt_llr} its log-likelihood minus th
 state fits better). Without allele votes (haploid chromosomes, chrX / chrY, regions without votes) the comparison is by
 depth only, over states of another total copy number (one per copy number, the most balanced; \code{n:0} on a haploid
 chromosome). \code{contradicted} = \code{alt_llr} above a cut-off: the larger one of the \code{null_q} quantile over reference-pool
-cells moved to the clone's state (their depth residual on the depth of the state, their votes thinned to its haplotype
-fraction; per state and depth stratum) and \code{opts$contra_min_llr} (5). About 1 in 1,000 cells of the clone's state or
+cells moved to the clone's state (their depth residual on the depth of the state, their minor-haplotype votes turned at
+random to its haplotype fraction; per state and depth stratum) and \code{opts$contra_min_llr} (5). About 1 in 1,000 cells of the clone's state or
 fewer are flagged. NA without a reference pool of \code{opts$min_ref} cells. The cut-offs and held-out rates are in
 \code{null_fit$clones$contradiction}; \code{segments} has the share of the clone's assigned cells that contradict each segment
 (\code{contradicted_share}). No other column depends on these.

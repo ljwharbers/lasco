@@ -400,14 +400,37 @@ gain rule</a> and need not exceed <code>thr</code>
 <td><code>source</code></td>
 <td>
 <code>cell</code> (the row’s own evidence: a cell, pool or clone),
-<code>inherited</code> (tumour mode: from its clone) or
-<code>confirmed</code> (a clone call the cell’s own evidence
-confirms)</td>
+<code>inherited</code> (tumour mode: from its clone; the cell has too
+little evidence, or evidence against it) or <code>confirmed</code>
+(tumour mode: the cell’s own evidence says that it is not neutral, in
+the direction of the clone’s state; not that this exact state holds in
+the cell, see <code>contradicted</code>)</td>
 </tr>
 <tr class="even">
 <td><code>reportable</code></td>
 <td>the call survives the nesting rules (e.g. a chromosome gain is not
 reported inside a stronger nested arm loss)</td>
+</tr>
+<tr class="odd">
+<td>
+<code>alt_state</code>, <code>alt_llr</code>
+</td>
+<td>tumour mode, per-cell rows (NA on clone rows): the state other than
+the clone’s that fits the cell best on the segment, and its
+log-likelihood minus that of the clone’s state (positive: it fits
+better). Written with the clone’s major haplotype first:
+<code>1:2</code> in a clone of <code>2:1</code> is an excess of the
+other homolog; in a balanced clone the order means nothing. By depth
+only where there are no allele votes, e.g. on a haploid chromosome</td>
+</tr>
+<tr class="even">
+<td><code>contradicted</code></td>
+<td>tumour mode, per-cell rows: the cell’s data contradict the clone’s
+state: <code>alt_llr</code> is above its cut-off, which about 1 in 1,000
+cells of the clone’s state or fewer exceed. Independent of
+<code>source</code>: a <code>confirmed</code> row can be contradicted.
+NA on clone rows and in runs without a reference pool (<a href="lasco-calling-details.html#cells-that-contradict-their-clone-tumour-mode">Cells
+that contradict their clone</a>)</td>
 </tr>
 <tr class="odd">
 <td><code>resolved</code></td>
@@ -934,7 +957,10 @@ threshold that cleans the reference pool,
 confirmation: <code>depth_t_confirm</code> (always the input depth t)
 and <code>allelic_rho_confirm</code> (refitted on the reference pool
 with <code>ref_null = "rho"</code> and at least <code>min_ref</code>
-pool cells, else the input rho).</p>
+pool cells, else the input rho), and <code>contradiction_thr</code>
+(column <code>thr</code>: the cut-offs of <code>contradicted</code> per
+clone state (<code>class</code>) and stratum, from <code>n</code> null
+rows).</p>
 <p><code>false_calls.tsv</code> (normal mode), per class x stratum (and
 <code>all</code>): <code>n_null</code> null rows, <code>n_called</code>
 and <code>per_1000</code> false calls of the combined score; with the
@@ -1197,6 +1223,14 @@ be tested (too few cells or phase blocks, chrX of a female), or every
 segment when the normal clone shows such groups on most of its own
 segments (a run note says so); a flag only, the state is not
 changed</td>
+</tr>
+<tr class="even">
+<td><code>contradicted_share</code></td>
+<td>the share of the clone’s assigned cells that contradict the
+segment’s state (<code>contradicted</code> in <code>calls.tsv</code>);
+NA for neutral segments, which have no per-cell rows. A high share says
+something about the segment (a state one copy off, a clone of several
+cell groups), not about single cells</td>
 </tr>
 </tbody>
 </table>
@@ -1748,6 +1782,11 @@ window gains</a>).</li>
 <li>Tumour clone states are absolute copy numbers, while
 <code>label</code> is relative to the diploid normal (<a href="lasco-calling-details.html#clone-baseline-and-ploidy-tumour-mode">Clone
 baseline and ploidy</a>).</li>
+<li>
+<code>confirmed</code> in tumour mode means “not neutral, in the
+direction of the clone’s state”. For cells whose data fit another state
+better, read <code>contradicted</code> and <code>alt_state</code> (<a href="lasco-calling-details.html#cells-that-contradict-their-clone-tumour-mode">Cells
+that contradict their clone</a>).</li>
 <li>A clone whose <code>c</code> sits at the lower bound of its grid is
 named in the run notes; its states can be off by one copy (<a href="lasco-calling-details.html#clone-baseline-and-ploidy-tumour-mode">Clone
 baseline and ploidy</a>).</li>

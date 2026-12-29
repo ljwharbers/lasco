@@ -795,6 +795,64 @@ all when many segments are flagged.
 The state is not changed: read a flagged segment as “an imbalance whose
 haplotype differs between cells”.
 
+## Cells that contradict their clone (tumour mode)
+
+Each cell gets the segments of its clone. A segment is `confirmed` when
+the cell’s depth and alleles favour the clone’s state over neutral. That
+does not make it the best state for the cell: in a `2:0` clone a cell at
+one copy has the same haplotype fraction, and is confirmed. `inherited`,
+in turn, covers cells with too little evidence and cells whose data
+speak against the state. Three columns of the per-cell rows of
+`calls.tsv` tell these apart. They change no call.
+
+The cell is scored under `1:0`, `1:1`, `2:0`, `2:1`, `2:2`, `3:0` and
+the states one copy away from the clone’s, with the clone’s baseline,
+depth contrast and attenuation. Unbalanced states are scored in both
+orientations, the clone’s own one swapped as well, so a cell with an
+excess of the other homolog is found too. `alt_state` is the best state
+other than the clone’s and `alt_llr` its log-likelihood minus that of
+the clone’s state. `contradicted` is TRUE when `alt_llr` is above the
+larger one of two cut-offs:
+
+- the `null_q` (0.999) quantile over cells that carry the clone’s state.
+  These are the cells of the reference pool, whose true state is `1:1`,
+  moved to the state: the depth residual of the cell is put on the depth
+  of the state, and votes on the minor haplotype are turned at random
+  until their expected fraction is that of the state. Taken per state
+  and depth stratum, since the neighbours of `2:2` lie closer than those
+  of `1:0`;
+- `contra_min_llr` (5). The pool cells do not show the errors of the
+  clone’s own fit (a segment whose depth is off its state in all cells
+  of the clone, a depth contrast that is off). In simulated clones of
+  known states the first cut-off alone flagged 13 per 1,000 cells of the
+  clone’s state, both together 0.6 (at most 1.3 for any state; 1.3 in
+  clones whose baseline was fitted wrongly).
+
+In the same simulations it found nearly all cells with an excess of the
+other homolog, about 80 to 90 % of the cells one copy off in `2:1` and
+`2:0` segments, about 40 % of the cells at `2:1` in a `2:2` segment, and
+almost none at `2:0` in a `3:0` segment. A row that is not flagged is
+therefore no proof of the clone’s state: many such cells have a positive
+`alt_llr` below the cut-off, above all where one copy changes the depth
+little. Limits:
+
+- a cell’s depth is relative to its own median, so a cell that gained or
+  lost copies over most of its genome is not flagged there;
+- where the clone’s state is balanced and the phase blocks are short,
+  the blocks are not oriented against each other. A cell’s imbalance is
+  then seen only in part, and `alt_state` can be a balanced state at the
+  copy number of the depth;
+- on haploid chromosomes, and wherever a cell has no votes, only the
+  total copy number is compared;
+- the flag needs a reference pool of `min_ref` (30) cells and 1,000 null
+  rows; without them it is NA.
+
+`contradicted_share` in `clone_segments.tsv` is the share of the clone’s
+assigned cells that contradict the segment. Most segments are near 0. A
+share of several percent points to the segment: its state may be one
+copy off, or the clone holds cells of several states (see the section
+above). The run notes count the flagged rows and these segments.
+
 ## Clone baseline and ploidy (tumour mode)
 
 States are absolute copy numbers: with the default `ploidy = "fit"`

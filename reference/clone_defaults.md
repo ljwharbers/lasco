@@ -230,6 +230,12 @@ available and the flag is given unchecked: `TRUE` can then be such
 noise. The tests of all segments, before this control, are in
 `null_fit$clones$mirror`.
 
+Cells that contradict their clone's state: `contra_min_llr` (5) = the
+smallest cut-off of `contradicted` in the per-cell calls, the
+log-likelihood by which another state must fit the cell better than the
+clone's
+([`caller_tumour()`](https://ljwharbers.github.io/lasco/reference/caller_tumour.md)).
+
 `checkpoint` (resume cache, "" = off): an .rds path. When the file does
 not exist the global discovery (leaves, merged clones) and the first EM
 round (with the candidate baselines of `ploidy = "fit"` as that round

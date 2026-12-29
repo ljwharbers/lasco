@@ -61,8 +61,10 @@ run back. The rules behind the columns are in
 | `score`, `thr` | the region score (a log-likelihood ratio against neutral; pool rows: by default the leave-one-out robust score `s_rob` standardised per region, [`?call_pools`](https://ljwharbers.github.io/lasco/reference/call_pools.md)) and its null threshold (`thr` is the null quantile itself; tumour clone rows: the segment LLR and `min_llr`) |
 | `called` | `score > max(thr, 0)`: a call needs both the threshold and a positive score, so a negative null threshold (possible in classes with many allele votes) never calls a row on which neutral is at least as likely (per-cell rows: a pool row’s `score` is standardised, so its sign does not compare it with neutral; `s_comb_llr` does). A window gain is called by the [window gain rule](https://ljwharbers.github.io/lasco/articles/lasco-calling-details.html#window-gain-rule-normal-mode) and need not exceed `thr` |
 | `level` | `cell`, `pool` or `clone` |
-| `source` | `cell` (the row’s own evidence: a cell, pool or clone), `inherited` (tumour mode: from its clone) or `confirmed` (a clone call the cell’s own evidence confirms) |
+| `source` | `cell` (the row’s own evidence: a cell, pool or clone), `inherited` (tumour mode: from its clone; the cell has too little evidence, or evidence against it) or `confirmed` (tumour mode: the cell’s own evidence says that it is not neutral, in the direction of the clone’s state; not that this exact state holds in the cell, see `contradicted`) |
 | `reportable` | the call survives the nesting rules (e.g. a chromosome gain is not reported inside a stronger nested arm loss) |
+| `alt_state`, `alt_llr` | tumour mode, per-cell rows (NA on clone rows): the state other than the clone’s that fits the cell best on the segment, and its log-likelihood minus that of the clone’s state (positive: it fits better). Written with the clone’s major haplotype first: `1:2` in a clone of `2:1` is an excess of the other homolog; in a balanced clone the order means nothing. By depth only where there are no allele votes, e.g. on a haploid chromosome |
+| `contradicted` | tumour mode, per-cell rows: the cell’s data contradict the clone’s state: `alt_llr` is above its cut-off, which about 1 in 1,000 cells of the clone’s state or fewer exceed. Independent of `source`: a `confirmed` row can be contradicted. NA on clone rows and in runs without a reference pool ([Cells that contradict their clone](https://ljwharbers.github.io/lasco/articles/lasco-calling-details.html#cells-that-contradict-their-clone-tumour-mode)) |
 | `resolved` | normal mode, per cell: why a rule changed the row (NA = unchanged); values below |
 | `gate_z`, `gate_thr` | normal mode with `gain_gate: "z"` or the window gain rule: the depth z of a gated gain and its bound; a gain has depth support when `gate_z > gate_thr` ([rule](https://ljwharbers.github.io/lasco/articles/lasco-calling-details.html#the-score-rule-and-the-gain-depth-gate)) |
 | `wg`, `wg_f` | normal mode with the window gain rule: on the rows in its scope, the windowed gain LLR (the largest over the gain fractions) and the fraction that gives it; NA on other rows, absent under the score rule ([rule](https://ljwharbers.github.io/lasco/articles/lasco-calling-details.html#first-tier-depth-and-windowed-gain-llr)) |
@@ -258,7 +260,9 @@ the reference pool,
 and the null of the per-cell confirmation: `depth_t_confirm` (always the
 input depth t) and `allelic_rho_confirm` (refitted on the reference pool
 with `ref_null = "rho"` and at least `min_ref` pool cells, else the
-input rho).
+input rho), and `contradiction_thr` (column `thr`: the cut-offs of
+`contradicted` per clone state (`class`) and stratum, from `n` null
+rows).
 
 `false_calls.tsv` (normal mode), per class x stratum (and `all`):
 `n_null` null rows, `n_called` and `per_1000` false calls of the
@@ -327,6 +331,7 @@ normal clone):
 | `mirror_share` | balanced segments (`nA` = `nB` copies): the share of the clone’s cells in the smaller of two groups with opposite haplotype fractions, 0 when the cells do not support two groups; NA where it was not tested |
 | `mirror_cn` | the median copies that the depth of the cells in these two groups fits, `baseline * 2^(log2 / c)` with the clone’s `baseline` and `c` of `clones.tsv`; NA without such groups |
 | `mirror` | TRUE: the balanced call hides two such groups whose fraction and depth can be an unbalanced state, e.g. a 2:1 gain of either haplotype pooled into 2:2 (see [Balanced calls that hide two cell groups](https://ljwharbers.github.io/lasco/articles/lasco-calling-details.html#balanced-calls-that-hide-two-cell-groups-tumour-mode)); NA: a balanced segment that cannot be tested (too few cells or phase blocks, chrX of a female), or every segment when the normal clone shows such groups on most of its own segments (a run note says so); a flag only, the state is not changed |
+| `contradicted_share` | the share of the clone’s assigned cells that contradict the segment’s state (`contradicted` in `calls.tsv`); NA for neutral segments, which have no per-cell rows. A high share says something about the segment (a state one copy off, a clone of several cell groups), not about single cells |
 
 `clone_profiles.tsv.gz`, the clone pseudobulks per clone and window
 ([`clone_profiles()`](https://ljwharbers.github.io/lasco/reference/clone_profiles.md)):
@@ -504,6 +509,10 @@ The components of the object:
 - Tumour clone states are absolute copy numbers, while `label` is
   relative to the diploid normal ([Clone baseline and
   ploidy](https://ljwharbers.github.io/lasco/articles/lasco-calling-details.html#clone-baseline-and-ploidy-tumour-mode)).
+- `confirmed` in tumour mode means “not neutral, in the direction of the
+  clone’s state”. For cells whose data fit another state better, read
+  `contradicted` and `alt_state` ([Cells that contradict their
+  clone](https://ljwharbers.github.io/lasco/articles/lasco-calling-details.html#cells-that-contradict-their-clone-tumour-mode)).
 - A clone whose `c` sits at the lower bound of its grid is named in the
   run notes; its states can be off by one copy ([Clone baseline and
   ploidy](https://ljwharbers.github.io/lasco/articles/lasco-calling-details.html#clone-baseline-and-ploidy-tumour-mode)).

@@ -40,7 +40,8 @@ used, and with a \code{qc_pass} column (e.g. \code{\link[=make_cell_meta]{make_c
 
 \item{method}{depth normalisation, "celltype" or "model" (any \code{\link[=normalise_depth]{normalise_depth()}} method is accepted)}
 
-\item{ref_cells}{reference cells of the normalisation (selector; NULL = all)}
+\item{ref_cells}{reference cells of the normalisation: names, or positions / a logical vector over the cells used, in the
+order of the extraction (NULL = all)}
 
 \item{min_cells_type}{celltype: minimal reference cells of a type}
 

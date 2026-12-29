@@ -16,7 +16,8 @@ clean_reference(
   q = 0.999,
   control = NULL,
   f_grid = c(0.6, 2/3, 0.75, 0.85, 0.95),
-  null = c("max", "region")
+  null = c("max", "region"),
+  params = NULL
 )
 }
 \arguments{
@@ -43,6 +44,10 @@ clean_reference(
 \item{f_grid}{major-haplotype fractions of the one-sided allelic score}
 
 \item{null}{"max" or "region" (see above)}
+
+\item{params}{NULL (\code{\link[=caller_defaults]{caller_defaults()}}) or caller parameters for the input null, which is fitted here when \code{feat} carries
+no \code{rho} / \code{null_fit} (\code{\link[=tumour_null_fit]{tumour_null_fit()}}: without flagged null cells it stops on a null with the rho of tumour cells
+unless \code{params$allow_null_share} is TRUE); not used otherwise}
 }
 \value{
 list(pool = cell names, table = per-cell event / control max score and flag, thr, normal = normal clones)

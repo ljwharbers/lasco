@@ -2942,7 +2942,7 @@ call_pools = function(d, pools, thr, policy = call_policy("normal"), states = ca
 #'
 #' The rows are sorted by cell and region name (an order that does not depend on the locale) before anything is drawn, so
 #' the result does not depend on the order of the cells or rows of `feat`; the cells, scores and per-cell calls are
-#' returned in the order of `feat`. It does depend on the seed (`params$seed`: folds, pools, null simulations).
+#' returned in the order of `feat`, the events in that of the cell names. It does depend on the seed (`params$seed`: folds, pools, null simulations).
 #' @param feat features long table (`vignette("lasco-outputs", package = "lasco")`)
 #' @param params [caller_defaults()]; a partial list is completed with the defaults (keys it lacks take their default);
 #'   `haploid_model = "auto"` (the default) uses the one-copy model when the features carry one-copy rows (`ploidy` 1)

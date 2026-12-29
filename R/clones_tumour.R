@@ -932,7 +932,8 @@ utils::globalVariables(c("hyp", "kind", "call_s_comb", "n_called"))
 #'
 #' The cells are sorted by name (an order that does not depend on the locale) before anything is drawn, so the result does
 #' not depend on the order of the cells in `feat` nor on that of the rows of its long, votes and window tables; the
-#' tables of the result list the cells in the order of `feat`. It does depend on the seed (`params$seed`): the vote and
+#' `cells` and `assignments` of the result are in the order of `feat`, the per-cell rows of `calls` and `events` in that of
+#' the cell names. It does depend on the seed (`params$seed`): the vote and
 #' window halves, the permutations and the folds are random draws, and small clones and cells between two clones can
 #' come out differently with another one. It also depends on the cells' names, through the sorting.
 #'
@@ -976,7 +977,7 @@ caller_tumour = function(feat, params = caller_defaults(), multiplets = NULL, co
   md = multiplet_table(multiplets)
   inp = clone_input(feat, params = params, exclude = null_multiplets(md))
   given = as.character(inp$cells$cell)
-  inp = sort_features(inp)                           # the seeded steps draw by position: results in the order given at the end
+  inp = sort_features(inp)                           # the seeded steps draw by position: cells and assignments in the order given at the end
   if (!nrow(inp$votes) || length(inp$rho) != 1 || !is.finite(inp$rho))
     stop("caller_tumour: no allele votes (no molecule votes, or none on the null rows to fit rho); the tumour mode needs ",
          "read-phased allele votes", call. = FALSE)

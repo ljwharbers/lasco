@@ -7,7 +7,8 @@
   tumour's events and a loss of small clones and events. Now a rho above `null_max_rho` stops the run in each of these
   cases, and the message says which one it is. `allow_null_share = TRUE` (`--allow-null-share`) goes on with a caution
   in the notes, as before; samples with flagged null cells (`flat` in `cell_meta`, `null_cells`) never stop here. The
-  same holds for `tumour_null_fit()` and for `caller_tumour()` on features without a null fit.
+  same holds for `tumour_null_fit()`, and for `caller_tumour()` and `clean_reference()` on features without a null fit;
+  `clean_reference()` has a new last argument `params` for the opt-in.
 
 * **Tumour mode: `cells.tsv` lists the cells the input null was fitted on.** New last column `input_null` (TRUE for the
   flagged, the selected or all cells, whichever the null was fitted on; NA when the features bring their own null fit)
@@ -18,8 +19,9 @@
   the pools and the start vector of the embedding are drawn by position, so the same cells in another order (e.g. two
   libraries combined in two ways) gave another result, like another seed. `cell_features()`, `caller_tumour()`,
   `caller_normal()`, `call_scn()`, `scn_embedding()`, `select_null_cells()` and `tumour_null_fit()` now work on the cells
-  sorted by name (in an order that does not depend on the locale) and return their tables in the order given. Results of
-  an extraction whose cells are sorted by name already, as a single library is, do not change; those of a combined
+  sorted by name (in an order that does not depend on the locale) and return their tables with one row per cell
+  (cells, assignments, features; in normal mode also the scores and the per-cell calls) in the order given. The per-cell
+  rows of the events, and of the calls of tumour mode, are in the order of the cell names. Results of an extraction whose cells are sorted by name already, as a single library is, do not change; those of a combined
   extraction can, as with another seed. Results still depend on `seed`.
 
 # lasco 0.3.0

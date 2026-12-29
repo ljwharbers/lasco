@@ -252,5 +252,5 @@ Results of earlier versions: \code{loh_label = "score"}, \code{gain_rule = "scor
 
 The rows are sorted by cell and region name (an order that does not depend on the locale) before anything is drawn, so
 the result does not depend on the order of the cells or rows of \code{feat}; the cells, scores and per-cell calls are
-returned in the order of \code{feat}. It does depend on the seed (\code{params$seed}: folds, pools, null simulations).
+returned in the order of \code{feat}, the events in that of the cell names. It does depend on the seed (\code{params$seed}: folds, pools, null simulations).
 }

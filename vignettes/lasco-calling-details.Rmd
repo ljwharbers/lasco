@@ -461,10 +461,12 @@ with 400 normal cells (11 %), one of three draws gave a null of normal cells onl
 ## Seed and cell order
 
 Both modes sort the cells by name before anything is drawn, so a run gives the same result whatever the order of the
-cells in the extraction or in precomputed features, e.g. for two ways to combine the same libraries; the tables of the
-result keep the order given. Results still vary with the seed (`seed`, 1 by default). In tumour mode the halves of the
-votes and of the window depth, the permutations of the split tests and the folds are random draws: large clones are
-stable, but small clones, and cells that fit two clones about equally well, can come out differently. To see how much of
+cells in the extraction or in precomputed features, e.g. for two ways to combine the same libraries. The tables of cells
+and assignments keep the order given (in normal mode also the scores and the per-cell calls); the events, and the
+per-cell calls of tumour mode, are in the order of the cell names. Results still vary with the seed (`seed`, 1 by default). In tumour mode the halves of the
+votes and of the window depth, the permutations of the split tests and the folds are random draws: the
+copy numbers of the large clones are stable, but how finely a group of cells is split into clones, small clones, and
+cells that fit two clones about equally well can come out differently. To see how much of
 a result rests on the draw, run it with a few seeds and compare the assignments (`clone_ami()`). Renamed cells sort
 differently and act like another seed.
 

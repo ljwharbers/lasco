@@ -776,8 +776,8 @@ call_scn = function(dir, mode = c("normal", "tumour"), cell_meta = NULL, cells =
               call. = FALSE)
     if (!is.null(cells) && mode == "normal") features = subset_features(features, cells)
   }
-  # the run works on the features with their cells sorted by name, so that it does not depend on their order; the tables of
-  # the result are put back in the order given at the end
+  # the run works on the features with their cells sorted by name, so that it does not depend on their order; the tables
+  # restore_order() names are put back in the order given at the end
   given = as.character(features$cells$cell)
   given_rows = NULL
   if (!is.null(row_order(features$long, c("cell", "region")))) given_rows = as.data.table(features$long)[, .(cell = as.character(cell), region = as.character(region))]

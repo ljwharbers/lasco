@@ -66,7 +66,8 @@ CN-LOH / amp states (type-7 \code{null_q} quantile per stratum, strict \code{>};
 \details{
 The cells are sorted by name (an order that does not depend on the locale) before anything is drawn, so the result does
 not depend on the order of the cells in \code{feat} nor on that of the rows of its long, votes and window tables; the
-tables of the result list the cells in the order of \code{feat}. It does depend on the seed (\code{params$seed}): the vote and
+\code{cells} and \code{assignments} of the result are in the order of \code{feat}, the per-cell rows of \code{calls} and \code{events} in that of
+the cell names. It does depend on the seed (\code{params$seed}): the vote and
 window halves, the permutations and the folds are random draws, and small clones and cells between two clones can
 come out differently with another one. It also depends on the cells' names, through the sorting.
 

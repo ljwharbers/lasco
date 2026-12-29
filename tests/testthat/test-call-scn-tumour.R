@@ -207,6 +207,19 @@ test_that("tumour_null_fit / call_scn: without a stable selection a null of all 
   expect_true(any(grepl("above that of normal cells (null_max_rho 0.1)", x$w, fixed = TRUE)))
   expect_true(any(grepl("; caution: .*above that of normal cells", x$r$notes)))
   expect_true(all(x$r$cells$input_null))
+  # clean_reference() on features without a null fit: the same stop, and the same opt-in through `params`. Twenty cells
+  # stand in for a normal clone, so that there are candidates to score with the fitted rho
+  sg = as.data.table(x$r$segments)
+  k = sg[label != "neutral" & (end - start) >= 1e7, clone[1]]
+  sg = rbind(sg[clone == k], sg[clone == k][1][, `:=`(clone = "N9", label = "neutral", state = "1:1")])
+  asg = copy(x$r$assignments)[, `:=`(clone = k, posterior = 1, doublet_like = FALSE, pair = NA_character_, assigned = TRUE)]
+  asg[cell %in% tc[1:20], clone := "N9"]
+  expect_error(clean_reference(fs, asg, sg), err)
+  cr = clean_reference(fs, asg, sg, params = pa)
+  expect_setequal(cr$table$cell, tc[1:20])
+  expect_true(any(cr$table$score != 0))
+  fn = fs; fn$null_fit = n1[c("tpar", "rho")]
+  expect_identical(cr, clean_reference(fn, asg, sg))                     # features with that null fit: no `params` needed
 })
 
 test_that("tumour_null_fit: a selection below max_share with the rho of tumour cells stops; the opt-in goes on", {

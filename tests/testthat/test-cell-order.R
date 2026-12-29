@@ -57,8 +57,8 @@ test_that("cell_features: the order of the cells in the extraction does not chan
   invisible(capture.output(suppressMessages(write_sim_dataset(p, dp))))
   expect_identical(as.character(read_sample_depth(dp)$cells$cell), ce[o])
   # one unnamed group label per cell, in the order of the extraction
-  run = function(dir, g) cell_features(dir, cells = ce, method = "model", sex = "male", groups = g, verbose = FALSE,
-                                       centromeres = cs_centromeres(s$scn$bins))
+  run = function(dir, g, method = "model", ...) cell_features(dir, cells = ce, method = method, sex = "male", groups = g, verbose = FALSE,
+                                            centromeres = cs_centromeres(s$scn$bins), ...)
   set.seed(3); s0 = .Random.seed
   a = run(d, s$scn$cells$cell_type)
   b = run(dp, s$scn$cells$cell_type[o])
@@ -71,6 +71,20 @@ test_that("cell_features: the order of the cells in the extraction does not chan
   expect_same(va, vb, "votes")
   k = match(a$cells$cell, b$cells$cell)
   expect_identical(unname(a$win$x), unname(b$win$x[, k])); expect_identical(unname(a$win$e), unname(b$win$e[, k]))
+  # reference cells by position (integer, logical) are those of the extraction's order, not of the sorted cells: the same
+  # features as with their names, in either extraction, and not those with other cells as reference (cell-type depth: the
+  # model depth uses no reference cells)
+  i = which(s$scn$cells$cell_type[o] == "normal")[1:40]
+  ref = ce[o][i]
+  expect_false(setequal(ref, ce[i]))
+  g = s$scn$cells$cell_type
+  n0 = run(d, g, "celltype", ref_cells = ref)
+  expect_false(isTRUE(all.equal(n0$long$z, run(d, g, "celltype", ref_cells = ce[i])$long$z)))
+  for (sel in list(name = ref, integer = i, logical = seq_along(ce) %in% i)) {
+    x = run(dp, g[o], "celltype", ref_cells = sel)
+    expect_same(n0$long, x$long, paste("ref_cells", class(sel)))
+    expect_identical(unname(n0$win$e), unname(x$win$e[, k]), info = class(sel))
+  }
 })
 
 test_that("tumour mode: permuted input gives the same clones, assignments, segments and calls, in the order given", {

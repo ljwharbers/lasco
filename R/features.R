@@ -950,8 +950,8 @@ allelic_features = function(votes, atoms, regions, orientation = c("auto", "chro
 # The seeded draws of the caller (vote and window halves, folds, pools, subsamples, the start vector of the truncated SVD)
 # are made by position, and ties (nearest neighbours, clone numbers) are broken by it. Every entry point therefore works
 # on cells sorted by name, in an order that does not depend on the locale (c_sort()), so that a run does not depend on
-# the order of the cells or rows it is given, and returns its tables in the order given. Input that is already in that
-# order is left untouched.
+# the order of the cells or rows it is given, and returns its tables with one row per cell in the order given (which tables
+# that are: restore_order()). Input that is already sorted is left untouched.
 
 # permutation that sorts cell names
 cell_order = function(x) { x = as.character(x); order(match(x, c_sort(x))) }
@@ -1031,7 +1031,8 @@ order_selection = function(sel, cells) {
 
 # the tables of a caller result with one row per cell (or per cell x region) in the order given: `cells` = the cells in
 # the order of the input, `rows` = the cell and region columns of its long table when the result's tables follow them
-# (normal mode). The rows of pools, clones and events, which have an order of their own, stay as they are
+# (normal mode: scores and per-cell calls). Everything else stays in the order the caller writes it: the rows of pools and
+# clones, the events, and the calls of tumour mode (per-cell rows by cell name and region)
 restore_order = function(res, cells, rows = NULL) {
   cells = unique(as.character(cells))
   by_cell = function(d) if (is.null(d) || !nrow(d)) d else {
@@ -1169,7 +1170,8 @@ apply_cell_meta = function(meta, cell_meta) {
 #'   used, and with a `qc_pass` column (e.g. [make_cell_meta()]) only those with `qc_pass` TRUE that also pass
 #'   [cell_qc()] with the `qc` arguments
 #' @param method depth normalisation, "celltype" or "model" (any [normalise_depth()] method is accepted)
-#' @param ref_cells reference cells of the normalisation (selector; NULL = all)
+#' @param ref_cells reference cells of the normalisation: names, or positions / a logical vector over the cells used, in the
+#'   order of the extraction (NULL = all)
 #' @param min_cells_type celltype: minimal reference cells of a type
 #' @param use NULL or a logical bin filter
 #' @param sex "female" / "male" (case-insensitive, or "F" / "M"; any other value stops; NULL: the cells' `sex` column, whose

@@ -1,5 +1,19 @@
 # lasco (development version)
 
+* **Tumour mode: per-cell calls say when the cell's data contradict its clone's state (new columns `alt_state`, `alt_llr`
+  and `contradicted` at the end of `calls.tsv`; new column `contradicted_share` at the end of `clone_segments.tsv`).**
+  `source` compares the clone's state with neutral only: `confirmed` means that the cell is not neutral, in the direction
+  of the clone's state, not that this exact state holds, and `inherited` covered cells with too little evidence as well as
+  cells whose data speak against the state. Each per-cell row is now also scored under the other plausible states (1:0,
+  1:1, 2:0, 2:1, 2:2, 3:0 and the states one copy away from the clone's, in both haplotype orientations; by depth only
+  without allele votes) with the clone's baseline, contrast and attenuation. `alt_state` is the best of them and `alt_llr`
+  its log-likelihood minus that of the clone's state. `contradicted` marks rows above a cut-off that at most about 1 in
+  1,000 cells of the clone's state exceed: the `null_q` quantile over reference-pool cells moved to the clone's state, and
+  at least `log(1 / (1 - null_q))`. It is NA without a reference pool of `min_ref` cells. `contradicted_share` is the share
+  of the clone's assigned cells that contradict a segment. The cut-offs are `contradiction_thr` rows of `null_fit.tsv`, and
+  a run note gives the counts. Calls, scores, thresholds, sources, events and plots do not change. See "Cells that
+  contradict their clone" in the calling-details vignette.
+
 # lasco 0.3.0
 
 * **Normal mode: overlapping calls of one cell and state are one event (new caller parameter `event_min_overlap`,

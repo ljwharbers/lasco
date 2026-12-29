@@ -1163,7 +1163,10 @@ null_fit_table = function(nf) {
   rc = if (!is.null(nf$rho_confirm) && length(nf$rho_confirm) == 1) data.table(kind = "allelic_rho_confirm", rho = as.numeric(nf$rho_confirm)) else NULL
   # normal mode: overdispersion of the windowed allele term (window_allelic_features())
   rw = if (is.list(nf$win_allelic) && length(nf$win_allelic$rho) == 1) data.table(kind = "allelic_rho_window", rho = as.numeric(nf$win_allelic$rho)) else NULL
-  out = rbindlist(list(t, r, extra, tc, rc, rw), fill = TRUE)
+  # tumour mode: the cut-offs of `contradicted` (contra_cuts(); `class` = the clone state)
+  cn = if (is.list(nf$clones)) nf$clones$contradiction$thr else NULL
+  ct = if (!is.null(cn)) as.data.table(cn)[, .(kind = "contradiction_thr", class = state, stratum, thr, n = n_null)] else NULL
+  out = rbindlist(list(t, r, extra, tc, rc, rw, ct), fill = TRUE)
   if (nrow(out)) setcolorder(out, "kind")
   out[]
 }
